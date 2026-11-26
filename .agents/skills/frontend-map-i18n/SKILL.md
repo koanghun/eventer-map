@@ -73,6 +73,5 @@ process.exit(fail ? 1 : 0);
 
 ## 4. Role Checklists
 
-- **Planner**: Identify map/URL filter interactions, Nominatim fallback impact, OAuth callback routing, and exact i18n key namespaces (`errors.api.*`, `map.*`, `events.*`, etc.).
-- **Coder**: Implement map/URL sync and all 4 locale JSONs, then run the locale key parity check + `tsc --noEmit` + tests + build.
+- **Coder**: Check map/URL filter interactions, preserve Nominatim fallback and OAuth callback routing, implement all 4 locale JSONs (`errors.api.*`, `map.*`, `events.*`, etc.), then run the locale key parity check + `tsc --noEmit` + tests + build.
 - **Reviewer**: Run the 4-locale parity check, scan JSX for hardcoded strings, verify Nominatim fallback is intact, and verify logout clears personalized URL/query state.

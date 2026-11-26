@@ -76,6 +76,5 @@ const threadsQuery = useInfiniteQuery({
 cd frontend && npx tsc --noEmit && CI=true npm test -- --watchAll=false && CI=true npm run build
 ```
 
-- **Planner**: Confirm whether needed Orval hooks exist (if not, require `backend-api-contract` first), plan query keys to invalidate, identify Zustand vs local state, and list i18n keys.
-- **Coder**: Use Orval hooks/types with relative imports, add IME guards on search inputs, use `toast.apiError`, update all 4 locale JSONs, and run `tsc`, Jest tests, and `npm run build`.
+- **Coder**: Confirm whether needed Orval hooks exist (if not, update `backend-api-contract` first), keep server vs Zustand/local state separated, plan query keys to invalidate, use Orval hooks/types with relative imports, add IME guards on search inputs, use `toast.apiError`, update all 4 locale JSONs, and run `tsc`, Jest tests, and `npm run build`.
 - **Reviewer**: Check for raw `axios`/hand-written fetchers, `@/*` alias imports, server state leaked into Zustand, raw `toast.error` causing duplicate toasts, missing cache invalidations, or React Compiler anti-patterns.

@@ -1,0 +1,16 @@
+{
+  "immutable-file-guard": {
+    "PreToolUse": [
+      {
+        "matcher": "edit_file|write_file",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 ./scripts/guard-immutable.py",
+            "timeout": 5
+          }
+        ]
+      }
+    ]
+  }
+}

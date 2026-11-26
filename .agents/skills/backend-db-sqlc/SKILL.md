@@ -18,8 +18,9 @@ Eventer Map uses PostgreSQL (hosted in Docker on NAS in production) without an O
 **NEVER** modify existing migration files under `backend/db/migration/`. Always create a new sequential pair using the local offline binary:
 ```bash
 cd backend
-/home/parkkh/go/bin/migrate create -ext sql -dir db/migration -seq <change_name>
+migrate create -ext sql -dir db/migration -seq <change_name>
 ```
+*(Uses `migrate` on `PATH`, e.g., `/usr/local/bin/migrate` or `$(go env GOPATH)/bin/migrate`.)*
 If only adding or modifying queries without DDL changes, skip to Step 3.
 
 ### Step 2: Author `.up.sql` and `.down.sql`
@@ -59,9 +60,7 @@ cd backend && make ci         # go vet, go test -v -race, lambda build
 
 ## 2. Role Checklists
 
-- **Planner**:
-  - Verify whether DDL migration is needed, check FK `ON DELETE` policy, design indexes and `.down.sql`, and note if manual `make migrateup` is required post-merge.
 - **Coder**:
-  - Generate sequential migration files (if DDL changed), write annotated `sqlc` queries, run `cd backend && make generate && make ci`, and update `internal/service/` callers + tests.
+  - Verify whether DDL migration is needed, enforce `ON DELETE SET NULL` on preserved author FKs, design indexes and reversible `.down.sql`, generate sequential migration files (if DDL changed), write annotated `sqlc` queries, run `cd backend && make generate && make ci`, update `internal/service/` callers + tests, and note if manual `make migrateup` is required post-merge.
 - **Reviewer**:
   - Confirm zero edits to historical migrations or `internal/repository/*.go`, valid `.down.sql`, cursor pagination on lists, `NOT EXISTS` block filters where user content is queried, `ON DELETE SET NULL` for preserved author refs, and passing `make verify-codegen` + `make ci`.

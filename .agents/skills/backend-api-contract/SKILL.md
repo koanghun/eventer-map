@@ -61,9 +61,7 @@ Update `wiki/API_SPECIFICATION.md` when endpoints, schemas, or authorization pol
 
 ## 2. Role Checklists
 
-- **Planner**:
-  - Verify `tags`, `operationId`, request/response schemas, auth requirements (`AuthMiddleware`), `is_banned` / governance status checks, and whether frontend i18n `errors.api.<CODE>` keys are needed.
 - **Coder**:
-  - Edit `openapi.yaml` -> run `make generate` -> implement Handler + Service + unit tests -> add `errors.api.<CODE>` across all 4 locale files if using `RespondErrorCode` -> verify `make verify-codegen` & `cd backend && make ci`.
+  - Verify `tags`, `operationId`, request/response schemas, `AuthMiddleware` requirements, `is_banned`/governance status checks -> edit `openapi.yaml` -> run `make generate` -> implement Handler + Service + unit tests -> add `errors.api.<CODE>` across all 4 locale files if using `RespondErrorCode` -> verify `make verify-codegen` & `cd backend && make ci`.
 - **Reviewer**:
   - Confirm `make verify-codegen` passes with clean git diff on generated files; verify zero business logic in handlers, `ctx` first arg in services, no manual edits to `openapi.gen.go`, and matching error codes across backend and `ko/ja/en/zh` JSONs.

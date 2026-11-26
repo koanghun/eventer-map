@@ -1,6 +1,6 @@
-# Eventer Map Agent, Rule & Skill Architecture (`.agents/`)
+# Eventer Map Agent, Rule, Hook & Skill Architecture (`.agents/`)
 
-This directory configures Antigravity's **Rules**, **Agents**, and **Skills** for Eventer Map using progressive disclosure and role separation (`planner`, `coder`, `reviewer`, `pipeline`).
+This directory configures Antigravity's **Rules**, **Hooks**, **Agents**, and **Skills** for Eventer Map as a 3-stage **`prototyper -> coder -> reviewer (tester)`** pipeline with progressive disclosure and physical immutability guardrails.
 
 ---
 
@@ -9,16 +9,19 @@ This directory configures Antigravity's **Rules**, **Agents**, and **Skills** fo
 ```text
 .agents/
 ├── README.md
+├── hooks.json                      # PreToolUse guardrail blocking codegen/historical-migration edits
+├── scripts/
+│   └── guard-immutable.py          # Stdlib Python hook checking generated files & HEAD migrations
 ├── rules/
-│   ├── 00-core-architecture.md   # always_on: invariants + agent/skill routing
-│   ├── 10-backend-go.md          # glob: Go net/http, sqlc, PostgreSQL, Lambda
-│   ├── 20-frontend-react.md      # glob: React 18, Orval/TanStack Query, Zustand, i18n
-│   └── 30-infra-aws-cicd.md      # glob: AWS SAM, IAM, GitHub Actions, Makefile, scripts
+│   ├── 00-core-architecture.md     # always_on: philosophies, invariants, SSOT skill routing matrix
+│   ├── 10-backend-go.md            # glob: Go net/http, sqlc, PostgreSQL, Lambda
+│   ├── 20-frontend-react.md        # glob: React 18, Orval/TanStack Query, Zustand, i18n
+│   └── 30-infra-aws-cicd.md        # glob: AWS SAM, IAM, GitHub Actions, Makefile, scripts
 ├── agents/
-│   ├── planner.md                # Read-only planning & skill selection
-│   ├── coder.md                  # Implementation & build/test verification
-│   ├── reviewer.md               # Read-only security/architecture/quality audit
-│   └── pipeline.md               # Full Plan -> Code -> Review orchestrator
+│   ├── prototyper.md               # Stage 1: minimal runnable code/test structure (replaces prose plans)
+│   ├── coder.md                    # Stage 2: production hardening, edge cases, codegen, i18n, tests
+│   ├── reviewer.md                 # Stage 3: Reviewer = Tester (lint, build, test gate + diff/security audit)
+│   └── pipeline.md                 # Prototype -> Code -> Review/Test -> Fix orchestrator
 └── skills/
     ├── dev-pipeline/
     │   ├── SKILL.md
@@ -34,49 +37,65 @@ This directory configures Antigravity's **Rules**, **Agents**, and **Skills** fo
 
 ---
 
-## 2. Rules (Context-Budgeted)
+## 2. Coding Philosophies & Physical Guardrails
+
+- **"계획서는 필요없다. 코드가 명세서다." (Code Is the Spec)**:
+  - Do not generate intermediate prose plan documents. Executable contracts (`openapi.yaml`, `db/migration/*.sql`, `db/query/*.sql`), minimal runnable prototypes (`prototyper`), generated types, source code, and tests are the single specification.
+- **"예상이 아니라 실패와 검증을 경험한 코드가 항상 옳다." (Battle-Tested Code Over Speculation)**:
+  - Never rely on mental prediction. `prototyper` compiles and runs the simplest skeleton (or failing reproduction test) to experience real failures early; `coder` hardens and tests it; `reviewer` (`Reviewer = Tester`) actively executes lint, build, codegen sync, and test suites as a hard pass/fail gate.
+- **Physical Immutability Guardrail (`.agents/hooks.json`)**:
+  - `PreToolUse` (`edit_file|write_file`) runs `.agents/scripts/guard-immutable.py` to physically `deny` direct edits to:
+    - `backend/internal/handler/openapi.gen.go`
+    - `backend/internal/repository/*.go`
+    - `frontend/src/api/generated/**`
+    - Committed historical `backend/db/migration/*.sql` files (already in git `HEAD`), while allowing brand-new sequential migration files.
+
+---
+
+## 3. Rules (Context-Budgeted)
 
 | File | Trigger | Scope |
 | :--- | :--- | :--- |
-| `00-core-architecture.md` | `always_on` | API-First & codegen immutability, data governance, auth boundaries, skill routing |
+| `00-core-architecture.md` | `always_on` | Coding philosophies, API-First & codegen immutability, data governance, auth boundaries, SSOT skill matrix |
 | `10-backend-go.md` | `glob` (`backend/**/*.go`, `*.sql`, `openapi.yaml`, `backend/Makefile`) | `Handler -> Service -> Repository`, Lambda pool/goroutine rules, sqlc |
 | `20-frontend-react.md` | `glob` (`frontend/src/**/*.{ts,tsx,css}`, `locales/*.json`) | Orval/TanStack Query vs Zustand, relative imports, `toast.apiError`, 4-locale i18n |
 | `30-infra-aws-cicd.md` | `glob` (`template.yaml`, `github-oidc.yaml`, workflows, Makefiles, scripts, `nginx.conf`) | SAM invariants, 6-file env lockstep, secrets hygiene, CI/deploy parity |
 
 ---
 
-## 3. Agents (`mainAgent: true` + `subagent: true`)
+## 4. Agents (`mainAgent: true` + `subagent: true`)
 
 Every agent supports **both** direct invocation (`agy --agent <name>` or agent picker) **and** subagent delegation (`invoke_subagent` / `run_workflow`):
 
 | Agent | Permissions | Role |
 | :--- | :--- | :--- |
-| `planner` | Read-only (`read_file`, `run_command`, `search_web`, `ask_question`) | Analyzes requirements, chooses domain skills, outputs 5-section execution plan |
-| `coder` | Read/Write (`read_file`, `edit_file`, `write_file`, `run_command`, `manage_task`, `search_web`) | Loads required skills, edits code, runs `make generate` & CI checks |
-| `reviewer` | Read-only (`read_file`, `run_command`, `manage_task`, `search_web`) | Independently loads skills from `git diff`, runs checks, outputs `APPROVE` / `REQUEST_CHANGES` / `BLOCK` |
-| `pipeline` | Orchestrator (`invoke_subagent`, `send_message`, `manage_subagents`, `run_workflow`, `read_file`, `run_command`, `ask_question`) | Coordinates `planner -> coder -> reviewer` (with up to 2 fix loops) or dispatches single agents |
+| `prototyper` | Read/Write (`read_file`, `edit_file`, `write_file`, `run_command`, `manage_task`, `search_web`, `ask_question`) | Stage 1: builds simplest runnable structure or failing reproduction test and runs it to expose real failures |
+| `coder` | Read/Write (`read_file`, `edit_file`, `write_file`, `run_command`, `manage_task`, `search_web`, `ask_question`) | Stage 2: hardens prototype (or executes task/fix rounds) into production code, runs `make generate` & CI checks |
+| `reviewer` | Read-only (`read_file`, `run_command`, `manage_task`, `search_web`) | Stage 3 (`Reviewer = Tester`): runs lint, vet, typecheck, codegen sync, build & tests + diff/security audit; issues `APPROVE` / `REQUEST_CHANGES` / `BLOCK` |
+| `pipeline` | Orchestrator (`invoke_subagent`, `send_message`, `manage_subagents`, `run_workflow`, `read_file`, `run_command`, `ask_question`) | Coordinates `prototyper -> coder -> reviewer (tester)` (with up to 2 fix loops) or dispatches single agents |
 
 ---
 
-## 4. Usage Examples
+## 5. Usage Examples
 
 ### A. Single-Agent (Unit) Invocation
 - **CLI**:
   ```bash
-  agy --agent planner
+  agy --agent prototyper
   agy --agent coder
   agy --agent reviewer
   ```
 - **Chat / Subagent delegation**:
-  - Plan only: *"Use the `planner` agent to design a venue bookmark API and UI."*
-  - Code only: *"Use the `coder` agent to implement this approved plan: ..."*
-  - Review only: *"Use the `reviewer` agent to audit my current `git diff`."*
+  - Prototype only: *"Use the `prototyper` agent to build a minimal runnable skeleton for venue bookmarks."*
+  - Code only: *"Use the `coder` agent to add a venue bookmark endpoint and UI."*
+  - Review / Test Gate only: *"Use the `reviewer` agent to run lint/build/test gates and audit my current `git diff`."*
 
-### B. Full Pipeline Invocation
+### B. Full 3-Stage Pipeline Invocation (`Prototype -> Code -> Review/Test -> Fix`)
 - **Interactive Orchestration (`pipeline` agent)**:
-  - *"Use the `pipeline` agent to plan, implement, and review adding X feature end-to-end."*
+  - *"Use the `pipeline` agent to prototype, implement, and test/review adding X feature end-to-end."*
 - **Autonomous Workflow Script (`run_workflow`)**:
-  - `ScriptPath`: `/workspace/eventer-map/.agents/skills/dev-pipeline/scripts/run_pipeline.py`
+  - `ScriptPath`: `<workspace-root>/.agents/skills/dev-pipeline/scripts/run_pipeline.py`
   - `Args`:
-    - Full pipeline: `{"task": "Add venue bookmark feature", "mode": "full", "max_fix_rounds": 2}`
-    - Single stage via workflow: `{"task": "Review current git diff", "mode": "review"}`
+    - Full 3-stage pipeline: `{"task": "Add venue bookmark feature", "mode": "full", "max_fix_rounds": 2}`
+    - Single stage via workflow: `{"task": "Reproduce bookmark duplicate error with minimal test", "mode": "prototype"}`
+    - Review / test gate via workflow: `{"task": "Run gate checks and review current git diff", "mode": "review"}`

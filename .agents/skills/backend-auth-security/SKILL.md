@@ -63,6 +63,5 @@ Covers security-critical subsystems in `backend/internal/auth/`, `backend/intern
 cd backend && go test -v -race ./internal/auth/... ./internal/service/... ./internal/handler/... ./internal/mailer/...
 ```
 
-- **Planner**: Check auth token type scope, ban/role/ownership guards, fail-closed OAuth state handling, and `RespondErrorCode` localization keys.
-- **Coder**: Enforce `is_banned` & ownership checks in Service layer, keep `AuthMiddleware` token isolation intact, write unit tests for allowed/forbidden/reauth/banned cases.
+- **Coder**: Verify auth token type scope, fail-closed OAuth state handling, and `RespondErrorCode` localization keys; enforce `is_banned`, role & ownership checks in Service layer; keep `AuthMiddleware` token isolation intact; write unit tests for allowed/forbidden/reauth/banned cases.
 - **Reviewer**: Audit for privilege escalation, self-voting bypass, `x_reauth`/`refresh` Bearer misuse, missing `is_banned` checks, production in-memory OAuth fallback, or secret leakage in logs/responses.

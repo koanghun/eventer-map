@@ -59,6 +59,5 @@ bash -n scripts/*.sh
 make ci
 ```
 
-- **Planner**: Check CI/CD job dependencies (`verify-backend` & `verify-frontend` gating `deploy-backend` -> `deploy-frontend`), migration ordering vs code deploy, and secret requirements.
-- **Coder**: Keep `ci.yml`, `deploy.yml`, `Makefile`, and `scripts/*.sh` consistent; never echo secrets; test shell syntax (`bash -n`) and local CI targets.
+- **Coder**: Check CI/CD job dependencies (`verify-backend` & `verify-frontend` gating `deploy-backend` -> `deploy-frontend`), migration ordering vs code deploy, and secret requirements; keep `ci.yml`, `deploy.yml`, `Makefile`, and `scripts/*.sh` consistent; never echo secrets; test shell syntax (`bash -n`) and local CI targets.
 - **Reviewer**: Verify `ci.yml` and `deploy.yml` stay in sync, check for secret exposure in logs/outputs, confirm `PROD_DATABASE_URL` private-IP guard and cache-control/invalidation rules remain intact, and flag any unsafe DB migration automation.

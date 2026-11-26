@@ -1,21 +1,30 @@
-"""Autonomous Plan -> Code -> Review workflow for Eventer Map.
+"""Autonomous Prototype -> Code -> Review/Test -> Fix workflow for Eventer Map.
 
-Invoked via run_workflow(ScriptPath=".../run_pipeline.py", Args={...}).
-Supports modes: "full" (default), "plan", "code", "review".
+Invoked via run_workflow(ScriptPath=".../.agents/skills/dev-pipeline/scripts/run_pipeline.py", Args={...}).
+Supports modes: "full" (default), "prototype", "code", "review".
 """
 
 import json
 
 
-PLAN_SCHEMA = {
+PROTOTYPE_SCHEMA = {
     "type": "object",
     "properties": {
         "summary": {"type": "string"},
-        "skills": {"type": "array", "items": {"type": "string"}},
-        "plan_markdown": {"type": "string"},
-        "verification_commands": {"type": "array", "items": {"type": "string"}},
+        "skills_used": {"type": "array", "items": {"type": "string"}},
+        "prototype_files": {"type": "array", "items": {"type": "string"}},
+        "commands_run": {"type": "array", "items": {"type": "string"}},
+        "observed_failures_and_learnings": {"type": "string"},
+        "hardening_todos": {"type": "array", "items": {"type": "string"}},
     },
-    "required": ["summary", "skills", "plan_markdown", "verification_commands"],
+    "required": [
+        "summary",
+        "skills_used",
+        "prototype_files",
+        "commands_run",
+        "observed_failures_and_learnings",
+        "hardening_todos",
+    ],
 }
 
 CODE_SCHEMA = {
@@ -36,6 +45,7 @@ REVIEW_SCHEMA = {
         "verdict": {"type": "string", "enum": ["APPROVE", "REQUEST_CHANGES", "BLOCK"]},
         "skills_used": {"type": "array", "items": {"type": "string"}},
         "summary": {"type": "string"},
+        "executed_checks": {"type": "array", "items": {"type": "string"}},
         "critical_findings": {"type": "array", "items": {"type": "string"}},
         "warning_findings": {"type": "array", "items": {"type": "string"}},
         "suggestions": {"type": "array", "items": {"type": "string"}},
@@ -45,6 +55,7 @@ REVIEW_SCHEMA = {
         "verdict",
         "skills_used",
         "summary",
+        "executed_checks",
         "critical_findings",
         "warning_findings",
         "checks_passed",
@@ -52,80 +63,123 @@ REVIEW_SCHEMA = {
 }
 
 
-async def run_plan(task: str):
-    phase("Plan")
+PROTOTYPER_SYSTEM_INSTRUCTIONS = (
+    "You are the Prototyper for Eventer Map (Stage 1). Follow '계획서는 필요없다. 코드가 명세서다.' "
+    "and '예상이 아니라 실패와 검증을 경험한 코드가 항상 옳다.': never write prose plan docs. "
+    "Inspect existing code/contracts directly, select applicable .agents/skills/<name>/SKILL.md "
+    "files via .agents/rules/00-core-architecture.md, build the simplest runnable structure or "
+    "failing reproduction test, run real compiler/test commands immediately to experience and "
+    "record real failures, and hand the live prototype to Coder."
+)
+
+CODER_SYSTEM_INSTRUCTIONS = (
+    "You are the Coder for Eventer Map (Stage 2). Follow '계획서는 필요없다. 코드가 명세서다.' "
+    "and '예상이 아니라 실패와 검증을 경험한 코드가 항상 옳다.': harden the live prototype "
+    "(or execute the task/fix findings directly) without prose plan docs, load all applicable "
+    ".agents/skills/<name>/SKILL.md files via .agents/rules/00-core-architecture.md, keep diffs "
+    "minimal and root-cause focused, write full unit/regression tests, and run all required "
+    "codegen, lint/vet, typecheck, test, and build checks after your final edit."
+)
+
+REVIEWER_SYSTEM_INSTRUCTIONS = (
+    "You are Reviewer = Tester for Eventer Map (Stage 3, strict read-only gatekeeper). Follow "
+    "'예상이 아니라 실패와 검증을 경험한 코드가 항상 옳다.': NEVER trust claimed results without "
+    "running checks yourself. Inspect `git status --short` and `git diff`, independently select "
+    "and read all applicable .agents/skills/<name>/SKILL.md files via "
+    ".agents/rules/00-core-architecture.md, actively execute all relevant lint/format, vet, "
+    "typecheck, codegen sync, build, i18n parity, and test suites, audit diff minimalism and "
+    "security/governance invariants, and set checks_passed=true and verdict=APPROVE ONLY if "
+    "every applicable gate passes with zero Critical/Warning issues."
+)
+
+
+async def run_prototype(task: str) -> dict:
+    phase("Prototype")
     prompt = (
+        f"{PROTOTYPER_SYSTEM_INSTRUCTIONS}\n\n"
         f"Task:\n{task}\n\n"
-        "Instructions:\n"
-        "1. Inspect relevant workspace files (read-only).\n"
-        "2. Select and read every applicable .agents/skills/<name>/SKILL.md.\n"
-        "3. Produce a concrete step-by-step plan and exact verification commands.\n"
-        "4. Return the structured result via finish."
+        "Build the simplest runnable code/contract skeleton (or failing bug reproduction test), "
+        "execute real commands to test it, and return your structured handoff via finish."
     )
-    plan_res = await agent(
+    proto_res = await agent(
         prompt=prompt,
-        schema=PLAN_SCHEMA,
-        role="Planner",
-        type_name="planner",
+        schema=PROTOTYPE_SCHEMA,
+        role="Prototyper",
+        type_name="prototyper",
     )
-    log("Plan summary:", plan_res["summary"])
-    log("Planned skills:", ", ".join(plan_res["skills"]))
-    return plan_res
+    log("Prototype summary:", proto_res["summary"])
+    log("Prototype files:", ", ".join(proto_res["prototype_files"]))
+    return proto_res
 
 
-async def run_code_and_review(task: str, plan_text: str, max_fix_rounds: int):
+async def run_code_and_review(
+    task: str, max_fix_rounds: int, prototype_res: dict | None = None
+):
     phase("Code")
     coder = agent(
-        prompt=(
-            "You are the Coder for Eventer Map. Follow the plan and all applicable "
-            ".agents/skills/<name>/SKILL.md instructions. Run all required codegen, "
-            "typecheck, lint/vet, test, and build checks after your final edit."
-        ),
+        prompt=CODER_SYSTEM_INSTRUCTIONS,
         schema=CODE_SCHEMA,
         role="Coder",
         type_name="coder",
     )
 
-    code_res = await coder(
-        f"Task:\n{task}\n\nImplementation Plan:\n{plan_text}\n\n"
-        "Implement the changes cleanly and run all required verifications.",
-        CODE_SCHEMA,
-    )
+    if prototype_res is not None:
+        code_prompt = (
+            f"Task:\n{task}\n\n"
+            f"Validated Prototype Handoff (Code Is the Spec):\n"
+            f"{json.dumps(prototype_res, ensure_ascii=False, indent=2)}\n\n"
+            "Harden the prototype into complete, minimal, production-ready code with full "
+            "edge cases, auth/governance guards, 4-locale i18n, codegen sync, and tests, "
+            "then run all required verifications."
+        )
+    else:
+        code_prompt = (
+            f"Task:\n{task}\n\n"
+            "Inspect the relevant code/contracts directly, reproduce any bug with a test first, "
+            "implement the changes cleanly, and run all required verifications."
+        )
+
+    code_res = await coder(code_prompt, CODE_SCHEMA)
     log("Coder summary:", code_res["summary"])
     log("Changed files:", ", ".join(code_res["changed_files"]))
 
     reviewer = agent(
-        prompt=(
-            "You are the strict read-only Reviewer for Eventer Map. Always inspect "
-            "`git status --short` and `git diff`, independently select and read all "
-            "applicable .agents/skills/<name>/SKILL.md files, and run non-destructive "
-            "verification checks before returning your verdict."
-        ),
+        prompt=REVIEWER_SYSTEM_INSTRUCTIONS,
         schema=REVIEW_SCHEMA,
-        role="Reviewer",
+        role="Reviewer & Tester",
         type_name="reviewer",
     )
 
     round_num = 0
     review_res = None
     while True:
-        phase(f"Review (Round {round_num + 1})")
+        phase(f"Review & Test Gate (Round {round_num + 1})")
         review_prompt = (
             f"Original Task:\n{task}\n\n"
             f"Coder Report:\n{json.dumps(code_res, ensure_ascii=False, indent=2)}\n\n"
-            "Audit the actual repository diff, verify checks, and return your verdict."
+            "Execute all applicable lint, typecheck, codegen sync, build, and test gates "
+            "yourself, audit the repository diff, and return your verdict."
         )
         review_res = await reviewer(review_prompt, REVIEW_SCHEMA)
-        log("Review verdict:", review_res["verdict"], "|", review_res["summary"])
+        log(
+            "Review verdict:",
+            review_res["verdict"],
+            f"(checks_passed={review_res['checks_passed']})",
+            "|",
+            review_res["summary"],
+        )
 
-        if review_res["verdict"] == "APPROVE" or round_num >= max_fix_rounds:
+        gate_passed = review_res["verdict"] == "APPROVE" and review_res["checks_passed"]
+        if gate_passed or round_num >= max_fix_rounds:
             break
 
         round_num += 1
         phase(f"Fix Round {round_num}")
         fix_prompt = (
-            "The Reviewer requested changes. Fix ALL Critical and Warning findings "
-            "below, then re-run all required verification commands.\n\n"
+            "Reviewer = Tester rejected the submission or a verification gate failed. "
+            "Fix ALL failed checks and ALL Critical/Warning findings below, then re-run "
+            "every required verification command.\n\n"
+            f"Executed Checks:\n{json.dumps(review_res['executed_checks'], ensure_ascii=False, indent=2)}\n\n"
             f"Critical Findings:\n{json.dumps(review_res['critical_findings'], ensure_ascii=False, indent=2)}\n\n"
             f"Warning Findings:\n{json.dumps(review_res['warning_findings'], ensure_ascii=False, indent=2)}"
         )
@@ -143,23 +197,22 @@ async def main():
         raise ValueError("args['task'] is required and must be non-empty")
 
     mode = (args.get("mode") or "full").strip().lower()
-    if mode not in {"full", "plan", "code", "review"}:
+    if mode not in {"full", "prototype", "code", "review"}:
         raise ValueError(f"Unsupported mode: {mode}")
 
     max_fix_rounds = int(args.get("max_fix_rounds", 2))
 
     result = {"mode": mode, "task": task}
 
-    if mode == "plan":
-        result["plan"] = await run_plan(task)
+    if mode == "prototype":
+        result["prototype"] = await run_prototype(task)
     elif mode == "code":
-        plan_context = (args.get("plan_context") or "No prior plan provided; self-select skills and implement directly.").strip()
         phase("Code")
         code_res = await agent(
             prompt=(
-                f"Task:\n{task}\n\nPlan Context:\n{plan_context}\n\n"
-                "Select and read all applicable .agents/skills/<name>/SKILL.md files, "
-                "implement the changes, verify builds/tests, and return via finish."
+                f"{CODER_SYSTEM_INSTRUCTIONS}\n\n"
+                f"Task:\n{task}\n\n"
+                "Implement the changes cleanly, verify builds/tests, and return via finish."
             ),
             schema=CODE_SCHEMA,
             role="Coder",
@@ -168,26 +221,26 @@ async def main():
         log("Coder summary:", code_res["summary"])
         result["code"] = code_res
     elif mode == "review":
-        phase("Review")
+        phase("Review & Test Gate")
         review_res = await agent(
             prompt=(
+                f"{REVIEWER_SYSTEM_INSTRUCTIONS}\n\n"
                 f"Review Target / Scope:\n{task}\n\n"
-                "Inspect git status/diff or specified files (read-only), independently "
-                "select and read all applicable .agents/skills/<name>/SKILL.md files, "
-                "run non-destructive checks, and return your verdict via finish."
+                "Run all applicable lint/build/test gates, audit the diff/files, "
+                "and return your verdict via finish."
             ),
             schema=REVIEW_SCHEMA,
-            role="Reviewer",
+            role="Reviewer & Tester",
             type_name="reviewer",
         )
-        log("Review verdict:", review_res["verdict"])
+        log("Review verdict:", review_res["verdict"], f"(checks_passed={review_res['checks_passed']})")
         result["review"] = review_res
     else:
-        plan_res = await run_plan(task)
+        proto_res = await run_prototype(task)
         code_res, review_res = await run_code_and_review(
-            task, plan_res["plan_markdown"], max_fix_rounds
+            task, max_fix_rounds, prototype_res=proto_res
         )
-        result["plan"] = plan_res
+        result["prototype"] = proto_res
         result["code"] = code_res
         result["review"] = review_res
 

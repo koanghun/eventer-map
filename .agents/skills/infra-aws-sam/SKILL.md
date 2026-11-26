@@ -58,6 +58,5 @@ python3 -c 'import yaml; yaml.safe_load(open("backend/template.yaml")); yaml.saf
 bash scripts/setup_github_secrets.sh --check || true
 ```
 
-- **Planner**: Audit IAM least privilege, CloudFront SPA/CORS/cookie (`SameSite=None`, `Secure`) impacts, and list all 6 lockstep files if an env var changes.
-- **Coder**: Never hardcode secrets or widen S3/IAM wildcards unnecessarily; apply the 6-file env lockstep; verify Lambda `make build` and shell script syntax (`bash -n`).
+- **Coder**: Audit IAM least privilege and CloudFront SPA/CORS/cookie (`SameSite=None`, `Secure`) impacts; never hardcode secrets or widen S3/IAM wildcards unnecessarily; apply the 6-file env lockstep; verify Lambda `make build` and shell script syntax (`bash -n`).
 - **Reviewer**: Check for leaked credentials, overly broad IAM/S3 policies, missing `NoEcho: true` on sensitive CloudFormation params, broken `sam` vs `aws cloudformation` fallback parity in `backend/Makefile`, or incomplete 6-file env lockstep.

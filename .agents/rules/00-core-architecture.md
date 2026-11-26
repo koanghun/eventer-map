@@ -1,20 +1,27 @@
 ---
 trigger: always_on
-description: Core Eventer Map architectural invariants, data governance, auth boundaries, and agent/skill routing matrix.
+description: Core Eventer Map architectural invariants, data governance, auth boundaries, coding philosophy, and agent/skill routing matrix.
 ---
 
 # Eventer Map Core Architecture & Routing
 
 Eventer Map uses an **API-First, End-to-End Type-Safe** architecture with **PostgreSQL + Go (`net/http` / AWS Lambda) + React 18 (TypeScript)**.
 
+## 0. Coding Philosophy
+
+- **"계획서는 필요없다. 코드가 명세서다." (Code Is the Spec)**: Do not write separate prose plan or design documents before implementing. In Eventer Map, executable contracts, minimal runnable prototypes (`prototyper`), generated Go/TS types, implementation, and tests ARE the specification. Read real code directly and move straight to runnable code/contract edits.
+- **"예상이 아니라 실패와 검증을 경험한 코드가 항상 옳다." (Battle-Tested Code Over Speculation)**: Never rely on mental prediction or assumed correctness. Validate feasibility early by running a minimal prototype or failing reproduction test (`prototyper`), harden it (`coder`), and pass real lint, build, and test execution (`reviewer` = tester) before accepting any change.
+- **Subtract Before You Add**: Prefer deleting or simplifying over adding layers; keep diffs strictly scoped; zero AI slop (no filler comments, speculative abstractions, or manual codegen wrappers).
+- **Fix Root Causes**: Trace defects to the root contract, schema, or domain logic instead of patching symptoms.
+
 ## 1. Single Sources of Truth & Codegen Immutability
 
 - **API Contract**: `backend/api/openapi.yaml`
 - **Database Schema & Queries**: `backend/db/migration/` and `backend/db/query/`
-- **Strict Immutability**:
+- **Strict Immutability** (physically enforced by `.agents/hooks.json`):
   - NEVER manually edit `backend/internal/handler/openapi.gen.go`, `backend/internal/repository/*.go`, or `frontend/src/api/generated/**`.
   - NEVER create manual wrapper files (e.g., `openapi_*_wrapper.go`) to work around codegen gaps; update `backend/api/openapi.yaml` or `backend/db/query/*.sql` and regenerate (`make generate`).
-  - NEVER modify already-applied migration files in `backend/db/migration/`; always add a new sequential `.up.sql` / `.down.sql` pair.
+  - NEVER modify already-applied/committed migration files in `backend/db/migration/`; always add a new sequential `.up.sql` / `.down.sql` pair.
 
 ## 2. Data Governance Invariants
 
@@ -41,13 +48,13 @@ Eventer Map uses an **API-First, End-to-End Type-Safe** architecture with **Post
 ## 4. Agents & Dynamic Skill Routing
 
 ### Role & Pipeline Agents (`.agents/agents/`)
-- **`planner`** (read-only): Investigates codebase, selects required skills, produces an execution-ready plan.
-- **`coder`** (read/write): Loads required skills, executes plan or task, runs codegen and tests.
-- **`reviewer`** (read-only): Independently selects skills from changed files, runs verification checks, issues `APPROVE` / `REQUEST_CHANGES` / `BLOCK`.
-- **`pipeline`** (orchestrator): Runs `planner -> coder -> reviewer` (with review-fix loop) or dispatches an individual stage agent.
+- **`prototyper`** (read/write): Replaces prose planning by building the simplest runnable code/contract structure (or failing reproduction test) and executing it to surface real failures and prove feasibility.
+- **`coder`** (read/write): Hardens the validated prototype (or executes direct tasks/fix rounds) into complete, clean production code with full edge cases, codegen, i18n, and unit tests.
+- **`reviewer`** (read-only tester & gatekeeper): **Reviewer = Tester** — actively runs lint/vet, typecheck, codegen sync, build, and tests plus security/architecture/diff-minimalism audit to decide whether code passes (`APPROVE`) or returns to `coder` (`REQUEST_CHANGES` / `BLOCK`).
+- **`pipeline`** (orchestrator): Coordinates the 3-stage **`prototyper -> coder -> reviewer (tester) -> fix loop`** or dispatches single agents on demand.
 
-### Skill Discovery Matrix (`.agents/skills/`)
-Before planning, editing, or reviewing, judge which skills apply to the task or touched paths and read their `SKILL.md` files in parallel:
+### Skill Discovery Matrix (`.agents/skills/` — SSOT)
+Before editing or reviewing, judge which skills apply to the task or touched paths and read their `SKILL.md` files in parallel:
 
 | Domain / Trigger Signals | Skill Path |
 | :--- | :--- |
