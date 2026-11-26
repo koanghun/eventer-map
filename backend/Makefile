@@ -106,26 +106,27 @@ deploy: build
 		echo "Error: JWT_SECRET is not set. Set a strong secret in backend/.env or environment variables."; \
 		exit 1; \
 	fi; \
+	set -- \
+		"Stage=$${STAGE:-prod}" \
+		"DatabaseUrl=$$DEPLOY_DB_URL" \
+		"JwtSecret=$${JWT_SECRET}" \
+		"CookieSameSite=$${COOKIE_SAMESITE:-None}" \
+		"XRequestEmail=$${X_REQUEST_EMAIL:-false}" \
+		"SmtpPort=$${SMTP_PORT:-587}"; \
+	if [ -n "$${CORS_ORIGINS}" ]; then set -- "$$@" "CorsOrigins=$${CORS_ORIGINS}"; fi; \
+	if [ -n "$${COOKIE_DOMAIN}" ]; then set -- "$$@" "CookieDomain=$${COOKIE_DOMAIN}"; fi; \
+	if [ -n "$${X_CLIENT_ID}" ]; then set -- "$$@" "XClientId=$${X_CLIENT_ID}"; fi; \
+	if [ -n "$${X_CLIENT_SECRET}" ]; then set -- "$$@" "XClientSecret=$${X_CLIENT_SECRET}"; fi; \
+	if [ -n "$${X_REDIRECT_URI}" ]; then set -- "$$@" "XRedirectUri=$${X_REDIRECT_URI}"; fi; \
+	if [ -n "$${SMTP_HOST}" ]; then set -- "$$@" "SmtpHost=$${SMTP_HOST}"; fi; \
+	if [ -n "$${SMTP_USER}" ]; then set -- "$$@" "SmtpUser=$${SMTP_USER}"; fi; \
+	if [ -n "$${SMTP_PASSWORD}" ]; then set -- "$$@" "SmtpPassword=$${SMTP_PASSWORD}"; fi; \
+	if [ -n "$${SMTP_FROM}" ]; then set -- "$$@" "SmtpFrom=$${SMTP_FROM}"; fi; \
 	if command -v sam >/dev/null 2>&1; then \
 		echo "Deploying with AWS SAM CLI..."; \
 		sam deploy --template-file template.yaml --stack-name $(STACK_NAME) --region $(AWS_REGION) \
 			--resolve-s3 --capabilities CAPABILITY_IAM --no-confirm-changeset --no-fail-on-empty-changeset \
-			--parameter-overrides \
-			Stage="$${STAGE:-prod}" \
-			DatabaseUrl="$$DEPLOY_DB_URL" \
-			JwtSecret="$${JWT_SECRET}" \
-			CorsOrigins="$${CORS_ORIGINS}" \
-			CookieDomain="$${COOKIE_DOMAIN}" \
-			CookieSameSite="$${COOKIE_SAMESITE:-None}" \
-			XClientId="$${X_CLIENT_ID}" \
-			XClientSecret="$${X_CLIENT_SECRET}" \
-			XRedirectUri="$${X_REDIRECT_URI}" \
-			XRequestEmail="$${X_REQUEST_EMAIL:-false}" \
-			SmtpHost="$${SMTP_HOST}" \
-			SmtpPort="$${SMTP_PORT:-587}" \
-			SmtpUser="$${SMTP_USER}" \
-			SmtpPassword="$${SMTP_PASSWORD}" \
-			SmtpFrom="$${SMTP_FROM}"; \
+			--parameter-overrides "$$@"; \
 	else \
 		echo "Deploying with AWS CLI (CloudFormation) in $(AWS_REGION)..."; \
 		if [ -z "$(ARTIFACT_BUCKET)" ]; then \
@@ -150,22 +151,7 @@ deploy: build
 			--region $(AWS_REGION) \
 			--capabilities CAPABILITY_IAM CAPABILITY_AUTO_EXPAND \
 			--no-fail-on-empty-changeset \
-			--parameter-overrides \
-			Stage="$${STAGE:-prod}" \
-			DatabaseUrl="$$DEPLOY_DB_URL" \
-			JwtSecret="$${JWT_SECRET}" \
-			CorsOrigins="$${CORS_ORIGINS}" \
-			CookieDomain="$${COOKIE_DOMAIN}" \
-			CookieSameSite="$${COOKIE_SAMESITE:-None}" \
-			XClientId="$${X_CLIENT_ID}" \
-			XClientSecret="$${X_CLIENT_SECRET}" \
-			XRedirectUri="$${X_REDIRECT_URI}" \
-			XRequestEmail="$${X_REQUEST_EMAIL:-false}" \
-			SmtpHost="$${SMTP_HOST}" \
-			SmtpPort="$${SMTP_PORT:-587}" \
-			SmtpUser="$${SMTP_USER}" \
-			SmtpPassword="$${SMTP_PASSWORD}" \
-			SmtpFrom="$${SMTP_FROM}"; \
+			--parameter-overrides "$$@"; \
 	fi
 
 local:
