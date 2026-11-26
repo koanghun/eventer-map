@@ -116,7 +116,7 @@ flowchart LR
   - **출연자 & 공연장 통합 검색 (`ArtistSearch.tsx`)**: `GET /artists`와 `GET /venues/search`를 동시에 디바운스(`300ms`) + IME(`isComposing`) 가드로 자동완성 조회하고, 선택 시 URL 쿼리(`artistId`/`venueId`, 기본 6개월 범위)와 동기화합니다.
   - **엔티티 정보 & 다중 출연자 접힘 카드 (`EntityInfoCard.tsx`)**:
     - 단일 출연자 선택 시 **`ArtistInfoCard`**가 기본 펼침 상태로 표시되어 팔로우 토글, 팔로워 목록 팝오버, 동명이인 설명(`disambiguation`), 상태 배지(`EntityStatusBadge`) 및 **`CreditVoteSection.tsx` / `ModificationRequestsSection.tsx`(`APPROVED` 전용)**를 제공합니다.
-    - 공연장 선택 시 **`VenueInfoCard`**가 표시되어 주소, Google Maps 이동, 지도 포커싱(`setMapCenterTarget`), 수용 인원, 관련 링크, 상태 배지(`EntityStatusBadge`) 및 **`CreditVoteSection.tsx` / `ModificationRequestsSection.tsx`(`APPROVED` 전용)**를 제공합니다.
+    - 공연장 선택 시 **`VenueInfoCard`**가 표시되어 주소, Google Maps 이동, 지도 포커싱(`setMapCenterTarget`), 수용 인원, 관련 링크(`RelatedLinkBadge.tsx`), 상태 배지(`EntityStatusBadge`) 및 **`CreditVoteSection.tsx` / `ModificationRequestsSection.tsx`(`APPROVED` 전용)**를 제공합니다.
     - 프로필 팝오버의 `'팔로우한 출연자'` 모드에서는 복수 출연자가 검색되므로 **`FollowingArtistsInfoCard`**(`EntityInfoShell` 기반)가 **`defaultCollapsed = true`('접어서 숨김')** 상태로 렌더링되어 이벤트 리스트 가시성을 우선 확보하며, 헤더 클릭 시 펼쳐 팔로우 목록/언팔로우를 관리할 수 있습니다.
   - **프로필 팝오버 개인화 & 신규 알림 맵 필터 (`UserProfile.tsx` + `ArtistNotificationBell.tsx` + `MapPage.tsx`)**:
     - 프로필 아이콘 팝오버에서 **`북마크한 이벤트` (`?myAction=bookmarked`)**, **`참가한 이벤트` (`?myAction=attending`)**, **`팔로우한 출연자` (`?followingArtists=true`)** 필터를 전환할 수 있고, 헤더 알림 팝오버의 `'전체 신규 이벤트 확인'` 클릭 시 **`?followingArtists=true&newEventsSince=<ISO8601>`** 모드로 진입합니다.
@@ -124,7 +124,7 @@ flowchart LR
     - 엔티티 필터 또는 개인화 필터 활성화 시 지도 바운딩 박스 제한을 해제하고, [`EventMap.tsx`](./ARCHITECTURE.md)에서 `activeFilterKey`(`followingArtists:new:<timestamp>` 포함)·`isFilterDataReady`에 맞춰 결과 좌표로 자동 `fitBounds` / `panTo`를 수행합니다.
   - **이벤트 목록 (`EventList.tsx`)**: 필터 상태별 빈 목록 안내 문구(`emptyTitle`/`emptyDescription`) 및 참가자 수 뱃지를 표시합니다.
 - **이벤트 상세 뷰 (`EventDetailPane.tsx`)**:
-  - 지도 마커(`SingleEventInfoWindow`, `GroupEventInfoWindow`) 또는 리스트에서 이벤트 선택 시 상세 정보, 출연자(`공식 이름 (식별 설명)`), 공연장을 표시하며, 출연자/공연장 클릭 시 즉시 6개월 일정 검색으로 연동됩니다.
+  - 지도 마커(`SingleEventInfoWindow`, `GroupEventInfoWindow`) 또는 리스트에서 이벤트 선택 시 상세 정보, 출연자(`공식 이름 (식별 설명)`), 공연장, 관련 링크(`RelatedLinkBadge.tsx`: 티켓 피아·e+·로손티켓·TIGET·LivePocket·X 등 공식 도메인 배지 및 `getSafeExternalUrl` 안전 링크 검증)를 표시하며, 출연자/공연장 클릭 시 즉시 6개월 일정 검색으로 연동됩니다.
   - 체크/참가 상태 3단계 원클릭 순환(`usePutEventsEventIdAction`, `0 ➔ 1(북마크) ➔ 2(참가)`) 낙관적 업데이트 및 참가자(`status=2`) 전용 평점 등록/수정/삭제(`usePostEventsEventIdRate`, `useDeleteEventsEventIdRate`) 지원.
   - **데이터 신뢰도 & 수정 요청 섹션 (`CreditVoteSection.tsx`, `ModificationRequestsSection.tsx`)**: 이벤트 기본 정보(`Title & Metadata`) 바로 아래에 기본적으로 접힌(`isExpanded = false`) 수정 리퀘스트 섹션을 배치하여, 펼쳤을 때 변경된 필드별(`타이틀`, `개연 시간`, `출연자` 등) 개별 항목에 `+1`/`-1`/`0` 신용 점수를 투표하고 `+5` 도달 시 즉시 반영·삭제되도록 제공합니다. 일반 유저가 `APPROVED` 이벤트의 상단 `'수정'` 폼(`EventFormPane.tsx`)에서 저장하면 기존 값과의 diff만 추출해 자동으로 개별 수정 리퀘스트로 분리 등록합니다. 하단 `CreditVoteSection`은 엔티티 자체 신용 점수 투표를 제공합니다.
   - **이벤트 스레드 & 커뮤니티 서브 섹션 (`EventThreadSection.tsx`)**:

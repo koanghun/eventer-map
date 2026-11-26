@@ -154,7 +154,7 @@ make deploy-all
    - 코드 생성 정합성, 타입체크, 단위 테스트, 빌드 검증을 모두 통과해야만 실제 AWS 배포 Job이 시작됩니다.
 2. **`deploy-backend`**:
    - 필수 GitHub Secrets(`AWS_ROLE_ARN`, `DATABASE_URL`/`PROD_DATABASE_URL`, `JWT_SECRET`) 존재 여부를 먼저 확인합니다.
-   - AWS IAM OIDC(`aws-actions/configure-aws-credentials@v4`)로 임시 권한을 획득하고 `make deploy`를 실행하여 Lambda 및 인프라를 갱신합니다.
+   - AWS IAM OIDC(`aws-actions/configure-aws-credentials@v6`)와 `aws-actions/setup-sam@v3`로 임시 권한·도구를 구성하고 `make deploy`를 실행하여 Lambda 및 인프라를 갱신합니다. 이때 `backend/Makefile`은 값이 있는 선택 파라미터만 `--parameter-overrides`로 동적 전달해 빈 값 포맷 오류를 방지합니다(`template.yaml`의 `Default: ""` 폴백).
    - CloudFormation Stack Output에서 `api_url`, `s3_bucket`, `cf_dist_id`, `frontend_url`, `media_bucket`을 추출해 다음 Job으로 전달합니다.
 3. **`deploy-frontend`**:
    - 필수 GitHub Secrets(`REACT_APP_GOOGLE_MAPS_API_KEY`, `REACT_APP_GOOGLE_CLIENT_ID`) 존재 여부를 확인한 뒤, 전달받은 `api_url`을 `REACT_APP_API_URL`에 자동 주입하여 `CI=true npm run build`를 수행합니다.
@@ -194,4 +194,4 @@ make deploy-all
 > **💡 DB 마이그레이션 보안 팁**: NAS의 PostgreSQL 포트를 GitHub Actions의 불특정 IP 대역에 개방하는 대신, 스키마 마이그레이션(`cd backend && make migrateup`)은 로컬 개발 PC 또는 NAS 내부망에서 실행하는 것을 권장합니다.
 
 ---
-*문서 최종 업데이트: 2026-11-16*
+*문서 최종 업데이트: 2026-11-26*
