@@ -1,7 +1,7 @@
 .PHONY: generate verify-codegen test-be test-fe ci install-aws-cli deploy-check setup-oidc setup-github-secrets deploy-init deploy-be deploy-fe deploy-all stack-outputs
 
 STACK_NAME ?= eventer-map-stack
-AWS_REGION ?= ap-southeast-2
+AWS_REGION ?= ap-northeast-1
 
 export PATH := $(HOME)/go/bin:$(HOME)/.local/bin:/usr/local/bin:/snap/bin:$(PATH)
 

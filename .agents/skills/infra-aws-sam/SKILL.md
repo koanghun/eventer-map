@@ -8,7 +8,7 @@ description: >-
 
 # Infrastructure & AWS SAM IaC (`infra-aws-sam`)
 
-Eventer Map manages all AWS infrastructure in `backend/template.yaml` (stack `eventer-map-stack`, default region `ap-southeast-2`) and CI/CD OIDC IAM in `backend/github-oidc.yaml`.
+Eventer Map manages all AWS infrastructure in `backend/template.yaml` (stack `eventer-map-stack`, default region `ap-northeast-1`) and CI/CD OIDC IAM in `backend/github-oidc.yaml`.
 
 ---
 

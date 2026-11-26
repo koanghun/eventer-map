@@ -90,7 +90,7 @@ if command -v aws >/dev/null 2>&1; then
     ARN="$(printf "%s" "$CALLER_ID" | grep -oE '"Arn":[[:space:]]*"[^"]+"' | cut -d'"' -f4 || true)"
     ok "AWS credentials valid (Account: ${ACCOUNT_ID:-unknown}, Identity: ${ARN:-unknown})"
 
-    TARGET_REGION="${AWS_REGION:-ap-southeast-2}"
+    TARGET_REGION="${AWS_REGION:-ap-northeast-1}"
     if CFN_OUT="$(aws cloudformation list-stacks --region "$TARGET_REGION" --max-items 1 2>&1)"; then
       ok "Target AWS region '$TARGET_REGION' is accessible"
     elif printf "%s" "$CFN_OUT" | grep -qi "service control policy"; then

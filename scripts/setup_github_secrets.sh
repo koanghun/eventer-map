@@ -8,7 +8,7 @@ ROOT_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
 BACKEND_ENV="$ROOT_DIR/backend/.env"
 FRONTEND_ENV="$ROOT_DIR/frontend/.env"
 
-AWS_REGION="${AWS_REGION:-ap-southeast-2}"
+AWS_REGION="${AWS_REGION:-ap-northeast-1}"
 OIDC_STACK_NAME="${OIDC_STACK_NAME:-eventer-map-github-oidc}"
 GITHUB_REPO_SLUG="${GITHUB_REPO_SLUG:-koanghun/eventer-map}"
 CHECK_ONLY=false

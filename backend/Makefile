@@ -4,7 +4,7 @@
 export
 
 STACK_NAME ?= eventer-map-stack
-AWS_REGION ?= ap-southeast-2
+AWS_REGION ?= ap-northeast-1
 ARTIFACT_BUCKET ?=
 OIDC_STACK_NAME ?= eventer-map-github-oidc
 GITHUB_ORG ?= koanghun

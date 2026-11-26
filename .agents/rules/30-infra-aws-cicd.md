@@ -8,7 +8,7 @@ description: AWS SAM serverless infrastructure, GitHub Actions CI/CD, secrets hy
 
 ## 1. AWS SAM Architecture Invariants (`backend/template.yaml`)
 
-- **Single Stack**: `eventer-map-stack` (default region `ap-southeast-2`).
+- **Single Stack**: `eventer-map-stack` (default region `ap-northeast-1`).
 - **Lambda (`EventerMapApiFunction`)**: `provided.al2023`, `arm64`, `Timeout: 30`, `MemorySize: 256`, `BuildMethod: makefile`, `BinaryMediaTypes: multipart~1form-data`.
 - **Storage & Auth State**:
   - `MediaBucket`: public `s3:GetObject` restricted strictly to `${MediaBucket.Arn}/artists/profiles/*`.
