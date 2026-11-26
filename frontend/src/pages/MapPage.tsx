@@ -602,7 +602,6 @@ export default function MapPage() {
                             )}
                             {venueId && (
                                 <VenueInfoCard
-                                    venueId={venueId}
                                     venue={selectedVenueDetail}
                                     initialName={venueName}
                                     isLoading={isVenueDetailLoading}

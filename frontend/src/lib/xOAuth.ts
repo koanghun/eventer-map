@@ -1,11 +1,11 @@
-export type XOAuthMode = 'login' | 'link' | 'reauth';
+type XOAuthMode = 'login' | 'link' | 'reauth';
 
-export interface XOAuthResult {
+interface XOAuthResult {
     code: string;
     state: string;
 }
 
-export interface PendingXOAuth {
+interface PendingXOAuth {
     mode: XOAuthMode;
     state: string;
     startedAt: number;
@@ -38,7 +38,7 @@ export class XOAuthRedirectStartedError extends Error {
     }
 }
 
-export function isAllowedXAuthorizeUrl(rawUrl: string): boolean {
+function isAllowedXAuthorizeUrl(rawUrl: string): boolean {
     try {
         const parsed = new URL(rawUrl);
         return parsed.protocol === 'https:' && ALLOWED_X_AUTHORIZE_HOSTS.has(parsed.hostname);
@@ -59,7 +59,7 @@ function validateAndExtractState(authorizeUrl: string): string {
     return state;
 }
 
-export function savePendingXOAuth(pending: PendingXOAuth): void {
+function savePendingXOAuth(pending: PendingXOAuth): void {
     try {
         sessionStorage.setItem(X_OAUTH_PENDING_KEY, JSON.stringify(pending));
     } catch {

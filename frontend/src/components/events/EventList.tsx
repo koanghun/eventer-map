@@ -3,7 +3,7 @@ import { useAuth } from '../../context/AuthContext';
 import { useEventStore } from '../../store/useEventStore';
 import { Button } from '../ui/button';
 import { Edit2, Trash2, MapPin, Clock, Users } from 'lucide-react';
-import { formatLocalizedDate, formatLocalizedDateTime, formatLocalizedTime } from '../../lib/utils';
+import { formatEventTimeRange } from '../../lib/utils';
 import type { EventSummary } from '../../api/generated/model';
 
 interface EventListProps {
@@ -57,11 +57,11 @@ function EventList({ events, loading, emptyTitle, emptyDescription, onEventEdit,
                         const canEdit = Boolean(
                             user && (event.status === 'APPROVED' || canDelete)
                         );
-                        const formattedStart = formatLocalizedDateTime(event.startTime, i18n.language, false);
-                        const formattedEnd = formattedStart
-                            ? formatLocalizedTime(event.endTime, i18n.language)
-                            : formatLocalizedDateTime(event.endTime, i18n.language, false);
-                        const formattedDate = formatLocalizedDate(event, i18n.language, false);
+                        const { formattedDate, formattedStart, formattedEnd } = formatEventTimeRange(
+                            event,
+                            i18n.language,
+                            false
+                        );
                         return (
                             <div
                                 key={event.id}

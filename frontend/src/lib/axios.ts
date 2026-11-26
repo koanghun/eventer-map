@@ -3,7 +3,7 @@ import i18n from '../i18n/config';
 import { toast } from '../store/useToastStore';
 import { getLocalizedApiError } from './apiError';
 
-export const AXIOS_INSTANCE = Axios.create({
+const AXIOS_INSTANCE = Axios.create({
   baseURL: process.env.REACT_APP_API_URL || 'http://localhost:8080',
   withCredentials: true, // Send HttpOnly cookies (refreshToken)
 });

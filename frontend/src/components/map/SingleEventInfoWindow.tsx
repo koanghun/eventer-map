@@ -2,7 +2,7 @@ import { OverlayView } from '@react-google-maps/api';
 import { useTranslation } from 'react-i18next';
 import { MapPin, Calendar, Users, Mic2, ExternalLink, X } from 'lucide-react';
 import { useGetEventsEventId } from '../../api/generated/events/events';
-import { formatLocalizedDate, formatLocalizedDateTime, formatLocalizedTime } from '../../lib/utils';
+import { formatEventTimeRange } from '../../lib/utils';
 import type { EventSummary } from '../../api/generated/model';
 
 interface SingleEventInfoWindowProps {
@@ -39,11 +39,11 @@ export default function SingleEventInfoWindow({
     const date = eventData?.date ?? event.date;
     const startTime = eventData?.startTime ?? event.startTime;
     const endTime = eventData?.endTime ?? event.endTime;
-    const formattedDate = formatLocalizedDate({ date, startTime, endTime }, i18n.language, true);
-    const formattedStart = formatLocalizedDateTime(startTime, i18n.language, true);
-    const formattedEnd = formattedStart
-        ? formatLocalizedTime(endTime, i18n.language)
-        : formatLocalizedDateTime(endTime, i18n.language, true);
+    const { formattedDate, formattedStart, formattedEnd } = formatEventTimeRange(
+        { date, startTime, endTime },
+        i18n.language,
+        true
+    );
 
     return (
         <OverlayView position={position} mapPaneName={OverlayView.FLOAT_PANE}>
@@ -151,48 +151,46 @@ export default function SingleEventInfoWindow({
 
                         <div className="flex items-start gap-2.5">
                             <Calendar className="w-4 h-4 text-primary/70 mt-0.5 shrink-0" />
-                                <div className="text-foreground flex flex-wrap items-center gap-x-1.5 gap-y-1">
-                                    {formattedStart && (
-                                        <span>
-                                            <span className="text-[10px] font-semibold uppercase tracking-wider opacity-70 border border-border rounded px-1 mr-1">
-                                                {t('eventList.timePrefix.start')}
-                                            </span>
-                                            {formattedStart}
+                            <div className="text-foreground flex flex-wrap items-center gap-x-1.5 gap-y-1">
+                                {formattedStart && (
+                                    <span>
+                                        <span className="text-[10px] font-semibold uppercase tracking-wider opacity-70 border border-border rounded px-1 mr-1">
+                                            {t('eventList.timePrefix.start')}
                                         </span>
-                                    )}
-                                    {formattedStart && formattedEnd && <span className="text-border">|</span>}
-                                    {formattedEnd && (
-                                        <span>
-                                            <span className="text-[10px] font-semibold uppercase tracking-wider opacity-70 border border-border rounded px-1 mr-1">
-                                                {t('eventList.timePrefix.end')}
-                                            </span>
-                                            {formattedEnd}
+                                        {formattedStart}
+                                    </span>
+                                )}
+                                {formattedStart && formattedEnd && <span className="text-border">|</span>}
+                                {formattedEnd && (
+                                    <span>
+                                        <span className="text-[10px] font-semibold uppercase tracking-wider opacity-70 border border-border rounded px-1 mr-1">
+                                            {t('eventList.timePrefix.end')}
                                         </span>
-                                    )}
-                                    {!formattedStart && !formattedEnd && (
-                                        <span className="inline-flex items-center gap-1.5 flex-wrap">
-                                            <span>{formattedDate || t('eventDetail.dateUnknown', 'Date TBD')}</span>
-                                            <span className="text-[10px] font-semibold uppercase tracking-wider opacity-70 border border-border rounded px-1">
-                                                {t('eventList.timePrefix.tbd')}
-                                            </span>
+                                        {formattedEnd}
+                                    </span>
+                                )}
+                                {!formattedStart && !formattedEnd && (
+                                    <span className="inline-flex items-center gap-1.5 flex-wrap">
+                                        <span>{formattedDate || t('eventDetail.dateUnknown', 'Date TBD')}</span>
+                                        <span className="text-[10px] font-semibold uppercase tracking-wider opacity-70 border border-border rounded px-1">
+                                            {t('eventList.timePrefix.tbd')}
                                         </span>
-                                    )}
-                                </div>
+                                    </span>
+                                )}
                             </div>
-
-                            {
-                                typeof attendeeCount === 'number' && (
-                                    <div className="flex items-center gap-2.5">
-                                        <Users className="w-4 h-4 text-primary/70 shrink-0" />
-                                        <span className="text-foreground font-medium">
-                                            {attendeeCount}
-                                        </span>
-                                    </div>
-                                )
-                            }
                         </div>
+
+                        {typeof attendeeCount === 'number' && (
+                            <div className="flex items-center gap-2.5">
+                                <Users className="w-4 h-4 text-primary/70 shrink-0" />
+                                <span className="text-foreground font-medium">
+                                    {attendeeCount}
+                                </span>
+                            </div>
+                        )}
                     </div>
                 </div>
+            </div>
         </OverlayView>
     );
 }

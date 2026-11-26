@@ -1,7 +1,7 @@
 import { create } from 'zustand';
 import { getLocalizedApiError } from '../lib/apiError';
 
-export type ToastType = 'success' | 'error' | 'info';
+type ToastType = 'success' | 'error' | 'info';
 
 interface Toast {
     id: string;

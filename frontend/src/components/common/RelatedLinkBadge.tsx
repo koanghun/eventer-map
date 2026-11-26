@@ -11,7 +11,7 @@ interface LinkProviderRule {
     badgeClassName: string;
 }
 
-export interface ParsedRelatedLink {
+interface ParsedRelatedLink {
     safeUrl: string;
     label: string;
     iconType: LinkIconType;

@@ -480,7 +480,6 @@ export function ArtistInfoCard({
 }
 
 interface VenueInfoCardProps {
-    venueId: string;
     venue?: Venue;
     initialName?: string;
     isLoading: boolean;
@@ -512,8 +511,8 @@ export function VenueInfoCard({
 
     const safeLinks = Array.isArray(venue?.relatedLinks)
         ? venue.relatedLinks
-            .map((raw) => ({ raw, safe: getSafeExternalUrl(raw) }))
-            .filter((item): item is { raw: string; safe: string } => item.safe !== null)
+            .map((raw) => getSafeExternalUrl(raw))
+            .filter((safe): safe is string => safe !== null)
         : [];
 
     const googleMapsQuery = encodeURIComponent(venue?.address ? `${displayName} ${venue.address}` : displayName);
@@ -562,76 +561,76 @@ export function VenueInfoCard({
                     </div>
 
                     {safeLinks.length > 0 && (
-                            <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
-                                {safeLinks.map((link, idx) => (
-                                    <RelatedLinkBadge
-                                        key={`${link.safe}-${idx}`}
-                                        url={link.safe}
-                                    />
-                                ))}
-                            </div>
-                                            )}
+                        <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+                            {safeLinks.map((safeUrl, idx) => (
+                                <RelatedLinkBadge
+                                    key={`${safeUrl}-${idx}`}
+                                    url={safeUrl}
+                                />
+                            ))}
                         </div>
-
-                                        {(hasCoordinates || googleMapsUrl) && (
-                        <div className="flex flex-wrap items-center gap-1.5 pt-1 border-t border-border/50">
-                            {hasCoordinates && onCenterMap && (
-                                <Button
-                                    type="button"
-                                    size="sm"
-                                    variant="outline"
-                                    onClick={() =>
-                                        onCenterMap({
-                                            lat: venue!.latitude!,
-                                            lng: venue!.longitude!,
-                                        })
-                                    }
-                                    className="h-7 px-2.5 text-xs font-medium"
-                                >
-                                    <LocateFixed className="w-3 h-3 mr-1" />
-                                    {t('entityInfo.centerOnMap', '지도에서 위치 보기')}
-                                </Button>
-                            )}
-                            {googleMapsUrl && (
-                                <a
-                                    href={googleMapsUrl}
-                                    target="_blank"
-                                    rel="noopener noreferrer"
-                                    className="inline-flex items-center gap-1 h-7 px-2.5 rounded-md border border-input bg-background hover:bg-accent hover:text-accent-foreground text-xs font-medium transition-colors"
-                                >
-                                    <ExternalLink className="w-3 h-3" />
-                                    Google Maps
-                                </a>
-                            )}
-                        </div>
-                    )}
-
-                    {venue?.id && (
-                        <CreditVoteSection
-                            entityType="VENUE"
-                            entityId={venue.id}
-                            status={venue.status}
-                            authorId={venue.authorId}
-                            creditScore={venue.creditScore}
-                            creditCount={venue.creditCount}
-                            myCreditScore={venue.myCreditScore}
-                            highCreditSince={venue.highCreditSince}
-                            lowCreditSince={venue.lowCreditSince}
-                        />
-                    )}
-
-                    {venue?.id && venue.status === 'APPROVED' && (
-                        <ModificationRequestsSection
-                            entityType="VENUE"
-                            entityId={venue.id}
-                            initialValues={{
-                                officialName: venue.officialName,
-                                address: venue.address,
-                                capacity: venue.capacity,
-                            }}
-                        />
                     )}
                 </div>
+
+                {(hasCoordinates || googleMapsUrl) && (
+                    <div className="flex flex-wrap items-center gap-1.5 pt-1 border-t border-border/50">
+                        {hasCoordinates && onCenterMap && (
+                            <Button
+                                type="button"
+                                size="sm"
+                                variant="outline"
+                                onClick={() =>
+                                    onCenterMap({
+                                        lat: venue!.latitude!,
+                                        lng: venue!.longitude!,
+                                    })
+                                }
+                                className="h-7 px-2.5 text-xs font-medium"
+                            >
+                                <LocateFixed className="w-3 h-3 mr-1" />
+                                {t('entityInfo.centerOnMap', '지도에서 위치 보기')}
+                            </Button>
+                        )}
+                        {googleMapsUrl && (
+                            <a
+                                href={googleMapsUrl}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="inline-flex items-center gap-1 h-7 px-2.5 rounded-md border border-input bg-background hover:bg-accent hover:text-accent-foreground text-xs font-medium transition-colors"
+                            >
+                                <ExternalLink className="w-3 h-3" />
+                                Google Maps
+                            </a>
+                        )}
+                    </div>
+                )}
+
+                {venue?.id && (
+                    <CreditVoteSection
+                        entityType="VENUE"
+                        entityId={venue.id}
+                        status={venue.status}
+                        authorId={venue.authorId}
+                        creditScore={venue.creditScore}
+                        creditCount={venue.creditCount}
+                        myCreditScore={venue.myCreditScore}
+                        highCreditSince={venue.highCreditSince}
+                        lowCreditSince={venue.lowCreditSince}
+                    />
+                )}
+
+                {venue?.id && venue.status === 'APPROVED' && (
+                    <ModificationRequestsSection
+                        entityType="VENUE"
+                        entityId={venue.id}
+                        initialValues={{
+                            officialName: venue.officialName,
+                            address: venue.address,
+                            capacity: venue.capacity,
+                        }}
+                    />
+                )}
+            </div>
         </EntityInfoShell>
     );
 }

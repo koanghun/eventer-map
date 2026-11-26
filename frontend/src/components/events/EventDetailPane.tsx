@@ -13,7 +13,6 @@ import { ModificationRequestsSection } from '../common/ModificationRequestsSecti
 import { RelatedLinkBadge } from '../common/RelatedLinkBadge';
 import {
     useGetEventsEventId,
-    useDeleteEventsEventId,
     usePutEventsEventIdAction,
     usePostEventsEventIdRate,
     useDeleteEventsEventIdRate,
@@ -23,7 +22,6 @@ import {
 import {
     useGetUsersMeEvents,
     getGetUsersMeEventsQueryKey,
-    getGetUsersMeFollowingArtistsEventsQueryKey,
 } from '../../api/generated/user/user';
 import {
     PutEventsEventIdActionBodyStatus,
@@ -31,6 +29,11 @@ import {
     type Event,
     type UserEventAction,
 } from '../../api/generated/model';
+
+interface EventActionMutationContext {
+    previousActions?: UserEventAction[];
+    previousEvent?: Event;
+}
 
 interface EventDetailPaneProps {
     onEdit?: () => void;
@@ -75,25 +78,49 @@ export default function EventDetailPane({
         ? (myEventActions?.find((a) => a.eventId === eventId)?.status ?? 0)
         : 0;
 
-    const actionMutation = usePutEventsEventIdAction<
-        unknown,
-        {
-            previousActions?: UserEventAction[];
-            previousEvent?: Event;
+    const snapshotEventActionContext = async (targetEventId: string) => {
+        const actionsKey = getGetUsersMeEventsQueryKey();
+        const eventKey = getGetEventsEventIdQueryKey(targetEventId);
+
+        await Promise.all([
+            queryClient.cancelQueries({ queryKey: actionsKey }),
+            queryClient.cancelQueries({ queryKey: eventKey }),
+        ]);
+
+        return {
+            actionsKey,
+            eventKey,
+            previousActions: queryClient.getQueryData<UserEventAction[]>(actionsKey),
+            previousEvent: queryClient.getQueryData<Event>(eventKey),
+        };
+    };
+
+    const rollbackEventActionContext = (
+        targetEventId: string,
+        context?: EventActionMutationContext
+    ) => {
+        if (context?.previousActions !== undefined) {
+            queryClient.setQueryData(getGetUsersMeEventsQueryKey(), context.previousActions);
         }
-    >({
+        if (context?.previousEvent !== undefined) {
+            queryClient.setQueryData(
+                getGetEventsEventIdQueryKey(targetEventId),
+                context.previousEvent
+            );
+        }
+    };
+
+    const invalidateEventActionQueries = (targetEventId: string) => {
+        queryClient.invalidateQueries({ queryKey: getGetUsersMeEventsQueryKey() });
+        queryClient.invalidateQueries({ queryKey: getGetEventsEventIdQueryKey(targetEventId) });
+        queryClient.invalidateQueries({ queryKey: getGetEventsQueryKey() });
+    };
+
+    const actionMutation = usePutEventsEventIdAction<unknown, EventActionMutationContext>({
         mutation: {
             onMutate: async ({ eventId: targetEventId, data }) => {
-                const actionsKey = getGetUsersMeEventsQueryKey();
-                const eventKey = getGetEventsEventIdQueryKey(targetEventId);
-
-                await Promise.all([
-                    queryClient.cancelQueries({ queryKey: actionsKey }),
-                    queryClient.cancelQueries({ queryKey: eventKey }),
-                ]);
-
-                const previousActions = queryClient.getQueryData<UserEventAction[]>(actionsKey);
-                const previousEvent = queryClient.getQueryData<Event>(eventKey);
+                const { actionsKey, eventKey, previousActions, previousEvent } =
+                    await snapshotEventActionContext(targetEventId);
 
                 const prevStatus =
                     previousActions?.find((a) => a.eventId === targetEventId)?.status ?? 0;
@@ -144,49 +171,23 @@ export default function EventDetailPane({
                 return { previousActions, previousEvent };
             },
             onError: (err, { eventId: targetEventId }, context) => {
-                if (context?.previousActions !== undefined) {
-                    queryClient.setQueryData(getGetUsersMeEventsQueryKey(), context.previousActions);
-                }
-                if (context?.previousEvent !== undefined) {
-                    queryClient.setQueryData(
-                        getGetEventsEventIdQueryKey(targetEventId),
-                        context.previousEvent
-                    );
-                }
+                rollbackEventActionContext(targetEventId, context);
                 toast.apiError(
                     err,
                     t('eventDetail.action.updateFailed', '이벤트 상태 변경에 실패했습니다.')
                 );
             },
             onSettled: (_data, _error, { eventId: targetEventId }) => {
-                queryClient.invalidateQueries({ queryKey: getGetUsersMeEventsQueryKey() });
-                queryClient.invalidateQueries({
-                    queryKey: getGetEventsEventIdQueryKey(targetEventId),
-                });
-                queryClient.invalidateQueries({ queryKey: getGetEventsQueryKey() });
+                invalidateEventActionQueries(targetEventId);
             },
         },
     });
 
-    const rateMutation = usePostEventsEventIdRate<
-        unknown,
-        {
-            previousActions?: UserEventAction[];
-            previousEvent?: Event;
-        }
-    >({
+    const rateMutation = usePostEventsEventIdRate<unknown, EventActionMutationContext>({
         mutation: {
             onMutate: async ({ eventId: targetEventId, data }) => {
-                const actionsKey = getGetUsersMeEventsQueryKey();
-                const eventKey = getGetEventsEventIdQueryKey(targetEventId);
-
-                await Promise.all([
-                    queryClient.cancelQueries({ queryKey: actionsKey }),
-                    queryClient.cancelQueries({ queryKey: eventKey }),
-                ]);
-
-                const previousActions = queryClient.getQueryData<UserEventAction[]>(actionsKey);
-                const previousEvent = queryClient.getQueryData<Event>(eventKey);
+                const { actionsKey, eventKey, previousActions, previousEvent } =
+                    await snapshotEventActionContext(targetEventId);
 
                 const prevScore =
                     previousActions?.find((a) => a.eventId === targetEventId)?.rating ??
@@ -237,15 +238,7 @@ export default function EventDetailPane({
                 return { previousActions, previousEvent };
             },
             onError: (err, { eventId: targetEventId }, context) => {
-                if (context?.previousActions !== undefined) {
-                    queryClient.setQueryData(getGetUsersMeEventsQueryKey(), context.previousActions);
-                }
-                if (context?.previousEvent !== undefined) {
-                    queryClient.setQueryData(
-                        getGetEventsEventIdQueryKey(targetEventId),
-                        context.previousEvent
-                    );
-                }
+                rollbackEventActionContext(targetEventId, context);
                 toast.apiError(
                     err,
                     t('eventDetail.rating.failed', '평점 등록에 실패했습니다.')
@@ -255,34 +248,16 @@ export default function EventDetailPane({
                 toast.success(t('eventDetail.rating.success', '평점이 등록되었습니다.'));
             },
             onSettled: (_data, _error, { eventId: targetEventId }) => {
-                queryClient.invalidateQueries({ queryKey: getGetUsersMeEventsQueryKey() });
-                queryClient.invalidateQueries({
-                    queryKey: getGetEventsEventIdQueryKey(targetEventId),
-                });
-                queryClient.invalidateQueries({ queryKey: getGetEventsQueryKey() });
+                invalidateEventActionQueries(targetEventId);
             },
         },
     });
 
-    const deleteRateMutation = useDeleteEventsEventIdRate<
-        unknown,
-        {
-            previousActions?: UserEventAction[];
-            previousEvent?: Event;
-        }
-    >({
+    const deleteRateMutation = useDeleteEventsEventIdRate<unknown, EventActionMutationContext>({
         mutation: {
             onMutate: async ({ eventId: targetEventId }) => {
-                const actionsKey = getGetUsersMeEventsQueryKey();
-                const eventKey = getGetEventsEventIdQueryKey(targetEventId);
-
-                await Promise.all([
-                    queryClient.cancelQueries({ queryKey: actionsKey }),
-                    queryClient.cancelQueries({ queryKey: eventKey }),
-                ]);
-
-                const previousActions = queryClient.getQueryData<UserEventAction[]>(actionsKey);
-                const previousEvent = queryClient.getQueryData<Event>(eventKey);
+                const { actionsKey, eventKey, previousActions, previousEvent } =
+                    await snapshotEventActionContext(targetEventId);
 
                 const prevScore =
                     previousActions?.find((a) => a.eventId === targetEventId)?.rating ??
@@ -310,15 +285,7 @@ export default function EventDetailPane({
                 return { previousActions, previousEvent };
             },
             onError: (err, { eventId: targetEventId }, context) => {
-                if (context?.previousActions !== undefined) {
-                    queryClient.setQueryData(getGetUsersMeEventsQueryKey(), context.previousActions);
-                }
-                if (context?.previousEvent !== undefined) {
-                    queryClient.setQueryData(
-                        getGetEventsEventIdQueryKey(targetEventId),
-                        context.previousEvent
-                    );
-                }
+                rollbackEventActionContext(targetEventId, context);
                 toast.apiError(
                     err,
                     t('eventDetail.rating.deleteFailed', '평점 삭제에 실패했습니다.')
@@ -328,27 +295,7 @@ export default function EventDetailPane({
                 toast.success(t('eventDetail.rating.deleted', '평점이 삭제되었습니다.'));
             },
             onSettled: (_data, _error, { eventId: targetEventId }) => {
-                queryClient.invalidateQueries({ queryKey: getGetUsersMeEventsQueryKey() });
-                queryClient.invalidateQueries({
-                    queryKey: getGetEventsEventIdQueryKey(targetEventId),
-                });
-                queryClient.invalidateQueries({ queryKey: getGetEventsQueryKey() });
-            },
-        },
-    });
-
-    const deleteEventMutation = useDeleteEventsEventId({
-        mutation: {
-            onSuccess: (_data, { eventId: targetEventId }) => {
-                clearSelection();
-                queryClient.removeQueries({ queryKey: getGetEventsEventIdQueryKey(targetEventId) });
-                queryClient.invalidateQueries({ queryKey: getGetEventsQueryKey() });
-                queryClient.invalidateQueries({ queryKey: getGetUsersMeEventsQueryKey() });
-                queryClient.invalidateQueries({ queryKey: getGetUsersMeFollowingArtistsEventsQueryKey() });
-                toast.success(t('event.deleteSuccess', '이벤트가 성공적으로 삭제되었습니다.'));
-            },
-            onError: (err) => {
-                toast.apiError(err, t('event.deleteFail', '이벤트 삭제에 실패했습니다.'));
+                invalidateEventActionQueries(targetEventId);
             },
         },
     });
@@ -357,7 +304,6 @@ export default function EventDetailPane({
 
     const isAttending = currentStatus === 2;
     const isRatingPending = rateMutation.isPending || deleteRateMutation.isPending;
-    const isDeletePending = isDeleting || deleteEventMutation.isPending;
 
     const displayEvent = eventData || selectedEvent;
     const canDelete = Boolean(
@@ -367,15 +313,6 @@ export default function EventDetailPane({
     const canEdit = Boolean(
         isAuthenticated && user && (displayEvent.status === 'APPROVED' || canDelete)
     );
-
-    const handleDelete = () => {
-        if (!eventId || isDeletePending) return;
-        if (onDelete) {
-            onDelete();
-            return;
-        }
-        deleteEventMutation.mutate({ eventId });
-    };
 
     const currentRating = isAuthenticated
         ? (myEventActions?.find((a) => a.eventId === eventId)?.rating ??
@@ -484,7 +421,7 @@ export default function EventDetailPane({
                         variant="ghost"
                         size="icon"
                         onClick={onEdit}
-                        disabled={isDeletePending}
+                        disabled={isDeleting}
                         className="rounded-full w-7 h-7 hover:bg-muted text-muted-foreground hover:text-primary shrink-0"
                         title={t('buttons.edit', '수정')}
                         aria-label={t('buttons.edit', '수정')}
@@ -492,17 +429,17 @@ export default function EventDetailPane({
                         <Edit2 className="w-3.5 h-3.5" />
                     </Button>
                 )}
-                {canDelete && (
+                {canDelete && onDelete && (
                     <Button
                         variant="ghost"
                         size="icon"
-                        onClick={handleDelete}
-                        disabled={isDeletePending}
+                        onClick={onDelete}
+                        disabled={isDeleting}
                         className="rounded-full w-7 h-7 hover:bg-destructive/10 text-muted-foreground hover:text-destructive shrink-0"
                         title={t('buttons.delete', '삭제')}
                         aria-label={t('buttons.delete', '삭제')}
                     >
-                        {isDeletePending ? (
+                        {isDeleting ? (
                             <Loader2 className="w-3.5 h-3.5 animate-spin" />
                         ) : (
                             <Trash2 className="w-3.5 h-3.5" />
@@ -597,7 +534,7 @@ export default function EventDetailPane({
                         )}
                         {('artists' in displayEvent) && displayEvent.artists && displayEvent.artists.length > 0 && (
                             <div className="flex items-start gap-2">
-                                < Mic2 className="w-4 h-4 text-primary shrink-0 mt-0.5" />
+                                <Mic2 className="w-4 h-4 text-primary shrink-0 mt-0.5" />
                                 <div className="flex flex-wrap items-center gap-x-1.5 gap-y-1">
                                     {displayEvent.artists
                                         .filter((a) => Boolean(a.officialName))
@@ -633,157 +570,155 @@ export default function EventDetailPane({
                                 </div>
                             </div>
                         )}
-                                {safeRelatedLinks.length > 0 && (
-                                    <div className="flex flex-wrap items-center gap-1.5 mt-2">
-                                        {safeRelatedLinks.map((linkUrl, idx) => (
-                                            <RelatedLinkBadge key={`${linkUrl}-${idx}`} url={linkUrl} />
-                                        ))}
-                                    </div>
-                                )}
-                            </div>
-
-                    {/* 공인 데이터 수정 리퀘스트 (기본 접힘) */}
-                        {eventId && displayEvent.status === 'APPROVED' && (
-                            <div className="mt-2.5">
-                                <ModificationRequestsSection
-                                    entityType="EVENT"
-                                    entityId={eventId}
-                                    initialValues={{ title: displayEvent.title }}
-                                    onProposeEdit={canEdit && onEdit ? onEdit : undefined}
-                                />
-                            </div>
-                        )}
-
-                        {/* 체크 -> 참가 -> 해제 상태 순환 버튼 */}
-                        <div className="mt-2.5 pt-2.5 border-t border-border/50 flex flex-col gap-1.5">
-                            {currentStatus !== 0 && (
-                                <div className="flex items-center justify-between text-xs">
-                                    <span
-                                        className={
-                                            currentStatus === 1
-                                                ? 'inline-flex items-center gap-1 font-semibold text-amber-600 dark:text-amber-400 bg-amber-500/10 px-2 py-0.5 rounded-full text-[11px]'
-                                                : 'inline-flex items-center gap-1 font-semibold text-emerald-600 dark:text-emerald-400 bg-emerald-500/10 px-2 py-0.5 rounded-full text-[11px]'
-                                        }
-                                    >
-                                        {currentStatus === 1 ? (
-                                            <>
-                                                <Bookmark className="w-2.5 h-2.5 fill-current" />
-                                                {t('eventDetail.action.statusChecked', '체크됨')}
-                                            </>
-                                        ) : (
-                                            <>
-                                                <UserCheck className="w-2.5 h-2.5" />
-                                                {t('eventDetail.action.statusAttending', '참가중')}
-                                            </>
-                                        )}
-                                    </span>
-                                </div>
-                            )}
-                            <Button
-                                type="button"
-                                size="sm"
-                                disabled={actionMutation.isPending}
-                                onClick={handleCycleAction}
-                                variant={currentStatus === 2 ? 'outline' : 'default'}
-                                className={
-                                    currentStatus === 0
-                                        ? 'w-full h-8 text-xs font-semibold shadow-sm transition-all'
-                                        : currentStatus === 1
-                                            ? 'w-full h-8 text-xs font-semibold bg-gradient-to-r from-primary to-orange-500 hover:from-primary/90 hover:to-orange-500/90 text-white shadow-sm transition-all'
-                                            : 'w-full h-8 text-xs font-semibold border-border text-muted-foreground hover:text-destructive hover:border-destructive/50 hover:bg-destructive/5 transition-all'
-                                }
-                            >
-                                {actionMutation.isPending ? (
-                                    <Loader2 className="w-3.5 h-3.5 mr-1.5 animate-spin" />
-                                ) : currentStatus === 0 ? (
-                                    <Bookmark className="w-3.5 h-3.5 mr-1.5" />
-                                ) : currentStatus === 1 ? (
-                                    <UserCheck className="w-3.5 h-3.5 mr-1.5" />
-                                ) : (
-                                    <RotateCcw className="w-3.5 h-3.5 mr-1.5" />
-                                )}
-                                {currentStatus === 0
-                                    ? t('eventDetail.action.check', '체크')
-                                    : currentStatus === 1
-                                        ? t('eventDetail.action.attend', '참가')
-                                        : t('eventDetail.action.release', '해제')}
-                            </Button>
-                        </div>
-
-                        {/* Rating Section (평점 등록 영역 — 참가중일 때만 노출) */}
-                        {isAttending && (
-                            <div className="mt-2 px-2.5 py-1.5 bg-muted/40 rounded-lg border border-border/50 flex items-center justify-between animate-in fade-in slide-in-from-top-1 duration-200">
-                                <div className="flex items-center gap-2">
-                                    <span className="text-[11px] font-bold text-foreground flex items-center gap-1 shrink-0">
-                                        <Star className="w-3 h-3 fill-amber-400 text-amber-400" />
-                                        {t('eventDetail.rating.title', '평점')}
-                                    </span>
-                                    <div className="flex items-center gap-0.5">
-                                        {[1, 2, 3, 4, 5].map((star) => {
-                                            const isFilled = star <= activeScore;
-                                            return (
-                                                <button
-                                                    key={star}
-                                                    type="button"
-                                                    disabled={isRatingPending}
-                                                    onClick={() => handleRate(star)}
-                                                    onMouseEnter={() => setHoverScore(star)}
-                                                    onMouseLeave={() => setHoverScore(null)}
-                                                    className="p-0.5 rounded transition-transform focus:outline-none focus-visible:ring-1 focus-visible:ring-primary cursor-pointer hover:scale-125 duration-150"
-                                                    title={t('eventDetail.rating.score', { score: star, defaultValue: `${star}점` })}
-                                                    aria-label={`${star} stars`}
-                                                >
-                                                    <Star
-                                                        className={cn(
-                                                            "w-4 h-4 transition-colors",
-                                                            isFilled
-                                                                ? "fill-amber-400 text-amber-400 drop-shadow-sm"
-                                                                : "text-muted-foreground/30 hover:text-muted-foreground/60"
-                                                        )}
-                                                    />
-                                                </button>
-                                            );
-                                        })}
-                                    </div>
-                                    {isRatingPending && (
-                                        <Loader2 className="w-3.5 h-3.5 animate-spin text-muted-foreground shrink-0" />
-                                    )}
-                                </div>
-
-                                {currentRating !== undefined && (
-                                    <button
-                                        type="button"
-                                        disabled={isRatingPending}
-                                        onClick={handleDeleteRating}
-                                        className="text-[10px] text-muted-foreground hover:text-destructive underline underline-offset-2 transition-colors cursor-pointer shrink-0"
-                                    >
-                                        {t('eventDetail.rating.delete', '평점 삭제')}
-                                    </button>
-                                )}
+                        {safeRelatedLinks.length > 0 && (
+                            <div className="flex flex-wrap items-center gap-1.5 mt-2">
+                                {safeRelatedLinks.map((linkUrl, idx) => (
+                                    <RelatedLinkBadge key={`${linkUrl}-${idx}`} url={linkUrl} />
+                                ))}
                             </div>
                         )}
                     </div>
 
-
-                    {/* Credit Section */}
-                    {eventId && (
-                        <CreditVoteSection
-                            entityType="EVENT"
-                            entityId={eventId}
-                            status={displayEvent.status}
-                            authorId={displayEvent.authorId}
-                            creditScore={displayEvent.creditScore}
-                            creditCount={displayEvent.creditCount}
-                            myCreditScore={displayEvent.myCreditScore}
-                            highCreditSince={displayEvent.highCreditSince}
-                            lowCreditSince={displayEvent.lowCreditSince}
-                        />
+                    {/* 공인 데이터 수정 리퀘스트 (기본 접힘) */}
+                    {eventId && displayEvent.status === 'APPROVED' && (
+                        <div className="mt-2.5">
+                            <ModificationRequestsSection
+                                entityType="EVENT"
+                                entityId={eventId}
+                                initialValues={{ title: displayEvent.title }}
+                                onProposeEdit={canEdit && onEdit ? onEdit : undefined}
+                            />
+                        </div>
                     )}
 
-                    {/* Thread (커뮤니티) Section — 추천순 정렬 */}
-                    {eventId && <EventThreadSection eventId={eventId} />}
+                    {/* 체크 -> 참가 -> 해제 상태 순환 버튼 */}
+                    <div className="mt-2.5 pt-2.5 border-t border-border/50 flex flex-col gap-1.5">
+                        {currentStatus !== 0 && (
+                            <div className="flex items-center justify-between text-xs">
+                                <span
+                                    className={
+                                        currentStatus === 1
+                                            ? 'inline-flex items-center gap-1 font-semibold text-amber-600 dark:text-amber-400 bg-amber-500/10 px-2 py-0.5 rounded-full text-[11px]'
+                                            : 'inline-flex items-center gap-1 font-semibold text-emerald-600 dark:text-emerald-400 bg-emerald-500/10 px-2 py-0.5 rounded-full text-[11px]'
+                                    }
+                                >
+                                    {currentStatus === 1 ? (
+                                        <>
+                                            <Bookmark className="w-2.5 h-2.5 fill-current" />
+                                            {t('eventDetail.action.statusChecked', '체크됨')}
+                                        </>
+                                    ) : (
+                                        <>
+                                            <UserCheck className="w-2.5 h-2.5" />
+                                            {t('eventDetail.action.statusAttending', '참가중')}
+                                        </>
+                                    )}
+                                </span>
+                            </div>
+                        )}
+                        <Button
+                            type="button"
+                            size="sm"
+                            disabled={actionMutation.isPending}
+                            onClick={handleCycleAction}
+                            variant={currentStatus === 2 ? 'outline' : 'default'}
+                            className={
+                                currentStatus === 0
+                                    ? 'w-full h-8 text-xs font-semibold shadow-sm transition-all'
+                                    : currentStatus === 1
+                                        ? 'w-full h-8 text-xs font-semibold bg-gradient-to-r from-primary to-orange-500 hover:from-primary/90 hover:to-orange-500/90 text-white shadow-sm transition-all'
+                                        : 'w-full h-8 text-xs font-semibold border-border text-muted-foreground hover:text-destructive hover:border-destructive/50 hover:bg-destructive/5 transition-all'
+                            }
+                        >
+                            {actionMutation.isPending ? (
+                                <Loader2 className="w-3.5 h-3.5 mr-1.5 animate-spin" />
+                            ) : currentStatus === 0 ? (
+                                <Bookmark className="w-3.5 h-3.5 mr-1.5" />
+                            ) : currentStatus === 1 ? (
+                                <UserCheck className="w-3.5 h-3.5 mr-1.5" />
+                            ) : (
+                                <RotateCcw className="w-3.5 h-3.5 mr-1.5" />
+                            )}
+                            {currentStatus === 0
+                                ? t('eventDetail.action.check', '체크')
+                                : currentStatus === 1
+                                    ? t('eventDetail.action.attend', '참가')
+                                    : t('eventDetail.action.release', '해제')}
+                        </Button>
+                    </div>
 
+                    {/* Rating Section (평점 등록 영역 — 참가중일 때만 노출) */}
+                    {isAttending && (
+                        <div className="mt-2 px-2.5 py-1.5 bg-muted/40 rounded-lg border border-border/50 flex items-center justify-between animate-in fade-in slide-in-from-top-1 duration-200">
+                            <div className="flex items-center gap-2">
+                                <span className="text-[11px] font-bold text-foreground flex items-center gap-1 shrink-0">
+                                    <Star className="w-3 h-3 fill-amber-400 text-amber-400" />
+                                    {t('eventDetail.rating.title', '평점')}
+                                </span>
+                                <div className="flex items-center gap-0.5">
+                                    {[1, 2, 3, 4, 5].map((star) => {
+                                        const isFilled = star <= activeScore;
+                                        return (
+                                            <button
+                                                key={star}
+                                                type="button"
+                                                disabled={isRatingPending}
+                                                onClick={() => handleRate(star)}
+                                                onMouseEnter={() => setHoverScore(star)}
+                                                onMouseLeave={() => setHoverScore(null)}
+                                                className="p-0.5 rounded transition-transform focus:outline-none focus-visible:ring-1 focus-visible:ring-primary cursor-pointer hover:scale-125 duration-150"
+                                                title={t('eventDetail.rating.score', { score: star, defaultValue: `${star}점` })}
+                                                aria-label={`${star} stars`}
+                                            >
+                                                <Star
+                                                    className={cn(
+                                                        "w-4 h-4 transition-colors",
+                                                        isFilled
+                                                            ? "fill-amber-400 text-amber-400 drop-shadow-sm"
+                                                            : "text-muted-foreground/30 hover:text-muted-foreground/60"
+                                                    )}
+                                                />
+                                            </button>
+                                        );
+                                    })}
+                                </div>
+                                {isRatingPending && (
+                                    <Loader2 className="w-3.5 h-3.5 animate-spin text-muted-foreground shrink-0" />
+                                )}
+                            </div>
+
+                            {currentRating !== undefined && (
+                                <button
+                                    type="button"
+                                    disabled={isRatingPending}
+                                    onClick={handleDeleteRating}
+                                    className="text-[10px] text-muted-foreground hover:text-destructive underline underline-offset-2 transition-colors cursor-pointer shrink-0"
+                                >
+                                    {t('eventDetail.rating.delete', '평점 삭제')}
+                                </button>
+                            )}
+                        </div>
+                    )}
                 </div>
+
+                {/* Credit Section */}
+                {eventId && (
+                    <CreditVoteSection
+                        entityType="EVENT"
+                        entityId={eventId}
+                        status={displayEvent.status}
+                        authorId={displayEvent.authorId}
+                        creditScore={displayEvent.creditScore}
+                        creditCount={displayEvent.creditCount}
+                        myCreditScore={displayEvent.myCreditScore}
+                        highCreditSince={displayEvent.highCreditSince}
+                        lowCreditSince={displayEvent.lowCreditSince}
+                    />
+                )}
+
+                {/* Thread (커뮤니티) Section — 추천순 정렬 */}
+                {eventId && <EventThreadSection eventId={eventId} />}
             </div>
-            );
+        </div>
+    );
 }

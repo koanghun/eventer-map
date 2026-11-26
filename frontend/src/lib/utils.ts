@@ -1,5 +1,7 @@
 import { clsx, type ClassValue } from "clsx"
 import { twMerge } from "tailwind-merge"
+import type { Locale } from "date-fns"
+import { enUS, ja, ko, zhCN } from "date-fns/locale"
 
 export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs))
@@ -30,9 +32,21 @@ const LOCALE_MAP: Record<string, string> = {
   zh: 'zh-CN',
 };
 
-export function getLocaleTag(lang?: string): string {
+const DATE_FNS_LOCALE_MAP: Record<string, Locale> = {
+  ko,
+  ja,
+  en: enUS,
+  zh: zhCN,
+};
+
+function getLocaleTag(lang?: string): string {
   const prefix = lang?.toLowerCase().split('-')[0];
   return (prefix && LOCALE_MAP[prefix]) || 'ja-JP';
+}
+
+export function getDateFnsLocale(lang?: string): Locale {
+  const prefix = lang?.toLowerCase().split('-')[0];
+  return (prefix && DATE_FNS_LOCALE_MAP[prefix]) || ko;
 }
 
 export function isValidEventTime(iso?: string | null): iso is string {
@@ -42,9 +56,14 @@ export function isValidEventTime(iso?: string | null): iso is string {
   return d.getSeconds() !== 59;
 }
 
-export function getEventDateObj(
-  event?: { date?: string; startTime?: string; openingTime?: string; endTime?: string } | null
-): Date | null {
+type EventTimeFields = {
+  date?: string;
+  startTime?: string;
+  openingTime?: string;
+  endTime?: string;
+};
+
+function getEventDateObj(event?: EventTimeFields | null): Date | null {
   if (!event) return null;
   if (event.date && /^\d{4}-\d{2}-\d{2}$/.test(event.date)) {
     const parsed = new Date(`${event.date}T00:00:00`);
@@ -59,7 +78,7 @@ export function getEventDateObj(
 }
 
 export function formatLocalizedDate(
-  event: { date?: string; startTime?: string; openingTime?: string; endTime?: string } | null | undefined,
+  event: EventTimeFields | null | undefined,
   lang?: string,
   includeYear = true
 ): string | null {
@@ -73,7 +92,7 @@ export function formatLocalizedDate(
   );
 }
 
-export function formatLocalizedDateTime(
+function formatLocalizedDateTime(
   iso?: string | null,
   lang?: string,
   includeYear = false
@@ -94,4 +113,17 @@ export function formatLocalizedTime(iso?: string | null, lang?: string): string 
     hour: '2-digit',
     minute: '2-digit',
   });
+}
+
+export function formatEventTimeRange(
+  event: EventTimeFields | null | undefined,
+  lang?: string,
+  includeYear = false
+): { formattedDate: string | null; formattedStart: string | null; formattedEnd: string | null } {
+  const formattedStart = formatLocalizedDateTime(event?.startTime, lang, includeYear);
+  const formattedEnd = formattedStart
+    ? formatLocalizedTime(event?.endTime, lang)
+    : formatLocalizedDateTime(event?.endTime, lang, includeYear);
+  const formattedDate = formatLocalizedDate(event, lang, includeYear);
+  return { formattedDate, formattedStart, formattedEnd };
 }

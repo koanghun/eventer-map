@@ -2,24 +2,24 @@ import { create } from 'zustand';
 import type { EventSummary } from '../api/generated/model';
 
 export const MIN_MAP_ZOOM = 5;
-export const VIEWPORT_PADDING_RATIO = 0.15;
-export const SUPERSET_STALE_MS = 60 * 1000;
+const VIEWPORT_PADDING_RATIO = 0.15;
+const SUPERSET_STALE_MS = 60 * 1000;
 
-export interface MapBounds {
+interface MapBounds {
     minLat: number;
     maxLat: number;
     minLng: number;
     maxLng: number;
 }
 
-export interface VenueDraftLocation {
+interface VenueDraftLocation {
     lat: number;
     lng: number;
     address?: string;
     googleMapId?: string;
 }
 
-export interface CompleteViewportSuperset {
+interface CompleteViewportSuperset {
     filterKey: string;
     bounds: MapBounds;
     limit: number;
@@ -40,7 +40,7 @@ export function getEventLimitForZoom(zoom: number): number {
     return 80;
 }
 
-export function isBoundsContained(
+function isBoundsContained(
     inner: MapBounds,
     outer: MapBounds,
     epsilon = 1e-6
@@ -96,7 +96,6 @@ interface EventState {
     venueDraftLocation: VenueDraftLocation | null;
     selectEvent: (event: EventSummary | null) => void;
     clearSelection: () => void;
-    setMapBounds: (bounds: MapBounds) => void;
     updateViewport: (rawViewport: MapBounds, zoom: number) => void;
     recordViewportQueryOutcome: (
         filterKey: string,
@@ -130,13 +129,6 @@ export const useEventStore = create<EventState>((set) => ({
     setMapCenterTarget: (target) => set({ mapCenterTarget: target }),
     setIsPickingVenueLocation: (picking) => set({ isPickingVenueLocation: picking }),
     setVenueDraftLocation: (location) => set({ venueDraftLocation: location }),
-    setMapBounds: (bounds) =>
-        set((state) => {
-                if (isSameBounds(state.mapBounds, bounds)) {
-                    return state;
-                }
-                return { mapBounds: bounds };
-            }),
     updateViewport: (rawViewport, zoom) =>
         set((state) => {
             const clampedZoom = Math.max(MIN_MAP_ZOOM, zoom);

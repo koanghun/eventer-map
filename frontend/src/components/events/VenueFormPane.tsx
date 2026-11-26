@@ -1,5 +1,5 @@
 import { useState, useRef, useEffect, useCallback } from 'react';
-import { ArrowLeft, Save, Loader2, MapPin, Plus, Trash2, Search } from 'lucide-react';
+import { ArrowLeft, Save, Loader2, MapPin, Search } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { useQueryClient } from '@tanstack/react-query';
 import { useDebounce } from 'use-debounce';
@@ -11,7 +11,7 @@ import { usePostVenues } from '../../api/generated/venues/venues';
 import { useEventStore } from '../../store/useEventStore';
 import { toast } from '../../store/useToastStore';
 import { cn } from '../../lib/utils';
-import { RelatedLinkInputBadge, parseRelatedLink } from '../common/RelatedLinkBadge';
+import { RelatedLinksInput } from '../common/RelatedLinksInput';
 import type { Venue, VenueInput } from '../../api/generated/model';
 
 interface VenueFormPaneProps {
@@ -316,20 +316,6 @@ export default function VenueFormPane({ initialName, onBack, onCreated }: VenueF
         }
     };
 
-    const handleLinkChange = (index: number, value: string) => {
-        const next = [...links];
-        next[index] = value;
-        setLinks(next);
-    };
-
-    const addLink = () => setLinks([...links, '']);
-
-    const removeLink = (index: number) => {
-        if (links.length > 1) {
-            setLinks(links.filter((_, i) => i !== index));
-        }
-    };
-
     const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
 
@@ -572,58 +558,12 @@ export default function VenueFormPane({ initialName, onBack, onCreated }: VenueF
                             />
                         </div>
 
-                        <div className="space-y-1.5">
-                            <Label className="text-xs font-bold text-muted-foreground">
-                                {t('venueForm.fields.relatedLinks', '관련 링크 (선택)')}
-                            </Label>
-                            {links.map((link, index) => {
-                                const hasKnownProvider = Boolean(parseRelatedLink(link)?.isKnownProvider);
-                                return (
-                                    <div key={index} className="flex items-center gap-2">
-                                        <div className="relative flex-1 flex items-center">
-                                            <Input
-                                                placeholder="https://..."
-                                                value={link}
-                                                onChange={(e) => handleLinkChange(index, e.target.value)}
-                                                className={cn(
-                                                    'h-8 text-xs bg-background border-input flex-1',
-                                                    hasKnownProvider && 'pr-28'
-                                                )}
-                                                disabled={isPending}
-                                            />
-                                            {hasKnownProvider && (
-                                                <RelatedLinkInputBadge
-                                                    url={link}
-                                                    className="absolute right-2"
-                                                />
-                                            )}
-                                        </div>
-                                        {links.length > 1 && (
-                                            <Button
-                                                type="button"
-                                                variant="ghost"
-                                                size="icon"
-                                                onClick={() => removeLink(index)}
-                                                className="shrink-0 w-7 h-7 text-muted-foreground hover:text-destructive"
-                                                disabled={isPending}
-                                            >
-                                                <Trash2 className="w-3.5 h-3.5" />
-                                            </Button>
-                                        )}
-                                    </div>
-                                );
-                            })}
-                            <Button
-                                type="button"
-                                variant="outline"
-                                size="sm"
-                                onClick={addLink}
-                                className="h-8 w-full border-dashed text-xs text-muted-foreground hover:text-primary"
-                                disabled={isPending}
-                            >
-                                <Plus className="w-3.5 h-3.5 mr-1" /> {t('event.addLink', '링크 추가')}
-                            </Button>
-                        </div>
+                        <RelatedLinksInput
+                            label={t('venueForm.fields.relatedLinks', '관련 링크 (선택)')}
+                            links={links}
+                            onChange={setLinks}
+                            disabled={isPending}
+                        />
                     </div>
 
                     <Button

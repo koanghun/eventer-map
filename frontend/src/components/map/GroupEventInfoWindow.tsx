@@ -1,7 +1,7 @@
 import { OverlayView } from '@react-google-maps/api';
 import { useTranslation } from 'react-i18next';
 import { MapPin, Calendar, ChevronRight, X } from 'lucide-react';
-import { formatLocalizedDate, formatLocalizedDateTime, formatLocalizedTime } from '../../lib/utils';
+import { formatEventTimeRange } from '../../lib/utils';
 import type { EventSummary } from '../../api/generated/model';
 
 interface GroupEventInfoWindowProps {
@@ -80,13 +80,13 @@ export default function GroupEventInfoWindow({
 
                     {/* Event List */}
                     <div className="p-2.5 max-h-[250px] overflow-y-auto space-y-2">
-                                    {events.map((event) => {
-                                        const formattedStart = formatLocalizedDateTime(event.startTime, i18n.language, false);
-                                        const formattedEnd = formattedStart
-                                            ? formatLocalizedTime(event.endTime, i18n.language)
-                                            : formatLocalizedDateTime(event.endTime, i18n.language, false);
-                                        const formattedDate = formatLocalizedDate(event, i18n.language, false);
-                                        return (
+                        {events.map((event) => {
+                            const { formattedDate, formattedStart, formattedEnd } = formatEventTimeRange(
+                                event,
+                                i18n.language,
+                                false
+                            );
+                            return (
                                 <div
                                     key={event.id}
                                     className="group p-3 rounded-xl border border-border bg-card hover:border-primary hover:bg-primary/5 cursor-pointer transition-all flex items-center justify-between"
@@ -131,11 +131,11 @@ export default function GroupEventInfoWindow({
                                     </div>
                                     <ChevronRight className="w-4 h-4 text-muted-foreground group-hover:text-primary shrink-0 transition-colors" />
                                 </div>
-                                );
+                            );
                         })}
-                            </div>
+                    </div>
                 </div>
-                </div>
+            </div>
         </OverlayView>
     );
 }

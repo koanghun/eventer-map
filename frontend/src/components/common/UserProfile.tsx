@@ -8,7 +8,7 @@ import { GetEventsMyAction } from '../../api/generated/model';
 import { cn } from '../../lib/utils';
 import { Popover, PopoverContent, PopoverTrigger } from '../ui/popover';
 import { Button } from '../ui/button';
-import { LogOut, LayoutDashboard, UserCog, Bookmark, UserCheck, Heart, Check } from 'lucide-react';
+import { LogOut, UserCog, Bookmark, UserCheck, Heart, Check } from 'lucide-react';
 import ProfileSettingsModal from './ProfileSettingsModal';
 
 export default function UserProfile() {
@@ -29,66 +29,63 @@ export default function UserProfile() {
     const isBookmarkedActive = activeMyAction === GetEventsMyAction.bookmarked;
     const isAttendingActive = activeMyAction === GetEventsMyAction.attending;
 
-    const handleSelectMyAction = (action: GetEventsMyAction) => {
+    const navigateWithUpdatedParams = (updater: (nextParams: URLSearchParams) => void) => {
         setIsOpen(false);
         clearSelection();
 
         const nextParams = new URLSearchParams(location.pathname === '/' ? location.search : '');
-        const isTogglingOff = location.pathname === '/' && activeMyAction === action;
-
-        if (isTogglingOff) {
-            nextParams.delete('myAction');
-            nextParams.delete('followingArtists');
-            nextParams.delete('newEventsSince');
-            nextParams.delete('start');
-            nextParams.delete('end');
-        } else {
-            nextParams.set('myAction', action);
-            nextParams.delete('followingArtists');
-            nextParams.delete('newEventsSince');
-            nextParams.delete('artistId');
-            nextParams.delete('artistName');
-            nextParams.delete('venueId');
-            nextParams.delete('venueName');
-            nextParams.delete('start');
-            nextParams.delete('end');
-        }
+        updater(nextParams);
 
         const query = nextParams.toString();
         navigate(query ? `/?${query}` : '/', { replace: location.pathname === '/' });
+    };
+
+    const deleteParams = (params: URLSearchParams, keys: string[]) => {
+        keys.forEach((key) => params.delete(key));
+    };
+
+    const handleSelectMyAction = (action: GetEventsMyAction) => {
+        const isTogglingOff = location.pathname === '/' && activeMyAction === action;
+
+        navigateWithUpdatedParams((nextParams) => {
+            if (isTogglingOff) {
+                deleteParams(nextParams, ['myAction', 'followingArtists', 'newEventsSince', 'start', 'end']);
+            } else {
+                deleteParams(nextParams, [
+                    'followingArtists',
+                    'newEventsSince',
+                    'artistId',
+                    'artistName',
+                    'venueId',
+                    'venueName',
+                    'start',
+                    'end',
+                ]);
+                nextParams.set('myAction', action);
+            }
+        });
     };
 
     const handleSelectFollowingArtists = () => {
-        setIsOpen(false);
-        clearSelection();
-
-        const nextParams = new URLSearchParams(location.pathname === '/' ? location.search : '');
-
-        if (isFollowingArtistsActive) {
-            nextParams.delete('followingArtists');
-            nextParams.delete('newEventsSince');
-            nextParams.delete('start');
-            nextParams.delete('end');
-        } else {
-            nextParams.set('followingArtists', 'true');
-            nextParams.delete('newEventsSince');
-            nextParams.delete('myAction');
-            nextParams.delete('artistId');
-            nextParams.delete('artistName');
-            nextParams.delete('venueId');
-            nextParams.delete('venueName');
-            if (!nextParams.get('start')) {
-                nextParams.set('start', format(new Date(), 'yyyy-MM-dd'));
+        navigateWithUpdatedParams((nextParams) => {
+            if (isFollowingArtistsActive) {
+                deleteParams(nextParams, ['followingArtists', 'newEventsSince', 'start', 'end']);
+            } else {
+                deleteParams(nextParams, [
+                    'newEventsSince',
+                    'myAction',
+                    'artistId',
+                    'artistName',
+                    'venueId',
+                    'venueName',
+                    'end',
+                ]);
+                nextParams.set('followingArtists', 'true');
+                if (!nextParams.get('start')) {
+                    nextParams.set('start', format(new Date(), 'yyyy-MM-dd'));
+                }
             }
-            nextParams.delete('end');
-        }
-
-        const query = nextParams.toString();
-        navigate(query ? `/?${query}` : '/', { replace: location.pathname === '/' });
-    };
-
-    const handleManageReports = () => {
-        setIsOpen(false);
+        });
     };
 
     const handleOpenSettings = () => {
@@ -106,13 +103,9 @@ export default function UserProfile() {
             <Popover open={isOpen} onOpenChange={setIsOpen}>
                 <PopoverTrigger asChild>
                     <button className="flex items-center justify-center w-10 h-10 rounded-full border-2 border-primary overflow-hidden hover:ring-2 hover:ring-primary/30 transition-all focus:outline-none">
-                        {(user as any).profile_image ? (
-                            <img src={(user as any).profile_image} alt={user.displayName || user.email || (user.xUsername ? `@${user.xUsername}` : undefined)} className="w-full h-full object-cover" />
-                        ) : (
-                            <div className="w-full h-full bg-primary/10 text-primary flex items-center justify-center font-bold text-lg">
-                                {(user.displayName?.[0] || user.email?.[0] || '?').toUpperCase()}
-                            </div>
-                        )}
+                        <div className="w-full h-full bg-primary/10 text-primary flex items-center justify-center font-bold text-lg">
+                            {(user.displayName?.[0] || user.email?.[0] || user.xUsername?.[0] || '?').toUpperCase()}
+                        </div>
                     </button>
                 </PopoverTrigger>
                 <PopoverContent className="w-64 p-2 bg-popover text-popover-foreground border border-border shadow-xl rounded-2xl mt-2" align="end">
@@ -167,12 +160,6 @@ export default function UserProfile() {
                                 <UserCog className="mr-2 h-4 w-4" />
                                 {t('profile.editTitle', '회원정보 수정')}
                             </Button>
-                            {(user as any).is_admin && (
-                                <Button variant="ghost" className="w-full justify-start text-sm h-9 px-2 text-primary" onClick={handleManageReports}>
-                                    <LayoutDashboard className="mr-2 h-4 w-4" />
-                                    {t('common.manageReports')}
-                                </Button>
-                            )}
                             <Button variant="ghost" className="w-full justify-start text-sm h-9 px-2 text-red-500 dark:text-red-400 hover:text-red-600 dark:hover:text-red-300 hover:bg-red-500/10 dark:hover:bg-red-400/20" onClick={handleLogout}>
                                 <LogOut className="mr-2 h-4 w-4" />
                                 {t('auth.logout')}

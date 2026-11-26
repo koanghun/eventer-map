@@ -30,7 +30,7 @@ import { Calendar } from '../ui/calendar';
 import { cn, isValidEventTime } from '../../lib/utils';
 import ArtistFormPane from './ArtistFormPane';
 import VenueFormPane from './VenueFormPane';
-import { RelatedLinkInputBadge, parseRelatedLink } from '../common/RelatedLinkBadge';
+import { RelatedLinksInput } from '../common/RelatedLinksInput';
 import type { Artist, ArtistSummary, Event, EventInput, EventSummary, Venue, VenueSummary } from '../../api/generated/model';
 
 const EVENT_FORM_DRAFT_KEY = 'eventer_map_event_form_draft';
@@ -299,25 +299,7 @@ export default function EventFormPane({ editingEvent, initialDate, onCreated, on
         }
     );
     const artistResults: ArtistSummary[] =
-        !isArtistSearchError && Array.isArray(rawArtistResults)
-            ? rawArtistResults.map((a: any) => ({
-                id: a?.id ?? a?.ID,
-                officialName: a?.officialName ?? a?.OfficialName,
-                hiragana:
-                    typeof a?.hiragana === 'string'
-                        ? a.hiragana
-                        : typeof a?.Hiragana?.String === 'string' && a?.Hiragana?.Valid
-                            ? a.Hiragana.String
-                            : undefined,
-                disambiguation:
-                    typeof a?.disambiguation === 'string'
-                        ? a.disambiguation
-                        : typeof a?.Disambiguation?.String === 'string' && a?.Disambiguation?.Valid
-                            ? a.Disambiguation.String
-                            : undefined,
-                status: a?.status ?? a?.Status,
-            }))
-            : [];
+        !isArtistSearchError && Array.isArray(rawArtistResults) ? rawArtistResults : [];
 
     const hasExactArtistMatch = (artistResults || []).some(
         (artist) => (artist?.officialName ?? '').trim().toLowerCase() === debouncedArtistQuery.toLowerCase()
@@ -381,19 +363,18 @@ export default function EventFormPane({ editingEvent, initialDate, onCreated, on
     };
 
     const handleVenueCreated = (created: Venue) => {
-        const createdId = created?.id ?? (created as any)?.ID;
-        if (createdId) {
-            const officialName = created?.officialName ?? (created as any)?.OfficialName ?? '';
+        if (created.id) {
+            const officialName = created.officialName ?? '';
             const summary: VenueSummary = {
-                id: createdId,
+                id: created.id,
                 officialName,
-                address: created?.address ?? (created as any)?.Address,
-                latitude: created?.latitude ?? (created as any)?.Latitude,
-                longitude: created?.longitude ?? (created as any)?.Longitude,
-                status: created?.status ?? (created as any)?.Status,
+                address: created.address,
+                latitude: created.latitude,
+                longitude: created.longitude,
+                status: created.status,
             };
             setSelectedVenue(summary);
-            setVenueId(createdId);
+            setVenueId(created.id);
             setVenueQuery(officialName);
         }
         setIsCreatingVenue(false);
@@ -455,14 +436,13 @@ export default function EventFormPane({ editingEvent, initialDate, onCreated, on
     };
 
     const handleArtistCreated = (created: Artist) => {
-        const createdId = created?.id ?? (created as any)?.ID;
-        if (createdId) {
+        if (created.id) {
             const summary: ArtistSummary = {
-                id: createdId,
-                officialName: created?.officialName ?? (created as any)?.OfficialName,
-                hiragana: created?.hiragana,
-                disambiguation: created?.disambiguation,
-                status: created?.status ?? (created as any)?.Status,
+                id: created.id,
+                officialName: created.officialName,
+                hiragana: created.hiragana,
+                disambiguation: created.disambiguation,
+                status: created.status,
             };
             setSelectedArtists((prev) => {
                 const safePrev = Array.isArray(prev) ? prev : [];
@@ -516,20 +496,6 @@ export default function EventFormPane({ editingEvent, initialDate, onCreated, on
         (user?.role === 'ADMIN' ||
             (effectiveStatus === 'PENDING' && user?.id && effectiveAuthorId === user.id))
     );
-
-    const handleLinkChange = (index: number, value: string) => {
-        const newLinks = [...links];
-        newLinks[index] = value;
-        setLinks(newLinks);
-    };
-
-    const addLink = () => setLinks([...links, '']);
-
-    const removeLink = (index: number) => {
-        if (links.length > 1) {
-            setLinks(links.filter((_, i) => i !== index));
-        }
-    };
 
     const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
@@ -754,7 +720,7 @@ export default function EventFormPane({ editingEvent, initialDate, onCreated, on
                     {isModificationRequestMode
                         ? t('modRequest.proposeEditTitle', '공인 데이터 수정 요청')
                         : isEditMode
-                            ? t('event.editTitle', t('eventForm.titleEdit', '이벤트 편집'))
+                            ? t('event.editTitle', '이벤트 편집')
                             : t('buttons.newEvent', '새 이벤트 등록')}
                 </h2>
                 {isEditMode && isLoadingEventDetail && (
@@ -1089,52 +1055,15 @@ export default function EventFormPane({ editingEvent, initialDate, onCreated, on
                             )}
                         </div>
 
-                        <div className="space-y-1.5">
-                            <Label className="text-xs font-bold text-muted-foreground">{t('event.fields.relatedLinks', '관련 링크')}</Label>
-                            {links.map((link, index) => {
-                                const hasKnownProvider = Boolean(parseRelatedLink(link)?.isKnownProvider);
-                                return (
-                                    <div key={index} className="flex items-center gap-2">
-                                        <div className="relative flex-1 flex items-center">
-                                            <Input
-                                                placeholder="https://..."
-                                                value={link}
-                                                onChange={(e) => handleLinkChange(index, e.target.value)}
-                                                className={cn(
-                                                    'h-8 text-xs bg-background border-input flex-1',
-                                                    hasKnownProvider && 'pr-28'
-                                                )}
-                                                disabled={isPending}
-                                            />
-                                            {hasKnownProvider && (
-                                                <RelatedLinkInputBadge
-                                                    url={link}
-                                                    className="absolute right-2"
-                                                />
-                                            )}
-                                        </div>
-                                        {links.length > 1 && (
-                                            <Button
-                                                type="button"
-                                                variant="ghost"
-                                                size="icon"
-                                                onClick={() => removeLink(index)}
-                                                className="shrink-0 w-7 h-7 text-muted-foreground hover:text-destructive"
-                                                disabled={isPending}
-                                            >
-                                                <Trash2 className="w-3.5 h-3.5" />
-                                            </Button>
-                                        )}
-                                    </div>
-                                );
-                            })}
-                            <Button type="button" variant="outline" size="sm" onClick={addLink} className="h-8 w-full border-dashed text-xs text-muted-foreground hover:text-primary" disabled={isPending}>
-                                <Plus className="w-3.5 h-3.5 mr-1" /> {t('event.addLink', '링크 추가')}
-                            </Button>
-                        </div>
+                        <RelatedLinksInput
+                            label={t('event.fields.relatedLinks', '관련 링크')}
+                            links={links}
+                            onChange={setLinks}
+                            disabled={isPending}
+                        />
                     </div>
 
-                    < Button type="submit" disabled={isPending || (isEditMode && isLoadingEventDetail)} className="w-full font-bold shadow-sm h-9 bg-primary text-primary-foreground hover:bg-primary/90 mt-2">
+                    <Button type="submit" disabled={isPending || (isEditMode && isLoadingEventDetail)} className="w-full font-bold shadow-sm h-9 bg-primary text-primary-foreground hover:bg-primary/90 mt-2">
                         {isPending ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : <Save className="w-4 h-4 mr-2" />}
                         {isModificationRequestMode
                             ? t('modRequest.submitButton', '수정 리퀘스트 등록')

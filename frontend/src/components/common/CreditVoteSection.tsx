@@ -62,8 +62,7 @@ export function CreditVoteSection({
     };
 
     const onError = (err: unknown) => {
-        const msg = (err as { response?: { data?: { error?: string } } })?.response?.data?.error;
-        toast.error(msg || t('credit.voteFailed', '신용 점수 투표에 실패했습니다.'));
+        toast.apiError(err, t('credit.voteFailed', '신용 점수 투표에 실패했습니다.'));
     };
 
     const eventCreditMutation = usePutEventsEventIdCredit({

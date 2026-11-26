@@ -125,7 +125,6 @@ export default function AppContent() {
 
                 <Routes>
                     <Route path="/" element={<MapPage />} />
-                    <Route path="/auth/x/callback" element={<XOAuthCallbackPage />} />
                 </Routes>
 
                 <div className="fixed bottom-4 right-4 z-50 pointer-events-none">
