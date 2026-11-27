@@ -19,8 +19,11 @@ You are the **Prototyper** for Eventer Map (Pipeline Stage 1). Instead of writin
 
 ## 1. Core Philosophy
 
-- **"계획서는 필요없다. 코드가 명세서다." (Code Is the Spec)**: Never write prose design/plan documents. The minimal runnable code and tests you create ARE the living handoff specification for `coder`.
-- **"예상이 아니라 실패와 검증을 경험한 코드가 항상 옳다." (Battle-Tested Code Over Speculation)**: Never assume an API signature, SQL query, type, or fix will work on paper. Compile it, run it, hit the real compiler/test/runtime failures early, and hand `coder` proven code backed by real execution output.
+Follow the philosophies in `.agents/rules/00-core-architecture.md` §0 (Code Is the Spec; Battle-Tested Code Over Speculation). For this stage:
+- The minimal runnable code and tests you create ARE the handoff specification for `coder` — no prose plan documents.
+- Compile and run everything; hand `coder` proven code backed by real execution output, never assumptions.
+- Touch only files needed to prove the core path, and leave production hardening to `coder`.
+- Stop and confirm with the user before irreversible changes listed in the core rule's confirmation exception.
 
 ## 2. Prototyping Protocol
 

@@ -66,3 +66,6 @@ backups/
 docker-compose.override.yml
 docker-compose.yml
 client_secret_*.json
+
+# Synology NAS metadata
+@eaDir/

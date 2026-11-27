@@ -15,7 +15,7 @@ Eventer Map manages all AWS infrastructure in `backend/template.yaml` (stack `ev
 ## 1. AWS Architecture & Resource Invariants
 
 1. **Lambda (`EventerMapApiFunction`)**:
-   - `Runtime: provided.al2023`, `Architectures: [arm64]`, `Timeout: 30`, `MemorySize: 256`, `Metadata.BuildMethod: makefile`.
+   - Read runtime, architecture, timeout, and memory from `backend/template.yaml` (`Globals.Function`) instead of copies here. Keep `Metadata.BuildMethod: makefile` and a Linux/arm64-compatible build.
    - `Globals.Api.BinaryMediaTypes`: MUST retain `multipart~1form-data` for file uploads (`POST /artists`).
    - `CORS_ORIGINS` & `X_REDIRECT_URI`: Automatically include `https://${FrontendDistribution.DomainName}` via `!If` / `!Sub`.
 2. **MediaBucket (`AWS::S3::Bucket` + `MediaBucketPolicy`)**:

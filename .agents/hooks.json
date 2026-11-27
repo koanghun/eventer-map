@@ -2,7 +2,7 @@
   "immutable-file-guard": {
     "PreToolUse": [
       {
-        "matcher": "edit_file|write_file",
+        "matcher": "edit_file|write_file|run_command",
         "hooks": [
           {
             "type": "command",

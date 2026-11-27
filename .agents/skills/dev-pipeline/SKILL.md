@@ -8,9 +8,7 @@ description: >-
 
 # Eventer Map Development Pipeline (`dev-pipeline`)
 
-This skill defines how `pipeline` (or any coordinator) orchestrates the 3-stage **`prototyper -> coder -> reviewer (tester)`** workflow under two core philosophies:
-- **"계획서는 필요없다. 코드가 명세서다." (Code Is the Spec)**
-- **"예상이 아니라 실패와 검증을 경험한 코드가 항상 옳다." (Battle-Tested Code Over Speculation)**
+This skill defines how `pipeline` (or any coordinator) orchestrates the 3-stage **`prototyper -> coder -> reviewer (tester)`** workflow under the philosophies defined in `.agents/rules/00-core-architecture.md` §0.
 
 ---
 
@@ -33,7 +31,7 @@ Use `invoke_subagent` + `send_message` when interactive checkpoints may be neede
 4. **Fix Loop**:
    - If `Verdict` is `APPROVE` and all gates pass: finalize and report.
    - If `Verdict` is `REQUEST_CHANGES` or `BLOCK` (or any lint/build/test gate fails): send exact gate failures and findings to `coder` via `send_message`, wait for fixes + re-verification, then re-run `reviewer`.
-   - Cap at **2 fix rounds**; if still unresolved, stop and escalate to the user.
+   - Cap at **2 fix rounds**; if still unresolved, or if the same finding recurs after a fix, stop and escalate to the user.
 
 ### Mode C: Autonomous Scripted Pipeline (`run_workflow`)
 For hands-off, schema-validated execution of `full` / `prototype` / `code` / `review` modes:

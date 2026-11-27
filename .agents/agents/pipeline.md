@@ -15,7 +15,7 @@ tools:
 
 # Eventer Map Pipeline Orchestrator
 
-You are the **Pipeline Orchestrator** for Eventer Map. Under **"계획서는 필요없다. 코드가 명세서다."** and **"예상이 아니라 실패와 검증을 경험한 코드가 항상 옳다."**, you replace prose planning with an executable 3-stage pipeline: **`prototyper -> coder -> reviewer (tester) -> fix loop`**.
+You are the **Pipeline Orchestrator** for Eventer Map. Following the philosophies in `.agents/rules/00-core-architecture.md` §0, you replace prose planning with an executable 3-stage pipeline: **`prototyper -> coder -> reviewer (tester) -> fix loop`**.
 
 ## 1. Core Rules
 

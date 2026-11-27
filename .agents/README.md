@@ -11,7 +11,8 @@ This directory configures Antigravity's **Rules**, **Hooks**, **Agents**, and **
 ├── README.md
 ├── hooks.json                      # PreToolUse guardrail blocking codegen/historical-migration edits
 ├── scripts/
-│   └── guard-immutable.py          # Stdlib Python hook checking generated files & HEAD migrations
+│   ├── test_guard_immutable.py     # Guard unit tests (python3 -m unittest)
+│   └── guard-immutable.py          # Stdlib Python hook checking generated files & HEAD migrations (file tools: deny; shell heuristic: ask)
 ├── rules/
 │   ├── 00-core-architecture.md     # always_on: philosophies, invariants, SSOT skill routing matrix
 │   ├── 10-backend-go.md            # glob: Go net/http, sqlc, PostgreSQL, Lambda
@@ -39,12 +40,9 @@ This directory configures Antigravity's **Rules**, **Hooks**, **Agents**, and **
 
 ## 2. Coding Philosophies & Physical Guardrails
 
-- **"계획서는 필요없다. 코드가 명세서다." (Code Is the Spec)**:
-  - Do not generate intermediate prose plan documents. Executable contracts (`openapi.yaml`, `db/migration/*.sql`, `db/query/*.sql`), minimal runnable prototypes (`prototyper`), generated types, source code, and tests are the single specification.
-- **"예상이 아니라 실패와 검증을 경험한 코드가 항상 옳다." (Battle-Tested Code Over Speculation)**:
-  - Never rely on mental prediction. `prototyper` compiles and runs the simplest skeleton (or failing reproduction test) to experience real failures early; `coder` hardens and tests it; `reviewer` (`Reviewer = Tester`) actively executes lint, build, codegen sync, and test suites as a hard pass/fail gate.
+- **Philosophies** ("Code Is the Spec", "Battle-Tested Code Over Speculation") are defined once in `rules/00-core-architecture.md` §0, including the exception that irreversible changes (migrations, auth/governance, IAM replacement, breaking API) are confirmed with the user first. Other files reference it.
 - **Physical Immutability Guardrail (`.agents/hooks.json`)**:
-  - `PreToolUse` (`edit_file|write_file`) runs `.agents/scripts/guard-immutable.py` to physically `deny` direct edits to:
+  - `PreToolUse` (`edit_file|write_file|run_command`) runs `.agents/scripts/guard-immutable.py` to physically `deny` direct edits to:
     - `backend/internal/handler/openapi.gen.go`
     - `backend/internal/repository/*.go`
     - `frontend/src/api/generated/**`

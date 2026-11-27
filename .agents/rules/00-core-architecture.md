@@ -11,6 +11,8 @@ Eventer Map uses an **API-First, End-to-End Type-Safe** architecture with **Post
 
 - **"계획서는 필요없다. 코드가 명세서다." (Code Is the Spec)**: Do not write separate prose plan or design documents before implementing. In Eventer Map, executable contracts, minimal runnable prototypes (`prototyper`), generated Go/TS types, implementation, and tests ARE the specification. Read real code directly and move straight to runnable code/contract edits.
 - **"예상이 아니라 실패와 검증을 경험한 코드가 항상 옳다." (Battle-Tested Code Over Speculation)**: Never rely on mental prediction or assumed correctness. Validate feasibility early by running a minimal prototype or failing reproduction test (`prototyper`), harden it (`coder`), and pass real lint, build, and test execution (`reviewer` = tester) before accepting any change.
+- **Exception — Confirm Before Irreversible Changes**: "No plan documents" does not mean "no alignment". Before implementing changes that are hard to reverse (new/altered DB migrations or data backfills, auth/JWT/OAuth/ban/credit-governance behavior, IAM/CloudFormation resource replacement, breaking `openapi.yaml` changes), state the intended change in a few lines in chat and get the user's confirmation (`ask_question` or a short message). Never create a separate plan file.
+- **Single Source for Philosophy**: This section is the only authoritative statement of the two philosophies above. Agent and skill files reference it instead of restating it.
 - **Subtract Before You Add**: Prefer deleting or simplifying over adding layers; keep diffs strictly scoped; zero AI slop (no filler comments, speculative abstractions, or manual codegen wrappers).
 - **Fix Root Causes**: Trace defects to the root contract, schema, or domain logic instead of patching symptoms.
 
