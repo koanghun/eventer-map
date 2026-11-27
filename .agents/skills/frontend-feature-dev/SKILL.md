@@ -18,8 +18,14 @@ Eventer Map's frontend (`frontend/`) pairs **Orval-generated TanStack Query v5 h
    - NEVER call `axios` manually for backend endpoints, NEVER edit `src/api/generated/**`, and NEVER mirror server data in Zustand.
 2. **Client UI State -> Zustand v5 (`src/store/`)**:
    - Pure client state only (`selectedEvent`, `mapBounds`, `mapCenterTarget`, `isPickingVenueLocation`, `venueDraftLocation`, `useToastStore`).
-3. **Forms & Local State -> React Compiler + `useState`**:
+3. **Forms & Local State -> React Compiler + `useState` (No `useEffect` Outside `src/hooks/**`)**:
    - `babel-plugin-react-compiler` (`target: '18'`) is active: avoid redundant `useMemo`/`useCallback`.
+   - ESLint (`no-restricted-syntax`) forbids `useEffect` and `useLayoutEffect` outside `src/hooks/**`:
+     - **Derived state** -> compute inline during render.
+     - **Reset state on prop/ID change** -> pass a `key` prop or adjust state during render using `prev*` state.
+     - **Server data fetching/sync** -> use Orval TanStack Query hooks (`useGet*`, `useQuery`, `useMutation` `onSuccess`/`onError`).
+     - **User-triggered side effects** -> execute inside event handlers (`onClick`/`onChange`/`onSubmit`).
+     - **External system sync (DOM/window/storage/Maps/OAuth/timers)** -> extract a dedicated custom hook under `src/hooks/`.
    - Use controlled `useState` inputs; preserve long form drafts in `sessionStorage` when appropriate (`EventFormPane.tsx` pattern).
    - Do NOT install or use `react-hook-form`, `@tanstack/react-table`, or `@tanstack/react-virtual`.
 4. **Imports**:
@@ -73,8 +79,8 @@ const threadsQuery = useInfiniteQuery({
 ## 3. Verification & Role Checklists
 
 ```bash
-cd frontend && npx tsc --noEmit && CI=true npm test -- --watchAll=false && CI=true npm run build
+cd frontend && npx tsc --noEmit && npm run lint && CI=true npm test -- --watchAll=false && CI=true npm run build
 ```
 
-- **Coder**: Confirm whether needed Orval hooks exist (if not, update `backend-api-contract` first), keep server vs Zustand/local state separated, plan query keys to invalidate, use Orval hooks/types with relative imports, add IME guards on search inputs, use `toast.apiError`, update all 4 locale JSONs, and run `tsc`, Jest tests, and `npm run build`.
-- **Reviewer**: Check for raw `axios`/hand-written fetchers, `@/*` alias imports, server state leaked into Zustand, raw `toast.error` causing duplicate toasts, missing cache invalidations, or React Compiler anti-patterns.
+- **Coder**: Confirm whether needed Orval hooks exist (if not, update `backend-api-contract` first), keep server vs Zustand/local state separated, plan query keys to invalidate, use Orval hooks/types with relative imports, keep `useEffect`/`useLayoutEffect` strictly inside `src/hooks/**` for external-system sync only, add IME guards on search inputs, use `toast.apiError`, update all 4 locale JSONs, and run `tsc`, `npm run lint`, Jest tests, and `npm run build`.
+- **Reviewer**: Check for raw `axios`/hand-written fetchers, `@/*` alias imports, server state leaked into Zustand, `useEffect`/`useLayoutEffect` (or `eslint-disable` bypasses) outside `src/hooks/**`, raw `toast.error` causing duplicate toasts, missing cache invalidations, or React Compiler anti-patterns.

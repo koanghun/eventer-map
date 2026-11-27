@@ -19,9 +19,9 @@ verify-codegen: generate
 test-be:
 	cd backend && $(MAKE) ci
 
-# Run Frontend CI checks (TypeScript typecheck, unit tests, production build)
+# Run Frontend CI checks (TypeScript typecheck, ESLint, unit tests, production build)
 test-fe:
-	cd frontend && npx tsc --noEmit && CI=true npm test -- --watchAll=false && CI=true npm run build
+	cd frontend && npx tsc --noEmit && npm run lint && CI=true npm test -- --watchAll=false && CI=true npm run build
 
 # Run full local CI suite
 ci: verify-codegen test-be test-fe

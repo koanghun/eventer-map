@@ -8,6 +8,7 @@ import { DayButton, DayPicker, getDefaultClassNames } from "react-day-picker"
 
 import { cn } from "lib/utils"
 import { Button, buttonVariants } from "components/ui/button"
+import { useFocusWhen } from "../../hooks/useFocusWhen"
 
 function Calendar({
   className,
@@ -179,9 +180,7 @@ function CalendarDayButton({
   const defaultClassNames = getDefaultClassNames()
 
   const ref = React.useRef<HTMLButtonElement>(null)
-  React.useEffect(() => {
-    if (modifiers.focused) ref.current?.focus()
-  }, [modifiers.focused])
+  useFocusWhen(ref, Boolean(modifiers.focused))
 
   return (
     <Button

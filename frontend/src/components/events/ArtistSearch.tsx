@@ -1,10 +1,11 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { Search as SearchIcon, Loader2, Mic2, MapPin, Star, X } from 'lucide-react';
 import { useDebounce } from 'use-debounce';
 import { useTranslation } from 'react-i18next';
 import { useGetArtists } from '../../api/generated/artists/artists';
 import { useGetVenuesSearch } from '../../api/generated/venues/venues';
 import { cn } from '../../lib/utils';
+import { useClickOutside } from '../../hooks/useClickOutside';
 import type { ArtistSummary, VenueSummary } from '../../api/generated/model';
 
 interface ArtistSearchProps {
@@ -93,15 +94,7 @@ export default function ArtistSearch({
             ? highlightState.index
             : -1;
 
-    useEffect(() => {
-        const handleClickOutside = (event: MouseEvent) => {
-            if (containerRef.current && !containerRef.current.contains(event.target as Node)) {
-                setIsDropdownOpen(false);
-            }
-        };
-        document.addEventListener('mousedown', handleClickOutside);
-        return () => document.removeEventListener('mousedown', handleClickOutside);
-    }, []);
+    useClickOutside(containerRef, () => setIsDropdownOpen(false));
 
     const handleSelectOption = (option: SearchOption) => {
         if (option.kind === 'artist') {

@@ -1,9 +1,10 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { LoadScript } from '@react-google-maps/api';
 import { useTranslation } from 'react-i18next';
 import { useTheme } from './context/ThemeContext';
 import { useLanguage } from './context/LanguageContext';
 import { useAuth } from './context/AuthContext';
+import { useDocumentMeta } from './hooks/useDocumentMeta';
 import UserProfile from './components/common/UserProfile';
 import { ArtistNotificationBell } from './components/common/ArtistNotificationBell';
 import DailyVisitCounter from './components/common/DailyVisitCounter';
@@ -29,14 +30,10 @@ export default function AppContent() {
     const [isAuthPanelOpen, setIsAuthPanelOpen] = useState(false);
 
     const apiKey = process.env.REACT_APP_GOOGLE_MAPS_API_KEY || '';
+    const seoTitle = t('seo.title') || 'Event Map';
+    const seoDescription = t('seo.description') || '';
 
-    useEffect(() => {
-        document.title = t('seo.title') || 'Event Map';
-        const metaDesc = document.querySelector('meta[name="description"]');
-        if (metaDesc) {
-            metaDesc.setAttribute('content', t('seo.description') || '');
-        }
-    }, [t, language]);
+    useDocumentMeta(seoTitle, seoDescription);
 
     if (location.pathname === '/auth/x/callback') {
         return <XOAuthCallbackPage />;

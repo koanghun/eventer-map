@@ -1,4 +1,5 @@
-import React, { createContext, useContext, useEffect, useState } from 'react';
+import React, { createContext, useContext, useState } from 'react';
+import { useDocumentElementAttribute } from '../hooks/useDocumentElementAttribute';
 
 type Theme = 'light' | 'dark';
 
@@ -13,13 +14,13 @@ interface ThemeProviderProps {
     children: React.ReactNode;
 }
 
-        function getInitialTheme(): Theme {
-            try {
-                const savedTheme = localStorage.getItem('theme');
-    return savedTheme === 'light' || savedTheme === 'dark' ? savedTheme : 'dark';
-} catch {
-    return 'dark';
-}
+function getInitialTheme(): Theme {
+    try {
+        const savedTheme = localStorage.getItem('theme');
+        return savedTheme === 'light' || savedTheme === 'dark' ? savedTheme : 'dark';
+    } catch {
+        return 'dark';
+    }
 }
 
 function saveTheme(theme: Theme): void {
@@ -33,9 +34,7 @@ function saveTheme(theme: Theme): void {
 export function ThemeProvider({ children }: ThemeProviderProps) {
     const [theme, setTheme] = useState<Theme>(getInitialTheme);
 
-    useEffect(() => {
-        document.documentElement.setAttribute('data-theme', theme);
-    }, [theme]);
+    useDocumentElementAttribute('data-theme', theme);
 
     const toggleTheme = () => {
         const next: Theme = theme === 'light' ? 'dark' : 'light';

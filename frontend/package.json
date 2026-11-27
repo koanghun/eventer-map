@@ -43,6 +43,7 @@
     "dev": "craco start",
     "build": "craco build",
     "test": "craco test",
+    "lint": "eslint \"src/**/*.{ts,tsx}\" --ignore-pattern \"src/api/generated/**\"",
     "eject": "react-scripts eject",
     "generate:api": "orval"
   },
@@ -50,6 +51,43 @@
     "extends": [
       "react-app",
       "react-app/jest"
+    ],
+    "ignorePatterns": [
+      "src/api/generated/**"
+    ],
+    "rules": {
+      "no-restricted-syntax": [
+        "error",
+        {
+          "selector": "WithStatement",
+          "message": "The `with` statement is not allowed."
+        },
+        {
+          "selector": "CallExpression[callee.name=/^use(Layout)?Effect$/]",
+          "message": "Direct useEffect/useLayoutEffect is forbidden outside src/hooks/**. Refactor instead: (1) Derived state -> compute during render (React Compiler auto-memoizes); (2) Reset state on prop/ID change -> pass a key prop or adjust state during render with prev-value state; (3) Server data fetching/sync -> use Orval TanStack Query hooks (useGet*, useQuery, useMutation onSuccess/onError); (4) User-triggered side effects -> run inside event handlers (onClick/onChange/onSubmit); (5) True external system sync (DOM/window/storage/Maps/OAuth/timers) -> extract a dedicated custom hook in src/hooks/."
+        },
+        {
+          "selector": "CallExpression[callee.property.name=/^use(Layout)?Effect$/]",
+          "message": "Direct useEffect/useLayoutEffect is forbidden outside src/hooks/**. Refactor instead: (1) Derived state -> compute during render (React Compiler auto-memoizes); (2) Reset state on prop/ID change -> pass a key prop or adjust state during render with prev-value state; (3) Server data fetching/sync -> use Orval TanStack Query hooks (useGet*, useQuery, useMutation onSuccess/onError); (4) User-triggered side effects -> run inside event handlers (onClick/onChange/onSubmit); (5) True external system sync (DOM/window/storage/Maps/OAuth/timers) -> extract a dedicated custom hook in src/hooks/."
+        },
+        {
+          "selector": "ImportSpecifier[imported.name=/^use(Layout)?Effect$/]",
+          "message": "Direct useEffect/useLayoutEffect is forbidden outside src/hooks/**. Refactor instead: (1) Derived state -> compute during render (React Compiler auto-memoizes); (2) Reset state on prop/ID change -> pass a key prop or adjust state during render with prev-value state; (3) Server data fetching/sync -> use Orval TanStack Query hooks (useGet*, useQuery, useMutation onSuccess/onError); (4) User-triggered side effects -> run inside event handlers (onClick/onChange/onSubmit); (5) True external system sync (DOM/window/storage/Maps/OAuth/timers) -> extract a dedicated custom hook in src/hooks/."
+        }
+      ]
+    },
+    "overrides": [
+      {
+        "files": [
+          "src/hooks/**/*.{ts,tsx}"
+        ],
+        "rules": {
+          "no-restricted-syntax": [
+            "warn",
+            "WithStatement"
+          ]
+        }
+      }
     ]
   },
   "browserslist": {

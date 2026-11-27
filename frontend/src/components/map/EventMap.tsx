@@ -1,11 +1,15 @@
-import { useMemo, useState, useRef, useCallback, useEffect } from 'react';
+import { useMemo, useState, useRef, useCallback } from 'react';
 import { GoogleMap, Marker, OverlayView } from '@react-google-maps/api';
 
 import { useTheme } from '../../context/ThemeContext';
 import SingleEventInfoWindow from './SingleEventInfoWindow';
 import GroupEventInfoWindow from './GroupEventInfoWindow';
 import { MIN_MAP_ZOOM, useEventStore } from '../../store/useEventStore';
+import { getEventCoords, useGoogleMapViewportSync } from '../../hooks/useGoogleMapViewportSync';
+import { useInitialUserLocation } from '../../hooks/useInitialUserLocation';
 import type { EventSummary } from '../../api/generated/model';
+
+export { getEventCoords };
 
 interface EventMapProps {
     events: EventSummary[];
@@ -18,23 +22,6 @@ interface EventMapProps {
 interface GroupInfoWindowState {
     events: EventSummary[];
     location: { lat: number; lng: number };
-}
-
-export function getEventCoords(
-    event: Pick<EventSummary, 'latitude' | 'longitude'> | null | undefined
-): { lat: number; lng: number } | null {
-    const lat = event?.latitude;
-    const lng = event?.longitude;
-    if (
-        typeof lat !== 'number' ||
-        typeof lng !== 'number' ||
-        !Number.isFinite(lat) ||
-        !Number.isFinite(lng) ||
-        (lat === 0 && lng === 0)
-    ) {
-        return null;
-    }
-    return { lat, lng };
 }
 
 /**
@@ -310,23 +297,6 @@ const mapStyles = [
         }
     }
 
-    async function fetchIpGeolocation(signal: AbortSignal): Promise<{ lat: number; lng: number } | null> {
-        try {
-            const response = await fetch('https://ipapi.co/json/', { signal });
-            if (!response.ok) return null;
-            const data = await response.json();
-            if (typeof data?.latitude === 'number' && typeof data?.longitude === 'number') {
-                return { lat: data.latitude, lng: data.longitude };
-            }
-            return null;
-        } catch (ipError) {
-            if (!signal.aborted) {
-                console.error('IP Location failed too:', ipError);
-            }
-            return null;
-        }
-    }
-
     interface EventMapContentProps extends EventMapProps {
         groupInfoWindow: GroupInfoWindowState | null;
         setGroupInfoWindow: (state: GroupInfoWindowState | null) => void;
@@ -373,11 +343,22 @@ const mapStyles = [
         const setVenueDraftLocation = useEventStore((state) => state.setVenueDraftLocation);
 
         const mapRef = useRef<google.maps.Map | null>(null);
-        const idleTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
         const lastAutoFitKeyRef = useRef<string | null>(null);
         const [isMapLoaded, setIsMapLoaded] = useState(false);
         const [center, setCenter] = useState<{ lat: number; lng: number }>(defaultCenter);
         const [zoom, setZoom] = useState(12);
+
+        const { scheduleIdleBoundsUpdate } = useGoogleMapViewportSync({
+            mapRef,
+            lastAutoFitKeyRef,
+            activeFilterKey,
+            isFilterDataReady,
+            isMapLoaded,
+            events,
+            selectedEvent,
+            venueDraftLocation,
+            mapCenterTarget,
+        });
 
         const updateBoundsFromMap = useCallback(() => {
             if (!mapRef.current) return;
@@ -402,80 +383,15 @@ const mapStyles = [
         const onMapIdle = useCallback(() => {
             const currentZoom = mapRef.current?.getZoom();
             if (currentZoom !== undefined) setZoom(currentZoom);
-            if (idleTimerRef.current) {
-                clearTimeout(idleTimerRef.current);
-            }
             // 드래그/줌 종료(Idle) 후 300ms 디바운스를 적용해 AWS Lambda 및 DS920+ NAS DB 호출 횟수를 최소화
-            idleTimerRef.current = setTimeout(() => {
-                updateBoundsFromMap();
-            }, 300);
-        }, [updateBoundsFromMap]);
+            scheduleIdleBoundsUpdate(updateBoundsFromMap, 300);
+        }, [scheduleIdleBoundsUpdate, updateBoundsFromMap]);
 
         const onMapLoad = useCallback((map: google.maps.Map) => {
             mapRef.current = map;
             setIsMapLoaded(true);
             onMapIdle();
         }, [onMapIdle]);
-
-        useEffect(() => {
-            if (!activeFilterKey) {
-                lastAutoFitKeyRef.current = null;
-                return;
-            }
-            if (!isMapLoaded || !isFilterDataReady || !mapRef.current) return;
-            if (lastAutoFitKeyRef.current === activeFilterKey) return;
-
-            lastAutoFitKeyRef.current = activeFilterKey;
-
-            const coords = events
-                .map((ev) => getEventCoords(ev))
-                .filter((coord): coord is { lat: number; lng: number } => coord !== null);
-
-            if (coords.length === 0) return;
-
-            const uniqueKeys = new Set(coords.map((c) => `${c.lat},${c.lng}`));
-            if (uniqueKeys.size === 1) {
-                mapRef.current.panTo(coords[0]);
-                const currentZoom = mapRef.current.getZoom();
-                if (currentZoom !== undefined && currentZoom < 13) {
-                    mapRef.current.setZoom(14);
-                }
-                return;
-            }
-
-            const bounds = new google.maps.LatLngBounds();
-            coords.forEach((c) => bounds.extend(c));
-            mapRef.current.fitBounds(bounds, 80);
-        }, [activeFilterKey, isFilterDataReady, isMapLoaded, events]);
-
-        useEffect(() => {
-            return () => {
-                if (idleTimerRef.current) {
-                    clearTimeout(idleTimerRef.current);
-                }
-            };
-        }, []);
-
-        useEffect(() => {
-            if (selectedEvent && mapRef.current) {
-                const coords = getEventCoords(selectedEvent);
-                if (coords) {
-                    mapRef.current.panTo(coords);
-                }
-            }
-        }, [selectedEvent]);
-
-        useEffect(() => {
-            if (venueDraftLocation && mapRef.current) {
-                mapRef.current.panTo({ lat: venueDraftLocation.lat, lng: venueDraftLocation.lng });
-            }
-        }, [venueDraftLocation]);
-
-        useEffect(() => {
-            if (mapCenterTarget && mapRef.current) {
-                mapRef.current.panTo({ lat: mapCenterTarget.lat, lng: mapCenterTarget.lng });
-            }
-        }, [mapCenterTarget]);
 
         const handleMapClick = useCallback((e: google.maps.MapMouseEvent) => {
             if (!isPickingVenueLocation || !e.latLng) return;
@@ -511,36 +427,7 @@ const mapStyles = [
                 }
             }, [isPickingVenueLocation, setVenueDraftLocation]);
 
-        useEffect(() => {
-            let cancelled = false;
-                const abortController = new AbortController();
-                const fetchLocation = () => {
-                    if ("geolocation" in navigator) {
-                        navigator.geolocation.getCurrentPosition(
-                            (position) => {
-                                if (cancelled || lastAutoFitKeyRef.current !== null) return;
-                                setCenter({
-                                    lat: position.coords.latitude,
-                                    lng: position.coords.longitude,
-                                });
-                            },
-                            async (error) => {
-                                if (cancelled) return;
-                                console.log('GPS Geolocation failed, trying IP...', error);
-                                    const coords = await fetchIpGeolocation(abortController.signal);
-                                    if (!cancelled && lastAutoFitKeyRef.current === null && coords) {
-                                        setCenter(coords);
-                                    }
-                                }
-                );
-                    }
-                };
-                fetchLocation();
-                return () => {
-                    cancelled = true;
-                    abortController.abort();
-                };
-            }, []);
+        useInitialUserLocation(lastAutoFitKeyRef, setCenter);
 
         const eventGroups = useMemo(() => {
             const groups = new Map<string, EventSummary[]>();

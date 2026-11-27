@@ -1,4 +1,4 @@
-import { useState, useRef, useEffect } from 'react';
+import { useState, useRef } from 'react';
 import { ArrowLeft, Save, Plus, Trash2, Loader2, Calendar as CalendarIcon, MapPin, Check, X, Mic2 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { useDebounce } from 'use-debounce';
@@ -31,6 +31,8 @@ import { cn, isValidEventTime } from '../../lib/utils';
 import ArtistFormPane from './ArtistFormPane';
 import VenueFormPane from './VenueFormPane';
 import { RelatedLinksInput } from '../common/RelatedLinksInput';
+import { useSessionStorageSync } from '../../hooks/useSessionStorageSync';
+import { useClickOutside } from '../../hooks/useClickOutside';
 import type { Artist, ArtistSummary, Event, EventInput, EventSummary, Venue, VenueSummary } from '../../api/generated/model';
 
 const EVENT_FORM_DRAFT_KEY = 'eventer_map_event_form_draft';
@@ -367,27 +369,23 @@ function EventFormPaneContent({
     const [debouncedVenueQuery] = useDebounce(venueQuery.trim(), 300);
     const [debouncedArtistQuery] = useDebounce(artistQuery.trim(), 300);
 
+    const serializedDraft = isEditMode
+        ? null
+        : JSON.stringify({
+            title,
+            date,
+            doorsOpen,
+            startTime,
+            endTime,
+            venueId,
+            venueQuery,
+            selectedVenue,
+            selectedArtists,
+            links,
+        } satisfies EventFormDraft);
+
     // Persist draft to browser sessionStorage whenever form state changes (only in new event mode)
-    useEffect(() => {
-        if (isEditMode) return;
-        try {
-            const draft: EventFormDraft = {
-                title,
-                date,
-                doorsOpen,
-                startTime,
-                endTime,
-                venueId,
-                venueQuery,
-                selectedVenue,
-                selectedArtists,
-                links,
-            };
-            sessionStorage.setItem(EVENT_FORM_DRAFT_KEY, JSON.stringify(draft));
-        } catch {
-            // Ignore storage quota errors
-        }
-    }, [isEditMode, title, date, doorsOpen, startTime, endTime, venueId, venueQuery, selectedVenue, selectedArtists, links]);
+    useSessionStorageSync(EVENT_FORM_DRAFT_KEY, serializedDraft);
 
     const clearEventFormDraft = () => {
         try {
@@ -460,30 +458,20 @@ function EventFormPaneContent({
 
     const venueHighlightedIndex =
         venueHighlight.query === debouncedVenueQuery &&
-        venueHighlight.index >= 0 &&
-        venueHighlight.index < totalVenueDropdownOptions
+            venueHighlight.index >= 0 &&
+            venueHighlight.index < totalVenueDropdownOptions
             ? venueHighlight.index
             : -1;
 
     const artistHighlightedIndex =
         artistHighlight.query === debouncedArtistQuery &&
-        artistHighlight.index >= 0 &&
-        artistHighlight.index < totalArtistDropdownOptions
+            artistHighlight.index >= 0 &&
+            artistHighlight.index < totalArtistDropdownOptions
             ? artistHighlight.index
             : -1;
 
-    useEffect(() => {
-        const handleClickOutside = (event: MouseEvent) => {
-            if (venueContainerRef.current && !venueContainerRef.current.contains(event.target as Node)) {
-                setIsVenueDropdownOpen(false);
-            }
-            if (artistContainerRef.current && !artistContainerRef.current.contains(event.target as Node)) {
-                setIsArtistDropdownOpen(false);
-            }
-        };
-        document.addEventListener('mousedown', handleClickOutside);
-        return () => document.removeEventListener('mousedown', handleClickOutside);
-    }, []);
+    useClickOutside(venueContainerRef, () => setIsVenueDropdownOpen(false));
+    useClickOutside(artistContainerRef, () => setIsArtistDropdownOpen(false));
 
     // Venue handlers
     const handleVenueInputChange = (value: string) => {

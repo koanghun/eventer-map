@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useSearchParams } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
@@ -7,6 +7,8 @@ import { Bookmark, Heart, Plus, Sparkles, UserCheck, X } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useEventStore } from '../store/useEventStore';
 import { toast } from '../store/useToastStore';
+import { useViewportSupersetSync } from '../hooks/useViewportSupersetSync';
+import { useSanitizePersonalFilterParams } from '../hooks/useSanitizePersonalFilterParams';
 import {
     useGetEvents,
     useDeleteEventsEventId,
@@ -214,35 +216,9 @@ export default function MapPage() {
     const selectionSeq = useEventStore((state) => state.selectionSeq);
 
     const viewportFilterKey = `${startDate ?? ''}|${endDate ?? ''}`;
-    useEffect(() => {
-        syncViewportFilterKey(viewportFilterKey);
-    }, [viewportFilterKey, syncViewportFilterKey]);
 
     // 비로그인, 잘못된 값 또는 상호 충돌하는 개인화 필터 쿼리 파라미터 정리
-    useEffect(() => {
-        if (!rawMyAction && !rawFollowingArtists && !rawNewEventsSince) return;
-        const newParams = new URLSearchParams(searchParams);
-        let changed = false;
-
-        if (rawMyAction && (!myAction || (!isAuthLoading && !isAuthenticated) || isFollowingArtistsParam)) {
-            newParams.delete('myAction');
-            changed = true;
-        }
-        if (rawFollowingArtists && (!isFollowingArtistsParam || (!isAuthLoading && !isAuthenticated))) {
-            newParams.delete('followingArtists');
-            changed = true;
-        }
-        if (
-            rawNewEventsSince &&
-            (!isFollowingArtistsParam || !validNewEventsSince || (!isAuthLoading && !isAuthenticated))
-        ) {
-            newParams.delete('newEventsSince');
-            changed = true;
-        }
-        if (changed) {
-            setSearchParams(newParams, { replace: true });
-        }
-    }, [
+    useSanitizePersonalFilterParams({
         rawMyAction,
         myAction,
         rawFollowingArtists,
@@ -253,7 +229,7 @@ export default function MapPage() {
         isAuthenticated,
         searchParams,
         setSearchParams,
-    ]);
+    });
 
     const personalFilterKey = isPersonalFilterMode
         ? `${myAction ?? ''}|${followingArtistsEnabled}|${newEventsSince ?? ''}`
@@ -290,25 +266,18 @@ export default function MapPage() {
         }
     );
 
-    useEffect(() => {
-        if (!shouldBypassBounds && !isEventsLoading && !isEventsPlaceholderData && eventsData && mapBounds) {
-            recordViewportQueryOutcome(
-                viewportFilterKey,
-                mapBounds,
-                queryLimit,
-                Boolean(eventsData.hasMore)
-            );
-        }
-    }, [
+    useViewportSupersetSync({
+        viewportFilterKey,
+        syncViewportFilterKey,
         shouldBypassBounds,
         isEventsLoading,
         isEventsPlaceholderData,
-        eventsData,
+        hasMore: eventsData?.hasMore,
+        hasEventsData: Boolean(eventsData),
         mapBounds,
         queryLimit,
-        viewportFilterKey,
         recordViewportQueryOutcome,
-    ]);
+    });
 
     const rawEvents: EventSummary[] = eventsData?.events || [];
     const filteredEvents: EventSummary[] =

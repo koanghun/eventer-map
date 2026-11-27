@@ -1,4 +1,4 @@
-import { useState, useRef, useEffect } from 'react';
+import { useState, useRef } from 'react';
 import { ArrowLeft, Save, Loader2, Mic2, ImagePlus, X } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { useQueryClient } from '@tanstack/react-query';
@@ -9,6 +9,7 @@ import { ScrollArea } from '../ui/scroll-area';
 import { usePostArtists, getGetArtistsQueryKey } from '../../api/generated/artists/artists';
 import { toast } from '../../store/useToastStore';
 import { cn } from '../../lib/utils';
+import { useObjectUrl } from '../../hooks/useObjectUrl';
 import { ArtistInputGender, type Artist, type ArtistInput } from '../../api/generated/model';
 
 const MAX_PROFILE_IMAGE_SIZE = 5 * 1024 * 1024; // 5MB
@@ -35,19 +36,9 @@ export default function ArtistFormPane({ initialName, onBack, onCreated }: Artis
     const [disambiguation, setDisambiguation] = useState('');
     const [gender, setGender] = useState<ArtistInputGender>(ArtistInputGender.FEMALE);
     const [profileImage, setProfileImage] = useState<File | undefined>(undefined);
-    const [previewUrl, setPreviewUrl] = useState<string | null>(null);
+    const previewUrl = useObjectUrl(profileImage);
 
     const { mutateAsync: createArtist, isPending } = usePostArtists();
-
-    useEffect(() => {
-        if (!profileImage) {
-            setPreviewUrl(null);
-            return;
-        }
-        const objectUrl = URL.createObjectURL(profileImage);
-        setPreviewUrl(objectUrl);
-        return () => URL.revokeObjectURL(objectUrl);
-    }, [profileImage]);
 
     const handleImageChange = (e: React.ChangeEvent<HTMLInputElement>) => {
         const file = e.target.files?.[0];

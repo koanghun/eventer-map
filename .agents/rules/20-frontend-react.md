@@ -15,6 +15,7 @@ description: Frontend React 18, React Compiler, Orval/TanStack Query v5, Zustand
   - Store only pure client/UI state in `frontend/src/store/` (e.g., `selectedEvent`, `mapBounds`, `mapCenterTarget`, `isPickingVenueLocation`, `venueDraftLocation`, `useToastStore`).
 - **Component & Form State (`React Compiler` + `useState`)**:
   - `craco.config.js` enables `babel-plugin-react-compiler` (target `18`); avoid unnecessary manual `useMemo`/`useCallback`.
+  - **No `useEffect`/`useLayoutEffect` Outside `src/hooks/**`**: ESLint (`no-restricted-syntax`) blocks `useEffect` and `useLayoutEffect` imports/calls in components, contexts, pages, and stores. Compute derived values during render, reset state via `key` or render-time prev-value adjustment, fetch server state via Orval TanStack Query hooks, and run user-triggered effects inside event handlers; extract genuine external-system synchronization (DOM/window/storage/Maps/OAuth/timers) into a dedicated custom hook in `frontend/src/hooks/`.
   - Write controlled forms with `useState` (+ `sessionStorage` draft persistence for long forms like `EventFormPane.tsx`). Do NOT install or use `react-hook-form`, `@tanstack/react-table`, or `@tanstack/react-virtual`.
 
 ## 2. Imports, Queries, Mutations & Error Handling
@@ -35,4 +36,4 @@ description: Frontend React 18, React Compiler, Orval/TanStack Query v5, Zustand
 ## 4. Mandatory Frontend Verification
 
 Before completing frontend work, run and verify:
-- `cd frontend && npx tsc --noEmit && CI=true npm test -- --watchAll=false && CI=true npm run build`
+- `cd frontend && npx tsc --noEmit && npm run lint && CI=true npm test -- --watchAll=false && CI=true npm run build`
