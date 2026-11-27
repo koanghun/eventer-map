@@ -132,22 +132,11 @@ func (s *CreditService) ProcessSustainedLifecycle(ctx context.Context) error {
 	return nil
 }
 
-func (s *CreditService) ensureActiveUser(ctx context.Context, userID uuid.UUID) (repository.User, error) {
-	user, err := s.repo.GetUserByID(ctx, userID)
-	if err != nil {
-		return repository.User{}, err
-	}
-	if user.IsBanned {
-		return repository.User{}, ErrUserBanned
-	}
-	return user, nil
-}
-
 func (s *CreditService) VoteEntityCredit(ctx context.Context, entityType string, entityID, userID uuid.UUID, score int32) (*CreditVoteResult, error) {
 	if score != -1 && score != 0 && score != 1 {
 		return nil, ErrInvalidCreditScore
 	}
-	if _, err := s.ensureActiveUser(ctx, userID); err != nil {
+	if _, err := getActiveUser(ctx, s.repo, userID); err != nil {
 		return nil, err
 	}
 
@@ -284,19 +273,7 @@ func (s *CreditService) VoteEntityCredit(ctx context.Context, entityType string,
 		return nil
 	}
 
-	if s.db != nil {
-		tx, err := s.db.BeginTx(ctx, nil)
-		if err != nil {
-			return nil, err
-		}
-		defer tx.Rollback()
-		if err := runVote(s.repo.WithTx(tx)); err != nil {
-			return nil, err
-		}
-		if err := tx.Commit(); err != nil {
-			return nil, err
-		}
-	} else if err := runVote(s.repo); err != nil {
+	if err := runInTx(ctx, s.db, s.repo, runVote); err != nil {
 		return nil, err
 	}
 
@@ -581,7 +558,7 @@ func enrichFieldModificationLabels(ctx context.Context, q *repository.Queries, e
 }
 
 func (s *CreditService) CreateModificationRequest(ctx context.Context, input CreateModificationRequestInput) (*ModificationRequestDetail, error) {
-	user, err := s.ensureActiveUser(ctx, input.AuthorID)
+	user, err := getActiveUser(ctx, s.repo, input.AuthorID)
 	if err != nil {
 		return nil, err
 	}
@@ -672,25 +649,12 @@ func (s *CreditService) CreateModificationRequest(ctx context.Context, input Cre
 	}
 
 	var createdList []repository.ModificationRequest
-	if s.db != nil {
-		tx, err := s.db.BeginTx(ctx, nil)
-		if err != nil {
-			return nil, err
-		}
-		defer tx.Rollback()
-		createdList, err = createAll(s.repo.WithTx(tx))
-		if err != nil {
-			return nil, err
-		}
-		if err := tx.Commit(); err != nil {
-			return nil, err
-		}
-	} else {
+	if err := runInTx(ctx, s.db, s.repo, func(q *repository.Queries) error {
 		var err error
-		createdList, err = createAll(s.repo)
-		if err != nil {
-			return nil, err
-		}
+		createdList, err = createAll(q)
+		return err
+	}); err != nil {
+		return nil, err
 	}
 
 	first := createdList[0]
@@ -725,7 +689,7 @@ func (s *CreditService) ListModificationRequests(ctx context.Context, entityType
 }
 
 func (s *CreditService) DeleteModificationRequest(ctx context.Context, requestID, userID uuid.UUID) error {
-	user, err := s.ensureActiveUser(ctx, userID)
+	user, err := getActiveUser(ctx, s.repo, userID)
 	if err != nil {
 		return err
 	}
@@ -733,10 +697,8 @@ func (s *CreditService) DeleteModificationRequest(ctx context.Context, requestID
 	if err != nil {
 		return err
 	}
-	if user.Role != "ADMIN" {
-		if req.Status != "PENDING" || !req.AuthorID.Valid || req.AuthorID.UUID != userID {
-			return ErrForbidden
-		}
+	if err := canMutateEntity(user, req.Status, req.AuthorID); err != nil {
+		return err
 	}
 	return s.repo.DeleteModificationRequest(ctx, requestID)
 }
@@ -745,7 +707,7 @@ func (s *CreditService) VoteModificationRequestTrust(ctx context.Context, reques
 	if score != -1 && score != 0 && score != 1 {
 		return nil, ErrInvalidCreditScore
 	}
-	if _, err := s.ensureActiveUser(ctx, userID); err != nil {
+	if _, err := getActiveUser(ctx, s.repo, userID); err != nil {
 		return nil, err
 	}
 
@@ -811,19 +773,7 @@ func (s *CreditService) VoteModificationRequestTrust(ctx context.Context, reques
 		return nil
 	}
 
-	if s.db != nil {
-		tx, err := s.db.BeginTx(ctx, nil)
-		if err != nil {
-			return nil, err
-		}
-		defer tx.Rollback()
-		if err := runTrustVote(s.repo.WithTx(tx)); err != nil {
-			return nil, err
-		}
-		if err := tx.Commit(); err != nil {
-			return nil, err
-		}
-	} else if err := runTrustVote(s.repo); err != nil {
+	if err := runInTx(ctx, s.db, s.repo, runTrustVote); err != nil {
 		return nil, err
 	}
 
@@ -835,7 +785,7 @@ func (s *CreditService) VoteModificationRequestTrust(ctx context.Context, reques
 }
 
 func (s *CreditService) ApplyModificationRequestByAdmin(ctx context.Context, requestID, adminUserID uuid.UUID) (*ModificationRequestDetail, error) {
-	user, err := s.ensureActiveUser(ctx, adminUserID)
+	user, err := getActiveUser(ctx, s.repo, adminUserID)
 	if err != nil {
 		return nil, err
 	}
@@ -883,25 +833,12 @@ func applyModificationWithQueries(ctx context.Context, q *repository.Queries, re
 }
 
 func (s *CreditService) applyModificationRequest(ctx context.Context, req repository.ModificationRequest) error {
-	run := func(q *repository.Queries) error {
+	return runInTx(ctx, s.db, s.repo, func(q *repository.Queries) error {
 		if err := applyModificationWithQueries(ctx, q, req); err != nil {
 			return err
 		}
 		return q.DeleteModificationRequest(ctx, req.ID)
-	}
-
-	if s.db != nil {
-		tx, err := s.db.BeginTx(ctx, nil)
-		if err != nil {
-			return err
-		}
-		defer tx.Rollback()
-		if err := run(s.repo.WithTx(tx)); err != nil {
-			return err
-		}
-		return tx.Commit()
-	}
-	return run(s.repo)
+	})
 }
 
 func parseEventFieldTime(raw string, year int, month time.Month, day int, loc *time.Location) (time.Time, error) {

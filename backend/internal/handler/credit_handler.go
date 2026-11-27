@@ -6,7 +6,6 @@ import (
 	"errors"
 	"net/http"
 
-	"eventer-map-backend/internal/middleware"
 	"eventer-map-backend/internal/service"
 
 	"github.com/google/uuid"
@@ -14,9 +13,8 @@ import (
 )
 
 func (s *Server) handleCreditVote(w http.ResponseWriter, r *http.Request, entityType string, entityID uuid.UUID) {
-	userID, ok := r.Context().Value(middleware.UserIDKey).(uuid.UUID)
+	userID, ok := requireUserID(w, r)
 	if !ok {
-		RespondError(w, http.StatusUnauthorized, "user not authenticated")
 		return
 	}
 
@@ -91,10 +89,7 @@ func mapModificationRequestDetailToResponse(d *service.ModificationRequestDetail
 }
 
 func (s *Server) ListModificationRequests(w http.ResponseWriter, r *http.Request, params ListModificationRequestsParams) {
-	var viewerID uuid.UUID
-	if uid, ok := r.Context().Value(middleware.UserIDKey).(uuid.UUID); ok {
-		viewerID = uid
-	}
+	viewerID, _ := optionalUserID(r)
 	status := ""
 	if params.Status != nil {
 		status = string(*params.Status)
@@ -124,9 +119,8 @@ func (s *Server) ListModificationRequests(w http.ResponseWriter, r *http.Request
 }
 
 func (s *Server) CreateModificationRequest(w http.ResponseWriter, r *http.Request) {
-	userID, ok := r.Context().Value(middleware.UserIDKey).(uuid.UUID)
+	userID, ok := requireUserID(w, r)
 	if !ok {
-		RespondError(w, http.StatusUnauthorized, "user not authenticated")
 		return
 	}
 
@@ -168,9 +162,8 @@ func (s *Server) CreateModificationRequest(w http.ResponseWriter, r *http.Reques
 }
 
 func (s *Server) DeleteModificationRequest(w http.ResponseWriter, r *http.Request, requestId openapi_types.UUID) {
-	userID, ok := r.Context().Value(middleware.UserIDKey).(uuid.UUID)
+	userID, ok := requireUserID(w, r)
 	if !ok {
-		RespondError(w, http.StatusUnauthorized, "user not authenticated")
 		return
 	}
 
@@ -191,9 +184,8 @@ func (s *Server) DeleteModificationRequest(w http.ResponseWriter, r *http.Reques
 }
 
 func (s *Server) VoteModificationRequestTrust(w http.ResponseWriter, r *http.Request, requestId openapi_types.UUID) {
-	userID, ok := r.Context().Value(middleware.UserIDKey).(uuid.UUID)
+	userID, ok := requireUserID(w, r)
 	if !ok {
-		RespondError(w, http.StatusUnauthorized, "user not authenticated")
 		return
 	}
 
@@ -222,9 +214,8 @@ func (s *Server) VoteModificationRequestTrust(w http.ResponseWriter, r *http.Req
 }
 
 func (s *Server) ApplyModificationRequest(w http.ResponseWriter, r *http.Request, requestId openapi_types.UUID) {
-	userID, ok := r.Context().Value(middleware.UserIDKey).(uuid.UUID)
+	userID, ok := requireUserID(w, r)
 	if !ok {
-		RespondError(w, http.StatusUnauthorized, "user not authenticated")
 		return
 	}
 

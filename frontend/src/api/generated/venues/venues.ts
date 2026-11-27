@@ -20,80 +20,15 @@ import type {
 import type {
   CreditVoteInput,
   CreditVoteResponse,
-  GetVenuesParams,
   GetVenuesSearchParams,
   Venue,
   VenueInput,
-  VenueListResponse,
   VenueSummary
 } from '.././model'
 import { customInstance } from '../../../lib/axios';
 
 
 type SecondParameter<T extends (...args: any) => any> = Parameters<T>[1];
-
-
-/**
- * Bounding Box 내의 공연장을 평점 순으로 최대 100개 조회합니다. (결과 초과 시 hasMore true 반환)
- * @summary 공연장 목록 조회 (지도 기반)
- */
-export const getVenues = (
-    params: GetVenuesParams,
- options?: SecondParameter<typeof customInstance>,signal?: AbortSignal
-) => {
-      
-      
-      return customInstance<VenueListResponse>(
-      {url: `/venues`, method: 'GET',
-        params, signal
-    },
-      options);
-    }
-  
-
-export const getGetVenuesQueryKey = (params: GetVenuesParams,) => {
-    return [`/venues`, ...(params ? [params]: [])] as const;
-    }
-
-    
-export const getGetVenuesQueryOptions = <TData = Awaited<ReturnType<typeof getVenues>>, TError = unknown>(params: GetVenuesParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getVenues>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
-) => {
-
-const {query: queryOptions, request: requestOptions} = options ?? {};
-
-  const queryKey =  queryOptions?.queryKey ?? getGetVenuesQueryKey(params);
-
-  
-
-    const queryFn: QueryFunction<Awaited<ReturnType<typeof getVenues>>> = ({ signal }) => getVenues(params, requestOptions, signal);
-
-      
-
-      
-
-   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getVenues>>, TError, TData> & { queryKey: QueryKey }
-}
-
-export type GetVenuesQueryResult = NonNullable<Awaited<ReturnType<typeof getVenues>>>
-export type GetVenuesQueryError = unknown
-
-/**
- * @summary 공연장 목록 조회 (지도 기반)
- */
-export const useGetVenues = <TData = Awaited<ReturnType<typeof getVenues>>, TError = unknown>(
- params: GetVenuesParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getVenues>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
-
-  ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } => {
-
-  const queryOptions = getGetVenuesQueryOptions(params,options)
-
-  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
-
-  query.queryKey = queryOptions.queryKey ;
-
-  return query;
-}
-
 
 
 /**

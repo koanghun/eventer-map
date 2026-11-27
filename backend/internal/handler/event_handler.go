@@ -9,7 +9,6 @@ import (
 	"strings"
 	"time"
 
-	"eventer-map-backend/internal/middleware"
 	"eventer-map-backend/internal/repository"
 	"eventer-map-backend/internal/service"
 
@@ -77,56 +76,13 @@ func mapEventDetailToResponse(detail *service.EventDetail) Event {
 	var venueSummary *VenueSummary
 	if detail.Venue != nil {
 		v := detail.Venue
-		vID := openapi_types.UUID(v.ID)
-		vName := v.OfficialName
-		vAddr := v.Address
-		vLat := v.Latitude
-		vLng := v.Longitude
-		vStatus := VenueSummaryStatus(v.Status)
-		var vRating *float64
-		if v.RatingCount > 0 {
-			avg := v.RatingSum / float64(v.RatingCount)
-			vRating = &avg
-		}
-		venueSummary = &VenueSummary{
-			Id:           &vID,
-			OfficialName: &vName,
-			Address:      &vAddr,
-			Latitude:     &vLat,
-			Longitude:    &vLng,
-			Rating:       vRating,
-			Status:       &vStatus,
-		}
+		vs := mapVenueSummary(v.ID, v.OfficialName, v.Address, v.Latitude, v.Longitude, v.RatingSum, v.RatingCount, v.Status)
+		venueSummary = &vs
 	}
 
 	artistSummaries := make([]ArtistSummary, 0, len(detail.Artists))
 	for _, a := range detail.Artists {
-		aID := openapi_types.UUID(a.ID)
-		aName := a.OfficialName
-		aStatus := ArtistSummaryStatus(a.Status)
-		var hiragana *string
-		if a.Hiragana.Valid && a.Hiragana.String != "" {
-			h := a.Hiragana.String
-			hiragana = &h
-		}
-		var disambiguation *string
-		if a.Disambiguation.Valid && a.Disambiguation.String != "" {
-			d := a.Disambiguation.String
-			disambiguation = &d
-		}
-		var aRating *float64
-		if a.RatingCount > 0 {
-			avg := a.RatingSum / float64(a.RatingCount)
-			aRating = &avg
-		}
-		artistSummaries = append(artistSummaries, ArtistSummary{
-			Id:             &aID,
-			OfficialName:   &aName,
-			Hiragana:       hiragana,
-			Disambiguation: disambiguation,
-			Rating:         aRating,
-			Status:         &aStatus,
-		})
+		artistSummaries = append(artistSummaries, mapArtistSummary(a))
 	}
 
 	var myRating *int
@@ -135,23 +91,8 @@ func mapEventDetailToResponse(detail *service.EventDetail) Event {
 		myRating = &r
 	}
 
-	var authorID *openapi_types.UUID
-	if e.AuthorID.Valid {
-		a := openapi_types.UUID(e.AuthorID.UUID)
-		authorID = &a
-	}
 	creditScore := int(e.CreditScore)
 	creditCount := int(e.CreditCount)
-	var highCreditSince *time.Time
-	if e.HighCreditSince.Valid {
-		t := e.HighCreditSince.Time
-		highCreditSince = &t
-	}
-	var lowCreditSince *time.Time
-	if e.LowCreditSince.Valid {
-		t := e.LowCreditSince.Time
-		lowCreditSince = &t
-	}
 
 	return Event{
 		Id:              &id,
@@ -168,11 +109,11 @@ func mapEventDetailToResponse(detail *service.EventDetail) Event {
 		MyRating:        myRating,
 		AttendeeCount:   &attendeeCount,
 		Status:          &status,
-		AuthorId:        authorID,
+		AuthorId:        nullableUUIDPtr(e.AuthorID),
 		CreditScore:     &creditScore,
 		CreditCount:     &creditCount,
-		HighCreditSince: highCreditSince,
-		LowCreditSince:  lowCreditSince,
+		HighCreditSince: nullableTimePtr(e.HighCreditSince),
+		LowCreditSince:  nullableTimePtr(e.LowCreditSince),
 	}
 }
 
@@ -183,18 +124,6 @@ func mapListEventRowToSummary(row repository.ListEventsRow) EventSummary {
 	attendeeCount := int(row.AttendeeCount)
 	status := EventSummaryStatus(row.Status)
 
-	var venueID *openapi_types.UUID
-	if row.VenueID.Valid {
-		vID := openapi_types.UUID(row.VenueID.UUID)
-		venueID = &vID
-	}
-
-	var venueName *string
-	if row.VenueName != "" {
-		vName := row.VenueName
-		venueName = &vName
-	}
-
 	var lat, lng *float64
 	if row.VenueID.Valid {
 		l1 := row.Latitude
@@ -203,64 +132,39 @@ func mapListEventRowToSummary(row repository.ListEventsRow) EventSummary {
 		lng = &l2
 	}
 
-	var rating *float64
-	if row.RatingCount > 0 {
-		avg := row.RatingSum / float64(row.RatingCount)
-		rating = &avg
-	}
-
-	var topArtistName *string
-	if row.TopArtistName != "" {
-		n := row.TopArtistName
-		topArtistName = &n
-	}
-
-	var topArtistProfileImageURL *string
-	if row.TopArtistProfileImageUrl != "" {
-		u := row.TopArtistProfileImageUrl
-		topArtistProfileImageURL = &u
-	}
-
 	return EventSummary{
 		Id:                       &id,
 		Title:                    &title,
-		VenueId:                  venueID,
-		VenueName:                venueName,
+		VenueId:                  nullableUUIDPtr(row.VenueID),
+		VenueName:                nullableStringPtr(row.VenueName),
 		Latitude:                 lat,
 		Longitude:                lng,
 		Date:                     dateStr,
 		StartTime:                startTime,
 		EndTime:                  endTime,
-		Rating:                   rating,
+		Rating:                   averageRating(row.RatingSum, row.RatingCount),
 		AttendeeCount:            &attendeeCount,
-		TopArtistName:            topArtistName,
-		TopArtistProfileImageUrl: topArtistProfileImageURL,
+		TopArtistName:            nullableStringPtr(row.TopArtistName),
+		TopArtistProfileImageUrl: nullableStringPtr(row.TopArtistProfileImageUrl),
 		Status:                   &status,
 	}
 }
 
 // GetEvents implements the GET /events endpoint
 func (s *Server) GetEvents(w http.ResponseWriter, r *http.Request, params GetEventsParams) {
+	limit, _ := parseLimitOffset(params.Limit, nil, service.DefaultEventLimit)
 	filter := service.ListEventsFilter{
 		MinLat:   params.MinLat,
 		MaxLat:   params.MaxLat,
 		MinLng:   params.MinLng,
 		MaxLng:   params.MaxLng,
-		Limit:    service.DefaultEventLimit,
+		Limit:    limit,
 		VenueID:  params.VenueId,
 		ArtistID: params.ArtistId,
 	}
 
 	isFollowingArtists := params.FollowingArtists != nil && *params.FollowingArtists
 	if isFollowingArtists {
-		if params.CreatedAfter != nil {
-			if !isFollowingArtists {
-				RespondError(w, http.StatusBadRequest, "createdAfter can only be used with followingArtists=true")
-				return
-			}
-			filter.CreatedAfter = params.CreatedAfter
-		}
-
 		if params.MyAction != nil {
 			RespondError(w, http.StatusBadRequest, "Cannot combine myAction and followingArtists")
 			return
@@ -269,9 +173,8 @@ func (s *Server) GetEvents(w http.ResponseWriter, r *http.Request, params GetEve
 			RespondError(w, http.StatusBadRequest, "Cannot combine artistId and followingArtists")
 			return
 		}
-		userID, ok := r.Context().Value(middleware.UserIDKey).(uuid.UUID)
-		if !ok || userID == uuid.Nil {
-			RespondError(w, http.StatusUnauthorized, "user not authenticated")
+		userID, ok := requireUserID(w, r)
+		if !ok {
 			return
 		}
 		filter.UserID = &userID
@@ -291,9 +194,8 @@ func (s *Server) GetEvents(w http.ResponseWriter, r *http.Request, params GetEve
 			RespondError(w, http.StatusBadRequest, "Invalid myAction parameter")
 			return
 		}
-		userID, ok := r.Context().Value(middleware.UserIDKey).(uuid.UUID)
-		if !ok || userID == uuid.Nil {
-			RespondError(w, http.StatusUnauthorized, "user not authenticated")
+		userID, ok := requireUserID(w, r)
+		if !ok {
 			return
 		}
 		var actionStatus int32
@@ -305,10 +207,6 @@ func (s *Server) GetEvents(w http.ResponseWriter, r *http.Request, params GetEve
 		}
 		filter.UserID = &userID
 		filter.ActionStatus = &actionStatus
-	}
-
-	if params.Limit != nil {
-		filter.Limit = int32(*params.Limit)
 	}
 
 	if params.Status != nil {
@@ -379,7 +277,7 @@ func (s *Server) GetEventsEventId(w http.ResponseWriter, r *http.Request, eventI
 	}
 
 	resp := mapEventDetailToResponse(detail)
-	if userID, ok := r.Context().Value(middleware.UserIDKey).(uuid.UUID); ok {
+	if userID, ok := optionalUserID(r); ok {
 		if rating, err := s.services.Event.GetUserRating(r.Context(), eventId, userID); err == nil && rating != nil {
 			r := int(*rating)
 			resp.MyRating = &r
@@ -526,9 +424,8 @@ func parseEventMultipartInput(r *http.Request, authorID uuid.UUID) (service.Crea
 
 // PostEvents implements the POST /events endpoint
 func (s *Server) PostEvents(w http.ResponseWriter, r *http.Request) {
-	myID, ok := r.Context().Value(middleware.UserIDKey).(uuid.UUID)
+	myID, ok := requireUserID(w, r)
 	if !ok {
-		RespondError(w, http.StatusUnauthorized, "user not authenticated")
 		return
 	}
 
@@ -554,9 +451,8 @@ func (s *Server) PostEvents(w http.ResponseWriter, r *http.Request) {
 
 // PutEventsEventId implements the PUT /events/{eventId} endpoint
 func (s *Server) PutEventsEventId(w http.ResponseWriter, r *http.Request, eventId uuid.UUID) {
-	myID, ok := r.Context().Value(middleware.UserIDKey).(uuid.UUID)
+	myID, ok := requireUserID(w, r)
 	if !ok {
-		RespondError(w, http.StatusUnauthorized, "user not authenticated")
 		return
 	}
 
@@ -568,16 +464,17 @@ func (s *Server) PutEventsEventId(w http.ResponseWriter, r *http.Request, eventI
 
 	detail, err := s.services.Event.UpdateEvent(r.Context(), eventId, input)
 	if err != nil {
-		if errors.Is(err, service.ErrUserBanned) {
+		switch {
+		case errors.Is(err, service.ErrUserBanned):
 			RespondError(w, http.StatusForbidden, "User is banned")
-			return
-		}
-		if errors.Is(err, service.ErrForbidden) {
+		case errors.Is(err, service.ErrForbidden):
 			RespondError(w, http.StatusForbidden, "Only admins can update approved events, or authors can update their own pending events")
-			return
+		case errors.Is(err, sql.ErrNoRows):
+			RespondError(w, http.StatusNotFound, "Event not found")
+		default:
+			log.Printf("[PutEventsEventId] UpdateEvent error (eventID=%s, authorID=%s): %v", eventId, input.AuthorID, err)
+			RespondError(w, http.StatusInternalServerError, "Failed to update event")
 		}
-		log.Printf("[PutEventsEventId] UpdateEvent error (eventID=%s, authorID=%s): %v", eventId, input.AuthorID, err)
-		RespondError(w, http.StatusInternalServerError, "Failed to update event")
 		return
 	}
 
@@ -586,9 +483,8 @@ func (s *Server) PutEventsEventId(w http.ResponseWriter, r *http.Request, eventI
 
 // DeleteEventsEventId implements the DELETE /events/{eventId} endpoint
 func (s *Server) DeleteEventsEventId(w http.ResponseWriter, r *http.Request, eventId openapi_types.UUID) {
-	myID, ok := r.Context().Value(middleware.UserIDKey).(uuid.UUID)
+	myID, ok := requireUserID(w, r)
 	if !ok {
-		RespondError(w, http.StatusUnauthorized, "user not authenticated")
 		return
 	}
 	if err := s.services.Event.DeleteEvent(r.Context(), uuid.UUID(eventId), myID); err != nil {
@@ -609,9 +505,8 @@ func (s *Server) DeleteEventsEventId(w http.ResponseWriter, r *http.Request, eve
 
 // PostEventsEventIdApprove implements the POST /events/{eventId}/approve endpoint
 func (s *Server) PostEventsEventIdApprove(w http.ResponseWriter, r *http.Request, eventId openapi_types.UUID) {
-	myID, ok := r.Context().Value(middleware.UserIDKey).(uuid.UUID)
+	myID, ok := requireUserID(w, r)
 	if !ok {
-		RespondError(w, http.StatusUnauthorized, "user not authenticated")
 		return
 	}
 	detail, err := s.services.Event.ApproveEvent(r.Context(), uuid.UUID(eventId), myID)
@@ -632,9 +527,8 @@ func (s *Server) PostEventsEventIdApprove(w http.ResponseWriter, r *http.Request
 
 // DeleteEventsEventIdRate implements the DELETE /events/{eventId}/rate endpoint
 func (s *Server) DeleteEventsEventIdRate(w http.ResponseWriter, r *http.Request, eventId uuid.UUID) {
-	userID, ok := r.Context().Value(middleware.UserIDKey).(uuid.UUID)
+	userID, ok := requireUserID(w, r)
 	if !ok {
-		RespondError(w, http.StatusUnauthorized, "user not authenticated")
 		return
 	}
 
@@ -649,9 +543,8 @@ func (s *Server) DeleteEventsEventIdRate(w http.ResponseWriter, r *http.Request,
 
 // PostEventsEventIdRate implements the POST /events/{eventId}/rate endpoint
 func (s *Server) PostEventsEventIdRate(w http.ResponseWriter, r *http.Request, eventId uuid.UUID) {
-	userID, ok := r.Context().Value(middleware.UserIDKey).(uuid.UUID)
+	userID, ok := requireUserID(w, r)
 	if !ok {
-		RespondError(w, http.StatusUnauthorized, "user not authenticated")
 		return
 	}
 
@@ -663,7 +556,7 @@ func (s *Server) PostEventsEventIdRate(w http.ResponseWriter, r *http.Request, e
 
 	if err := s.services.Event.RateEvent(r.Context(), eventId, userID, int32(reqBody.Score)); err != nil {
 		switch {
-		case errors.Is(err, service.ErrInvalidScore), errors.Is(err, service.ErrEventNotEnded):
+		case errors.Is(err, service.ErrInvalidScore):
 			RespondError(w, http.StatusBadRequest, err.Error())
 		case errors.Is(err, service.ErrNotAttendee):
 			RespondError(w, http.StatusForbidden, err.Error())
@@ -679,9 +572,8 @@ func (s *Server) PostEventsEventIdRate(w http.ResponseWriter, r *http.Request, e
 
 // PutEventsEventIdAction implements the PUT /events/{eventId}/action endpoint
 func (s *Server) PutEventsEventIdAction(w http.ResponseWriter, r *http.Request, eventId uuid.UUID) {
-	userID, ok := r.Context().Value(middleware.UserIDKey).(uuid.UUID)
+	userID, ok := requireUserID(w, r)
 	if !ok {
-		RespondError(w, http.StatusUnauthorized, "user not authenticated")
 		return
 	}
 
@@ -703,20 +595,12 @@ func (s *Server) PutEventsEventIdAction(w http.ResponseWriter, r *http.Request, 
 
 // GetEventsEventIdAttendees implements the GET /events/{eventId}/attendees endpoint
 func (s *Server) GetEventsEventIdAttendees(w http.ResponseWriter, r *http.Request, eventId uuid.UUID, params GetEventsEventIdAttendeesParams) {
-	myID, ok := r.Context().Value(middleware.UserIDKey).(uuid.UUID)
+	myID, ok := requireUserID(w, r)
 	if !ok {
-		RespondError(w, http.StatusUnauthorized, "user not authenticated")
 		return
 	}
 
-	limit := int32(20)
-	if params.Limit != nil {
-		limit = int32(*params.Limit)
-	}
-	offset := int32(0)
-	if params.Offset != nil {
-		offset = int32(*params.Offset)
-	}
+	limit, offset := parseLimitOffset(params.Limit, params.Offset, 20)
 
 	attendees, err := s.services.Event.GetEventAttendees(r.Context(), myID, eventId, limit, offset)
 	if err != nil {
@@ -725,16 +609,9 @@ func (s *Server) GetEventsEventIdAttendees(w http.ResponseWriter, r *http.Reques
 		return
 	}
 
-	response := make([]UserProfile, 0)
+	response := make([]UserProfile, 0, len(attendees))
 	for _, a := range attendees {
-		id := openapi_types.UUID(a.ID)
-		name := a.DisplayName
-		t := a.CreatedAt
-		response = append(response, UserProfile{
-			Id:          &id,
-			DisplayName: &name,
-			CreatedAt:   &t,
-		})
+		response = append(response, mapUserProfileSummary(a.ID, a.DisplayName, a.CreatedAt))
 	}
 	RespondJSON(w, http.StatusOK, response)
 }

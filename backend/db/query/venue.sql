@@ -7,22 +7,6 @@ RETURNING *;
 SELECT * FROM venues
 WHERE id = $1 LIMIT 1;
 
--- name: ListVenuesByBoundingBox :many
-SELECT v.*
-FROM venues v
-WHERE 
-    v.latitude BETWEEN @min_lat AND @max_lat
-    AND v.longitude BETWEEN @min_lon AND @max_lon
-    AND (@status::varchar IS NULL OR v.status = @status)
-    AND (@cursor_id::uuid IS NULL OR v.id > @cursor_id)
-ORDER BY
-    CASE
-        WHEN v.rating_count > 0 THEN v.rating_sum / v.rating_count
-        ELSE 0
-    END DESC,
-    v.id ASC
-LIMIT $1;
-
 -- name: SearchVenues :many
 SELECT
     v.id,

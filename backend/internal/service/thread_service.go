@@ -146,33 +146,14 @@ func normalizeThreadContent(content string) (string, error) {
 
 // requireActiveUser 는 유저 존재 및 정지 여부를 확인합니다 (조회 실패 시 거부 = fail closed).
 func (s *ThreadService) requireActiveUser(ctx context.Context, userID uuid.UUID) (repository.User, error) {
-	user, err := s.repo.GetUserByID(ctx, userID)
+	user, err := getActiveUser(ctx, s.repo, userID)
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return repository.User{}, ErrUserNotFound
 		}
 		return repository.User{}, err
 	}
-	if user.IsBanned {
-		return repository.User{}, ErrUserBanned
-	}
 	return user, nil
-}
-
-// withTx 는 트랜잭션 내에서 fn 을 실행합니다. (DB 미연결 환경에서는 트랜잭션 없이 실행)
-func (s *ThreadService) withTx(ctx context.Context, fn func(q *repository.Queries) error) error {
-	if s.db == nil {
-		return fn(s.repo)
-	}
-	tx, err := s.db.BeginTx(ctx, nil)
-	if err != nil {
-		return err
-	}
-	defer tx.Rollback()
-	if err := fn(s.repo.WithTx(tx)); err != nil {
-		return err
-	}
-	return tx.Commit()
 }
 
 // ListThreads 는 이벤트의 스레드를 추천순으로 커서 페이지네이션하여 반환합니다.
@@ -314,7 +295,7 @@ func (s *ThreadService) SetRecommendation(ctx context.Context, threadID, userID 
 	}
 
 	var count int32
-	err := s.withTx(ctx, func(q *repository.Queries) error {
+	err := runInTx(ctx, s.db, s.repo, func(q *repository.Queries) error {
 		thread, err := q.GetEventThread(ctx, threadID)
 		if err != nil {
 			if errors.Is(err, sql.ErrNoRows) {
@@ -363,4 +344,3 @@ func (s *ThreadService) SetRecommendation(ctx context.Context, threadID, userID 
 	}
 	return count, nil
 }
-

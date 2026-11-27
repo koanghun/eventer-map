@@ -91,7 +91,6 @@
 | Method | Endpoint | Description | Auth Required |
 | :--- | :--- | :--- | :---: |
 | `GET` | `/venues/search` | **공연장 자동완성 검색**: `query`(공식 이름 대소문자 무시 전방 일치 `LOWER(official_name) LIKE ...`), `limit`(기본 10, 최대 20) 파라미터로 가볍게 `VenueSummary[]`(`id`, `officialName`, `address`, `latitude`, `longitude`, `rating`, `status`)를 반환합니다. `APPROVED` 상태 공연장이 우선 정렬됩니다. | ❌ |
-| `GET` | `/venues` | **공연장 목록 조회 (지도 기반)**: 화면 바운딩 박스(`minLat`, `maxLat`, `minLng`, `maxLng`) 내의 공연장을 검색합니다. | ❌ |
 | `POST` | `/venues` | **신규 공연장 등록 (`application/json`)**: `officialName`(필수), `latitude`(필수), `longitude`(필수), `address`(선택), `googleMapId`(선택), `capacity`(선택), `relatedLinks`(선택)를 받아 등록합니다. (유저 등록 시 `PENDING`, 관리자 등록 시 `APPROVED`) | 🟢 |
 | `GET` | `/venues/{venueId}` | **공연장 단건 상세 조회**: 특정 공연장의 위치 상세 및 평점을 조회합니다. | ❌ |
 | `PUT` | `/venues/{venueId}` | **공연장 정보 수정**: 권한(유저/관리자)에 따라 공연장 정보를 수정합니다. | 🟢 |
@@ -110,7 +109,6 @@
 | `POST` | `/events` | **새 이벤트 등록 (`multipart/form-data`)**: `title`, `venueId`(이상 필수), `date`(`YYYY-MM-DD`), `openingTime`, `startTime`, `endTime`(시간 미지정 시 해당일 `00:00:59`/`23:59:59` 센티넬 처리), `artistIds`, `relatedLinks`를 전달받아 이벤트를 생성합니다. | 🟢 |
 | `GET` | `/events/{eventId}` | **이벤트 단건 상세 조회**: 이벤트 기본 정보(`date`, 선택적 `openingTime`, `startTime`, `endTime` 포함), 공연장 요약(`VenueSummary`), 출연자 목록(`ArtistSummary[]`), 참가자 수(`attendeeCount`), 평점 통계 및 본인 평점(`myRating`)을 반환합니다. | ⚪️ (`myRating` 포함 시 🟢) |
 | `PUT` | `/events/{eventId}` | **이벤트 정보 수정 (`multipart/form-data`)**: 이벤트 정보를 수정하고 공연장/출연자 평점 통계를 재동기화합니다. | 🟢 |
-| `POST` | `/events/{eventId}/delete-request` | **이벤트 삭제 요청**: 이벤트 삭제 요청을 접수합니다. | 🟢 |
 | `GET` | `/events/{eventId}/attendees` | **이벤트 참가자 목록 조회**: 해당 이벤트에 참가(`status=2`)한 유저 목록(`UserProfile[]`, `limit`/`offset`)을 반환하며 상호 차단 유저는 제외됩니다. | 🟢 |
 
 ### 💡 `GET /events` 필터 모드별 조회 및 정렬 규칙

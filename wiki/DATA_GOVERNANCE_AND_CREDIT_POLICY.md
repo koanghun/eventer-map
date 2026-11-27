@@ -38,7 +38,7 @@ Eventer Map은 초기 마이그레이션(`000008`~`000009`)에서 아티스트·
 
 엔티티 생성 시 백엔드 서비스 계층(`event_service.go`, `artist_service.go`, `venue_service.go`)은 `users` 테이블에서 작성자 정보를 조회해 다음 순서로 초기 상태를 결정합니다.
 
-1. `user.IsBanned == true` 인 경우 `ErrUserBanned`를 반환해 등록을 차단합니다(`403 Forbidden`, 단 `PostEvents`는 명시적 `403`, `PostArtists`/`PostVenues`는 현재 서비스 에러 전파 경로를 따름).
+1. `user.IsBanned == true` 인 경우 `ErrUserBanned`를 반환해 등록을 차단합니다(`PostEvents`, `PostArtists`, `PostVenues` 모두 일관되게 `403 Forbidden` 반환).
 2. `user.Role == "ADMIN"` 인 경우 초기 `status = 'APPROVED'`로 즉시 공인 데이터로 생성합니다.
 3. 일반 유저(`user.Role == "USER"`)인 경우 초기 `status = 'PENDING'`으로 생성합니다.
 
@@ -58,7 +58,7 @@ Eventer Map은 초기 마이그레이션(`000008`~`000009`)에서 아티스트·
 | **수정 리퀘스트 등록 (`POST /modification-requests`)** | **불가** (`400 Bad Request`, `ErrEntityNotOfficial`) | **모든 활성 유저 가능** | `APPROVED` 상태 엔티티에 대해서만 허용, **변경된 필드별로 개별 항목 분리 저장** |
 
 > [!IMPORTANT]
-> 정지된 계정(`users.is_banned = true`)은 `CreditService.ensureActiveUser()` 및 각 도메인 서비스의 `IsBanned` 검증에 의해 등록, 수정, 삭제, 신용 투표, 수정 요청 등록, 신뢰 투표, 관리자 승인/반영이 모두 `403 Forbidden`으로 차단됩니다.
+> 정지된 계정(`users.is_banned = true`)은 공통 `getActiveUser()` 검증에 의해 등록, 수정, 삭제, 신용 투표, 수정 요청 등록, 신뢰 투표, 관리자 승인/반영이 모두 `403 Forbidden`으로 차단됩니다.
 
 ---
 
@@ -104,7 +104,7 @@ sequenceDiagram
 
     User->>Handler: "PUT /events/{id}/credit { score: +1 | -1 | 0 }"
     Handler->>Service: "VoteEntityCredit(ctx, entityType, entityID, userID, score)"
-    Service->>Service: "score 검증 (-1, 0, 1 외 400)<br/>ensureActiveUser(userID) (정지 시 403)"
+    Service->>Service: "score 검증 (-1, 0, 1 외 400)<br/>getActiveUser(userID) (정지 시 403)"
     Service->>Repo: "대상 엔티티 조회 (미존재 시 404)<br/>author_id == userID 체크 (본인 시 403)"
     Service->>Service: "MaybeProcessSustainedLifecycle(ctx) (30초 스로틀링)"
 

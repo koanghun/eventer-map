@@ -202,22 +202,6 @@ func (q *Queries) UpdateUnverifiedUserSignup(ctx context.Context, arg UpdateUnve
 	return result.RowsAffected()
 }
 
-const updateUserBanStatus = `-- name: UpdateUserBanStatus :exec
-UPDATE users
-SET is_banned = $2, updated_at = NOW()
-WHERE id = $1
-`
-
-type UpdateUserBanStatusParams struct {
-	ID       uuid.UUID
-	IsBanned bool
-}
-
-func (q *Queries) UpdateUserBanStatus(ctx context.Context, arg UpdateUserBanStatusParams) error {
-	_, err := q.db.ExecContext(ctx, updateUserBanStatus, arg.ID, arg.IsBanned)
-	return err
-}
-
 const updateUserEmailVerifiedByEmail = `-- name: UpdateUserEmailVerifiedByEmail :exec
 UPDATE users
 SET is_email_verified = $2, updated_at = NOW()

@@ -7,6 +7,7 @@ module.exports = {
       schemas: 'src/api/generated/model',
       client: 'react-query',
       mock: false,
+      clean: true,
       override: {
         mutator: {
           path: 'src/lib/axios.ts',

@@ -15,7 +15,6 @@ import (
 
 var (
 	ErrUserBanned                   = errors.New("user is banned")
-	ErrEventNotEnded                = errors.New("event has not ended yet")
 	ErrNotAttendee                  = errors.New("only attendees can rate the event")
 	ErrInvalidScore                 = errors.New("score must be between 1 and 5")
 	ErrMyActionAuthRequired         = errors.New("authenticated user is required for myAction filter")
@@ -283,14 +282,6 @@ func (s *EventService) ListEvents(ctx context.Context, filter ListEventsFilter) 
 	return rows, hasMore, nil
 }
 
-func (s *EventService) GetEvent(ctx context.Context, id uuid.UUID) (*repository.Event, error) {
-	event, err := s.repo.GetEvent(ctx, id)
-	if err != nil {
-		return nil, err
-	}
-	return &event, nil
-}
-
 func (s *EventService) GetEventDetail(ctx context.Context, id uuid.UUID) (*EventDetail, error) {
 	event, err := s.repo.GetEvent(ctx, id)
 	if err != nil {
@@ -319,15 +310,11 @@ func (s *EventService) GetEventDetail(ctx context.Context, id uuid.UUID) (*Event
 }
 
 func (s *EventService) CreateEvent(ctx context.Context, input CreateEventInput) (*EventDetail, error) {
-	status := "PENDING"
-	if user, err := s.repo.GetUserByID(ctx, input.AuthorID); err == nil {
-		if user.IsBanned {
-			return nil, ErrUserBanned
-		}
-		if user.Role == "ADMIN" {
-			status = "APPROVED"
-		}
+	user, err := getActiveUser(ctx, s.repo, input.AuthorID)
+	if err != nil {
+		return nil, err
 	}
+	status := initialEntityStatus(user)
 
 	relatedLinks := input.RelatedLinks
 	if relatedLinks == nil {
@@ -349,19 +336,11 @@ func (s *EventService) CreateEvent(ctx context.Context, input CreateEventInput) 
 	}
 
 	var createdEvent repository.Event
-
-	if s.db != nil {
-		tx, err := s.db.BeginTx(ctx, nil)
-		if err != nil {
-			return nil, err
-		}
-		defer tx.Rollback()
-
-		q := s.repo.WithTx(tx)
-
+	if err := runInTx(ctx, s.db, s.repo, func(q *repository.Queries) error {
+		var err error
 		createdEvent, err = q.CreateEvent(ctx, params)
 		if err != nil {
-			return nil, err
+			return err
 		}
 
 		for _, artistID := range input.ArtistIDs {
@@ -372,37 +351,21 @@ func (s *EventService) CreateEvent(ctx context.Context, input CreateEventInput) 
 				EventID:  createdEvent.ID,
 				ArtistID: artistID,
 			}); err != nil {
-				return nil, err
+				return err
 			}
 		}
-
-		if err := tx.Commit(); err != nil {
-			return nil, err
-		}
-	} else {
-		var err error
-		createdEvent, err = s.repo.CreateEvent(ctx, params)
-		if err != nil {
-			return nil, err
-		}
-		for _, artistID := range input.ArtistIDs {
-			if artistID == uuid.Nil {
-				continue
-			}
-			_ = s.repo.AddArtistToEvent(ctx, repository.AddArtistToEventParams{
-				EventID:  createdEvent.ID,
-				ArtistID: artistID,
-			})
-		}
+		return nil
+	}); err != nil {
+		return nil, err
 	}
 
 	return s.GetEventDetail(ctx, createdEvent.ID)
 }
 
 func (s *EventService) UpdateEvent(ctx context.Context, eventID uuid.UUID, input CreateEventInput) (*EventDetail, error) {
-	user, err := s.repo.GetUserByID(ctx, input.AuthorID)
-	if err == nil && user.IsBanned {
-		return nil, ErrUserBanned
+	user, err := getActiveUser(ctx, s.repo, input.AuthorID)
+	if err != nil {
+		return nil, err
 	}
 
 	oldEvent, err := s.repo.GetEvent(ctx, eventID)
@@ -410,13 +373,8 @@ func (s *EventService) UpdateEvent(ctx context.Context, eventID uuid.UUID, input
 		return nil, err
 	}
 
-	if user.Role != "ADMIN" {
-		if oldEvent.Status == "APPROVED" {
-			return nil, ErrForbidden
-		}
-		if !oldEvent.AuthorID.Valid || oldEvent.AuthorID.UUID != input.AuthorID {
-			return nil, ErrForbidden
-		}
+	if err := canMutateEntity(user, oldEvent.Status, oldEvent.AuthorID); err != nil {
+		return nil, err
 	}
 
 	relatedLinks := input.RelatedLinks
@@ -438,23 +396,15 @@ func (s *EventService) UpdateEvent(ctx context.Context, eventID uuid.UUID, input
 		params.OpeningTime = sql.NullTime{Time: *input.OpeningTime, Valid: true}
 	}
 
-	if s.db != nil {
-		tx, err := s.db.BeginTx(ctx, nil)
-		if err != nil {
-			return nil, err
-		}
-		defer tx.Rollback()
-
-		q := s.repo.WithTx(tx)
-
+	if err := runInTx(ctx, s.db, s.repo, func(q *repository.Queries) error {
 		oldArtists, _ := q.GetArtistsForEvent(ctx, eventID)
 
 		if _, err := q.UpdateEvent(ctx, params); err != nil {
-			return nil, err
+			return err
 		}
 
 		if err := q.ClearArtistsFromEvent(ctx, eventID); err != nil {
-			return nil, err
+			return err
 		}
 
 		for _, artistID := range input.ArtistIDs {
@@ -465,7 +415,7 @@ func (s *EventService) UpdateEvent(ctx context.Context, eventID uuid.UUID, input
 				EventID:  eventID,
 				ArtistID: artistID,
 			}); err != nil {
-				return nil, err
+				return err
 			}
 		}
 
@@ -481,23 +431,9 @@ func (s *EventService) UpdateEvent(ctx context.Context, eventID uuid.UUID, input
 		}
 		_ = q.RecalculateEventArtistsRatingFromEvents(ctx, eventID)
 
-		if err := tx.Commit(); err != nil {
-			return nil, err
-		}
-	} else {
-		if _, err := s.repo.UpdateEvent(ctx, params); err != nil {
-			return nil, err
-		}
-		_ = s.repo.ClearArtistsFromEvent(ctx, eventID)
-		for _, artistID := range input.ArtistIDs {
-			if artistID == uuid.Nil {
-				continue
-			}
-			_ = s.repo.AddArtistToEvent(ctx, repository.AddArtistToEventParams{
-				EventID:  eventID,
-				ArtistID: artistID,
-			})
-		}
+		return nil
+	}); err != nil {
+		return nil, err
 	}
 
 	return s.GetEventDetail(ctx, eventID)
@@ -523,104 +459,75 @@ func (s *EventService) RateEvent(ctx context.Context, eventID, userID uuid.UUID,
 		return ErrInvalidScore
 	}
 
-	if s.db == nil {
-		return s.repo.RateEvent(ctx, repository.RateEventParams{
-			EventID: eventID,
-			UserID:  userID,
-			Score:   score,
-		})
-	}
-
-	tx, err := s.db.BeginTx(ctx, nil)
-	if err != nil {
-		return err
-	}
-	defer tx.Rollback()
-
-	q := s.repo.WithTx(tx)
-
-	event, err := q.GetEventForUpdate(ctx, eventID)
-	if err != nil {
-		return err
-	}
-
-	actionStatus, err := q.GetUserEventAction(ctx, repository.GetUserEventActionParams{
-		UserID:  userID,
-		EventID: eventID,
-	})
-	if err != nil || actionStatus != 2 {
-		return ErrNotAttendee
-	}
-
-	prevRating, err := q.GetUserRatingForEvent(ctx, repository.GetUserRatingForEventParams{
-		UserID:  userID,
-		EventID: eventID,
-	})
-
-	var scoreDelta float64
-	var countDelta int32
-
-	if err != nil {
-		if errors.Is(err, sql.ErrNoRows) {
-			scoreDelta = float64(score)
-			countDelta = 1
-		} else {
+	return runInTx(ctx, s.db, s.repo, func(q *repository.Queries) error {
+		event, err := q.GetEventForUpdate(ctx, eventID)
+		if err != nil {
 			return err
 		}
-	} else {
-		scoreDelta = float64(score - prevRating.Score)
-		countDelta = 0
-	}
 
-	if err := q.RateEvent(ctx, repository.RateEventParams{
-		UserID:  userID,
-		EventID: eventID,
-		Score:   score,
-	}); err != nil {
-		return err
-	}
+		actionStatus, err := q.GetUserEventAction(ctx, repository.GetUserEventActionParams{
+			UserID:  userID,
+			EventID: eventID,
+		})
+		if err != nil || actionStatus != 2 {
+			return ErrNotAttendee
+		}
 
-	if scoreDelta != 0 || countDelta != 0 {
-		if err := q.UpdateEventRating(ctx, repository.UpdateEventRatingParams{
-			ScoreDelta: scoreDelta,
-			CountDelta: countDelta,
-			ID:         eventID,
+		prevRating, err := q.GetUserRatingForEvent(ctx, repository.GetUserRatingForEventParams{
+			UserID:  userID,
+			EventID: eventID,
+		})
+
+		var scoreDelta float64
+		var countDelta int32
+
+		if err != nil {
+			if errors.Is(err, sql.ErrNoRows) {
+				scoreDelta = float64(score)
+				countDelta = 1
+			} else {
+				return err
+			}
+		} else {
+			scoreDelta = float64(score - prevRating.Score)
+			countDelta = 0
+		}
+
+		if err := q.RateEvent(ctx, repository.RateEventParams{
+			UserID:  userID,
+			EventID: eventID,
+			Score:   score,
 		}); err != nil {
 			return err
 		}
 
-		// 이벤트 평점이 갱신되면 해당 공연장(해당 공연장에서 개최한 이벤트들의 평균 평점)과
-		// 참가 출연자(해당 출연자가 참가한 이벤트들의 평균 평점)를 즉시 재계산
-		if event.VenueID.Valid {
-			if err := q.RecalculateVenueRatingFromEvents(ctx, event.VenueID.UUID); err != nil {
+		if scoreDelta != 0 || countDelta != 0 {
+			if err := q.UpdateEventRating(ctx, repository.UpdateEventRatingParams{
+				ScoreDelta: scoreDelta,
+				CountDelta: countDelta,
+				ID:         eventID,
+			}); err != nil {
+				return err
+			}
+
+			// 이벤트 평점이 갱신되면 해당 공연장(해당 공연장에서 개최한 이벤트들의 평균 평점)과
+			// 참가 출연자(해당 출연자가 참가한 이벤트들의 평균 평점)를 즉시 재계산
+			if event.VenueID.Valid {
+				if err := q.RecalculateVenueRatingFromEvents(ctx, event.VenueID.UUID); err != nil {
+					return err
+				}
+			}
+
+			if err := q.RecalculateEventArtistsRatingFromEvents(ctx, eventID); err != nil {
 				return err
 			}
 		}
 
-		if err := q.RecalculateEventArtistsRatingFromEvents(ctx, eventID); err != nil {
-			return err
-		}
-	}
-
-	return tx.Commit()
+		return nil
+	})
 }
 
-func (s *EventService) DeleteEventRating(ctx context.Context, eventID, userID uuid.UUID) error {
-	if s.db == nil {
-		return s.repo.DeleteUserEventRating(ctx, repository.DeleteUserEventRatingParams{
-			UserID:  userID,
-			EventID: eventID,
-		})
-	}
-
-	tx, err := s.db.BeginTx(ctx, nil)
-	if err != nil {
-		return err
-	}
-	defer tx.Rollback()
-
-	q := s.repo.WithTx(tx)
-
+func removeUserEventRatingTx(ctx context.Context, q *repository.Queries, eventID, userID uuid.UUID) error {
 	prevRating, err := q.GetUserRatingForEvent(ctx, repository.GetUserRatingForEventParams{
 		UserID:  userID,
 		EventID: eventID,
@@ -655,82 +562,36 @@ func (s *EventService) DeleteEventRating(ctx context.Context, eventID, userID uu
 		_ = q.RecalculateEventArtistsRatingFromEvents(ctx, eventID)
 	}
 
-	return tx.Commit()
+	return nil
+}
+
+func (s *EventService) DeleteEventRating(ctx context.Context, eventID, userID uuid.UUID) error {
+	return runInTx(ctx, s.db, s.repo, func(q *repository.Queries) error {
+		return removeUserEventRatingTx(ctx, q, eventID, userID)
+	})
 }
 
 func (s *EventService) PutEventAction(ctx context.Context, userID, eventID uuid.UUID, status int32) error {
-	if s.db == nil {
+	return runInTx(ctx, s.db, s.repo, func(q *repository.Queries) error {
+		// '참가' 상태(status=2)에서 해제(status=0)하거나 다른 상태로 변경 시 평점도 삭제
+		if status != 2 {
+			if err := removeUserEventRatingTx(ctx, q, eventID, userID); err != nil {
+				return err
+			}
+		}
+
 		if status == 0 {
-			return s.repo.DeleteUserEventAction(ctx, repository.DeleteUserEventActionParams{
+			return q.DeleteUserEventAction(ctx, repository.DeleteUserEventActionParams{
 				UserID:  userID,
 				EventID: eventID,
 			})
 		}
-		return s.repo.UpsertUserEventAction(ctx, repository.UpsertUserEventActionParams{
+		return q.UpsertUserEventAction(ctx, repository.UpsertUserEventActionParams{
 			UserID:  userID,
 			EventID: eventID,
 			Status:  status,
 		})
-	}
-
-	tx, err := s.db.BeginTx(ctx, nil)
-	if err != nil {
-		return err
-	}
-	defer tx.Rollback()
-
-	q := s.repo.WithTx(tx)
-
-	// '참가' 상태(status=2)에서 해제(status=0)하거나 다른 상태로 변경 시 평점도 삭제
-	if status != 2 {
-		prevRating, err := q.GetUserRatingForEvent(ctx, repository.GetUserRatingForEventParams{
-			UserID:  userID,
-			EventID: eventID,
-		})
-		if err == nil {
-			if err := q.DeleteUserEventRating(ctx, repository.DeleteUserEventRatingParams{
-				UserID:  userID,
-				EventID: eventID,
-			}); err != nil {
-				return err
-			}
-
-			if err := q.UpdateEventRating(ctx, repository.UpdateEventRatingParams{
-				ScoreDelta: -float64(prevRating.Score),
-				CountDelta: -1,
-				ID:         eventID,
-			}); err != nil {
-				return err
-			}
-
-			event, err := q.GetEvent(ctx, eventID)
-			if err == nil {
-				if event.VenueID.Valid {
-					_ = q.RecalculateVenueRatingFromEvents(ctx, event.VenueID.UUID)
-				}
-				_ = q.RecalculateEventArtistsRatingFromEvents(ctx, eventID)
-			}
-		}
-	}
-
-	if status == 0 {
-		if err := q.DeleteUserEventAction(ctx, repository.DeleteUserEventActionParams{
-			UserID:  userID,
-			EventID: eventID,
-		}); err != nil {
-			return err
-		}
-	} else {
-		if err := q.UpsertUserEventAction(ctx, repository.UpsertUserEventActionParams{
-			UserID:  userID,
-			EventID: eventID,
-			Status:  status,
-		}); err != nil {
-			return err
-		}
-	}
-
-	return tx.Commit()
+	})
 }
 
 func (s *EventService) GetEventAttendees(ctx context.Context, viewerID, eventID uuid.UUID, limit, offset int32) ([]repository.GetEventAttendeesRow, error) {
@@ -743,61 +604,40 @@ func (s *EventService) GetEventAttendees(ctx context.Context, viewerID, eventID 
 }
 
 func (s *EventService) DeleteEvent(ctx context.Context, eventID, userID uuid.UUID) error {
-	user, err := s.repo.GetUserByID(ctx, userID)
+	user, err := getActiveUser(ctx, s.repo, userID)
 	if err != nil {
 		return err
-	}
-	if user.IsBanned {
-		return ErrUserBanned
 	}
 	ev, err := s.repo.GetEvent(ctx, eventID)
 	if err != nil {
 		return err
 	}
-	if user.Role != "ADMIN" {
-		if ev.Status == "APPROVED" {
-			return ErrForbidden
-		}
-		if !ev.AuthorID.Valid || ev.AuthorID.UUID != userID {
-			return ErrForbidden
-		}
-	}
-
-	if s.db == nil {
-		return s.repo.DeleteEvent(ctx, eventID)
-	}
-
-	tx, err := s.db.BeginTx(ctx, nil)
-	if err != nil {
-		return err
-	}
-	defer tx.Rollback()
-
-	q := s.repo.WithTx(tx)
-
-	oldArtists, _ := q.GetArtistsForEvent(ctx, eventID)
-
-	if err := q.DeleteEvent(ctx, eventID); err != nil {
+	if err := canMutateEntity(user, ev.Status, ev.AuthorID); err != nil {
 		return err
 	}
 
-	if ev.VenueID.Valid {
-		_ = q.RecalculateVenueRatingFromEvents(ctx, ev.VenueID.UUID)
-	}
-	for _, oa := range oldArtists {
-		_ = q.RecalculateArtistRatingFromEvents(ctx, oa.ID)
-	}
+	return runInTx(ctx, s.db, s.repo, func(q *repository.Queries) error {
+		oldArtists, _ := q.GetArtistsForEvent(ctx, eventID)
 
-	return tx.Commit()
+		if err := q.DeleteEvent(ctx, eventID); err != nil {
+			return err
+		}
+
+		if ev.VenueID.Valid {
+			_ = q.RecalculateVenueRatingFromEvents(ctx, ev.VenueID.UUID)
+		}
+		for _, oa := range oldArtists {
+			_ = q.RecalculateArtistRatingFromEvents(ctx, oa.ID)
+		}
+
+		return nil
+	})
 }
 
 func (s *EventService) ApproveEvent(ctx context.Context, eventID, userID uuid.UUID) (*EventDetail, error) {
-	user, err := s.repo.GetUserByID(ctx, userID)
+	user, err := getActiveUser(ctx, s.repo, userID)
 	if err != nil {
 		return nil, err
-	}
-	if user.IsBanned {
-		return nil, ErrUserBanned
 	}
 	if user.Role != "ADMIN" {
 		return nil, ErrForbidden

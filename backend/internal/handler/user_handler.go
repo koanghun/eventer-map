@@ -9,7 +9,6 @@ import (
 	"time"
 
 	"eventer-map-backend/internal/auth"
-	"eventer-map-backend/internal/middleware"
 	"eventer-map-backend/internal/repository"
 	"eventer-map-backend/internal/service"
 
@@ -22,12 +21,6 @@ func respondUserProfile(w http.ResponseWriter, user *repository.User) {
 	if user.Email.Valid && user.Email.String != "" {
 		e := openapi_types.Email(user.Email.String)
 		email = &e
-	}
-
-	var xUsername *string
-	if user.XUsername.Valid && user.XUsername.String != "" {
-		u := user.XUsername.String
-		xUsername = &u
 	}
 
 	id := openapi_types.UUID(user.ID)
@@ -44,7 +37,7 @@ func respondUserProfile(w http.ResponseWriter, user *repository.User) {
 		CreatedAt:      &createdAt,
 		IsGoogleLinked: &isGoogleLinked,
 		IsXLinked:      &isXLinked,
-		XUsername:      xUsername,
+		XUsername:      nullableNonEmptyStringPtr(user.XUsername),
 		HasPassword:    &hasPassword,
 	}
 	if role := UserProfileRole(user.Role); role.Valid() {
@@ -56,9 +49,8 @@ func respondUserProfile(w http.ResponseWriter, user *repository.User) {
 
 // GetUsersMe returns the profile of the currently authenticated user
 func (s *Server) GetUsersMe(w http.ResponseWriter, r *http.Request) {
-	userID, ok := r.Context().Value(middleware.UserIDKey).(uuid.UUID)
+	userID, ok := requireUserID(w, r)
 	if !ok {
-		RespondError(w, http.StatusUnauthorized, "user not authenticated")
 		return
 	}
 
@@ -73,9 +65,8 @@ func (s *Server) GetUsersMe(w http.ResponseWriter, r *http.Request) {
 
 // GetUsersMeEvents implements the GET /users/me/events endpoint
 func (s *Server) GetUsersMeEvents(w http.ResponseWriter, r *http.Request) {
-	userID, ok := r.Context().Value(middleware.UserIDKey).(uuid.UUID)
+	userID, ok := requireUserID(w, r)
 	if !ok {
-		RespondError(w, http.StatusUnauthorized, "user not authenticated")
 		return
 	}
 
@@ -87,7 +78,7 @@ func (s *Server) GetUsersMeEvents(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// Map to API response
-	var response []UserEventAction
+	response := make([]UserEventAction, 0, len(actions))
 	for _, a := range actions {
 		item := UserEventAction{
 			EventId: a.EventID,
@@ -99,21 +90,22 @@ func (s *Server) GetUsersMeEvents(w http.ResponseWriter, r *http.Request) {
 		}
 		response = append(response, item)
 	}
-	if response == nil {
-		response = []UserEventAction{}
-	}
 
 	RespondJSON(w, http.StatusOK, response)
 }
 
 // PostUsersUserIdFollow implements the POST /users/{userId}/follow endpoint
 func (s *Server) PostUsersUserIdFollow(w http.ResponseWriter, r *http.Request, userId uuid.UUID) {
-	myID, ok := r.Context().Value(middleware.UserIDKey).(uuid.UUID)
+	myID, ok := requireUserID(w, r)
 	if !ok {
-		RespondError(w, http.StatusUnauthorized, "user not authenticated")
 		return
 	}
 	if err := s.services.User.FollowUser(r.Context(), myID, userId); err != nil {
+		if errors.Is(err, service.ErrUserBlocked) {
+			RespondError(w, http.StatusBadRequest, "Follow failed or blocked")
+			return
+		}
+		log.Printf("[PostUsersUserIdFollow] FollowUser error (myID=%s, userID=%s): %v", myID, userId, err)
 		RespondError(w, http.StatusBadRequest, "Follow failed or blocked")
 		return
 	}
@@ -122,9 +114,8 @@ func (s *Server) PostUsersUserIdFollow(w http.ResponseWriter, r *http.Request, u
 
 // DeleteUsersUserIdFollow implements the DELETE /users/{userId}/follow endpoint
 func (s *Server) DeleteUsersUserIdFollow(w http.ResponseWriter, r *http.Request, userId uuid.UUID) {
-	myID, ok := r.Context().Value(middleware.UserIDKey).(uuid.UUID)
+	myID, ok := requireUserID(w, r)
 	if !ok {
-		RespondError(w, http.StatusUnauthorized, "user not authenticated")
 		return
 	}
 	if err := s.services.User.UnfollowUser(r.Context(), myID, userId); err != nil {
@@ -137,9 +128,8 @@ func (s *Server) DeleteUsersUserIdFollow(w http.ResponseWriter, r *http.Request,
 
 // PostUsersUserIdBlock implements the POST /users/{userId}/block endpoint
 func (s *Server) PostUsersUserIdBlock(w http.ResponseWriter, r *http.Request, userId uuid.UUID) {
-	myID, ok := r.Context().Value(middleware.UserIDKey).(uuid.UUID)
+	myID, ok := requireUserID(w, r)
 	if !ok {
-		RespondError(w, http.StatusUnauthorized, "user not authenticated")
 		return
 	}
 	if err := s.services.User.BlockUser(r.Context(), myID, userId); err != nil {
@@ -152,9 +142,8 @@ func (s *Server) PostUsersUserIdBlock(w http.ResponseWriter, r *http.Request, us
 
 // DeleteUsersUserIdBlock implements the DELETE /users/{userId}/block endpoint
 func (s *Server) DeleteUsersUserIdBlock(w http.ResponseWriter, r *http.Request, userId uuid.UUID) {
-	myID, ok := r.Context().Value(middleware.UserIDKey).(uuid.UUID)
+	myID, ok := requireUserID(w, r)
 	if !ok {
-		RespondError(w, http.StatusUnauthorized, "user not authenticated")
 		return
 	}
 	if err := s.services.User.UnblockUser(r.Context(), myID, userId); err != nil {
@@ -167,14 +156,7 @@ func (s *Server) DeleteUsersUserIdBlock(w http.ResponseWriter, r *http.Request, 
 
 // GetUsersUserIdFollowers implements the GET /users/{userId}/followers endpoint
 func (s *Server) GetUsersUserIdFollowers(w http.ResponseWriter, r *http.Request, userId uuid.UUID, params GetUsersUserIdFollowersParams) {
-	limit := int32(20)
-	if params.Limit != nil {
-		limit = int32(*params.Limit)
-	}
-	offset := int32(0)
-	if params.Offset != nil {
-		offset = int32(*params.Offset)
-	}
+	limit, offset := parseLimitOffset(params.Limit, params.Offset, 20)
 
 	followers, err := s.services.User.ListFollowers(r.Context(), userId, limit, offset)
 	if err != nil {
@@ -183,36 +165,21 @@ func (s *Server) GetUsersUserIdFollowers(w http.ResponseWriter, r *http.Request,
 		return
 	}
 
-	response := make([]UserProfile, 0)
+	response := make([]UserProfile, 0, len(followers))
 	for _, f := range followers {
-		id := openapi_types.UUID(f.ID)
-		name := f.DisplayName
-		t := f.CreatedAt
-		response = append(response, UserProfile{
-			Id:          &id,
-			DisplayName: &name,
-			CreatedAt:   &t,
-		})
+		response = append(response, mapUserProfileSummary(f.ID, f.DisplayName, f.CreatedAt))
 	}
 	RespondJSON(w, http.StatusOK, response)
 }
 
 // GetUsersMeFollowing implements the GET /users/me/following endpoint
 func (s *Server) GetUsersMeFollowing(w http.ResponseWriter, r *http.Request, params GetUsersMeFollowingParams) {
-	myID, ok := r.Context().Value(middleware.UserIDKey).(uuid.UUID)
+	myID, ok := requireUserID(w, r)
 	if !ok {
-		RespondError(w, http.StatusUnauthorized, "user not authenticated")
 		return
 	}
 
-	limit := int32(20)
-	if params.Limit != nil {
-		limit = int32(*params.Limit)
-	}
-	offset := int32(0)
-	if params.Offset != nil {
-		offset = int32(*params.Offset)
-	}
+	limit, offset := parseLimitOffset(params.Limit, params.Offset, 20)
 
 	following, err := s.services.User.ListFollowing(r.Context(), myID, limit, offset)
 	if err != nil {
@@ -221,36 +188,21 @@ func (s *Server) GetUsersMeFollowing(w http.ResponseWriter, r *http.Request, par
 		return
 	}
 
-	response := make([]UserProfile, 0)
+	response := make([]UserProfile, 0, len(following))
 	for _, f := range following {
-		id := openapi_types.UUID(f.ID)
-		name := f.DisplayName
-		t := f.CreatedAt
-		response = append(response, UserProfile{
-			Id:          &id,
-			DisplayName: &name,
-			CreatedAt:   &t,
-		})
+		response = append(response, mapUserProfileSummary(f.ID, f.DisplayName, f.CreatedAt))
 	}
 	RespondJSON(w, http.StatusOK, response)
 }
 
 // GetUsersMeFollowingEvents implements the GET /users/me/following-events endpoint
 func (s *Server) GetUsersMeFollowingEvents(w http.ResponseWriter, r *http.Request, params GetUsersMeFollowingEventsParams) {
-	myID, ok := r.Context().Value(middleware.UserIDKey).(uuid.UUID)
+	myID, ok := requireUserID(w, r)
 	if !ok {
-		RespondError(w, http.StatusUnauthorized, "user not authenticated")
 		return
 	}
 
-	limit := int32(20)
-	if params.Limit != nil {
-		limit = int32(*params.Limit)
-	}
-	offset := int32(0)
-	if params.Offset != nil {
-		offset = int32(*params.Offset)
-	}
+	limit, offset := parseLimitOffset(params.Limit, params.Offset, 20)
 
 	events, err := s.services.User.ListFollowingEvents(r.Context(), myID, limit, offset)
 	if err != nil {
@@ -259,18 +211,20 @@ func (s *Server) GetUsersMeFollowingEvents(w http.ResponseWriter, r *http.Reques
 		return
 	}
 
-	response := make([]EventSummary, 0)
+	response := make([]EventSummary, 0, len(events))
 	for _, e := range events {
+		id := openapi_types.UUID(e.ID)
+		title := e.Title
 		dateStr, openingTime, startTime, endTime := extractEventDateAndTimes(e.OpeningTime, e.StartTime, e.EndTime)
 		response = append(response, EventSummary{
-			Id:          &e.ID,
-			Title:       &e.Title,
-			VenueId:     &e.VenueID.UUID, // e.VenueID is uuid.NullUUID, assuming valid
+			Id:          &id,
+			Title:       &title,
+			VenueId:     nullableUUIDPtr(e.VenueID),
 			Date:        dateStr,
 			OpeningTime: openingTime,
 			StartTime:   startTime,
 			EndTime:     endTime,
-			Rating:      nil, // Calculate if needed
+			Rating:      nil,
 		})
 	}
 	RespondJSON(w, http.StatusOK, response)
@@ -278,20 +232,12 @@ func (s *Server) GetUsersMeFollowingEvents(w http.ResponseWriter, r *http.Reques
 
 // GetUsersMeFollowingArtists implements the GET /users/me/following-artists endpoint
 func (s *Server) GetUsersMeFollowingArtists(w http.ResponseWriter, r *http.Request, params GetUsersMeFollowingArtistsParams) {
-	myID, ok := r.Context().Value(middleware.UserIDKey).(uuid.UUID)
+	myID, ok := requireUserID(w, r)
 	if !ok {
-		RespondError(w, http.StatusUnauthorized, "user not authenticated")
 		return
 	}
 
-	limit := int32(20)
-	if params.Limit != nil {
-		limit = int32(*params.Limit)
-	}
-	offset := int32(0)
-	if params.Offset != nil {
-		offset = int32(*params.Offset)
-	}
+	limit, offset := parseLimitOffset(params.Limit, params.Offset, 20)
 
 	artists, err := s.services.Artist.ListFollowingArtists(r.Context(), myID, limit, offset)
 	if err != nil {
@@ -300,66 +246,21 @@ func (s *Server) GetUsersMeFollowingArtists(w http.ResponseWriter, r *http.Reque
 		return
 	}
 
-	response := make([]Artist, 0)
-	for _, a := range artists {
-		id := openapi_types.UUID(a.ID)
-		officialName := a.OfficialName
-		gender := ArtistGender(a.Gender)
-		status := ArtistStatus(a.Status)
-
-		var hiragana *string
-		if a.Hiragana.Valid {
-			h := a.Hiragana.String
-			hiragana = &h
-		}
-		var disambiguation *string
-		if a.Disambiguation.Valid && a.Disambiguation.String != "" {
-			d := a.Disambiguation.String
-			disambiguation = &d
-		}
-		var profileImageURL *string
-		if a.ProfileImageUrl.Valid {
-			p := a.ProfileImageUrl.String
-			profileImageURL = &p
-		}
-		ratingCount := int(a.RatingCount)
-		var rating *float64
-		if a.RatingCount > 0 {
-			avg := a.RatingSum / float64(a.RatingCount)
-			rating = &avg
-		}
-
-		response = append(response, Artist{
-			Id:              &id,
-			OfficialName:    &officialName,
-			Hiragana:        hiragana,
-			Disambiguation:  disambiguation,
-			Gender:          &gender,
-			ProfileImageUrl: profileImageURL,
-			Rating:          rating,
-			RatingCount:     &ratingCount,
-			Status:          &status,
-		})
+	response := make([]Artist, 0, len(artists))
+	for i := range artists {
+		response = append(response, mapArtistToResponse(&artists[i]))
 	}
 	RespondJSON(w, http.StatusOK, response)
 }
 
 // GetUsersMeFollowingArtistsEvents implements the GET /users/me/following-artists/events endpoint
 func (s *Server) GetUsersMeFollowingArtistsEvents(w http.ResponseWriter, r *http.Request, params GetUsersMeFollowingArtistsEventsParams) {
-	myID, ok := r.Context().Value(middleware.UserIDKey).(uuid.UUID)
+	myID, ok := requireUserID(w, r)
 	if !ok {
-		RespondError(w, http.StatusUnauthorized, "user not authenticated")
 		return
 	}
 
-	limit := int32(20)
-	if params.Limit != nil {
-		limit = int32(*params.Limit)
-	}
-	offset := int32(0)
-	if params.Offset != nil {
-		offset = int32(*params.Offset)
-	}
+	limit, offset := parseLimitOffset(params.Limit, params.Offset, 20)
 	unreadOnly := params.UnreadOnly != nil && *params.UnreadOnly
 
 	feed, err := s.services.Artist.GetFollowingArtistsEventFeed(r.Context(), myID, unreadOnly, limit, offset)
@@ -435,9 +336,8 @@ func (s *Server) GetUsersMeFollowingArtistsEvents(w http.ResponseWriter, r *http
 
 // PostUsersMeFollowingArtistsEventsRead implements the POST /users/me/following-artists/events/read endpoint
 func (s *Server) PostUsersMeFollowingArtistsEventsRead(w http.ResponseWriter, r *http.Request) {
-	myID, ok := r.Context().Value(middleware.UserIDKey).(uuid.UUID)
+	myID, ok := requireUserID(w, r)
 	if !ok {
-		RespondError(w, http.StatusUnauthorized, "user not authenticated")
 		return
 	}
 
@@ -463,9 +363,8 @@ func (s *Server) PostUsersMeFollowingArtistsEventsRead(w http.ResponseWriter, r 
 
 // PatchUsersMe implements the PATCH /users/me endpoint
 func (s *Server) PatchUsersMe(w http.ResponseWriter, r *http.Request) {
-	userID, ok := r.Context().Value(middleware.UserIDKey).(uuid.UUID)
+	userID, ok := requireUserID(w, r)
 	if !ok {
-		RespondError(w, http.StatusUnauthorized, "user not authenticated")
 		return
 	}
 
@@ -477,7 +376,7 @@ func (s *Server) PatchUsersMe(w http.ResponseWriter, r *http.Request) {
 
 	user, err := s.services.User.UpdateProfile(r.Context(), userID, req.DisplayName)
 	if err != nil {
-		if err.Error() == "nickname already exists" { // assuming ErrNicknameExists is not easily imported if it was not exported, wait it is in same package
+		if errors.Is(err, service.ErrNicknameExists) {
 			RespondError(w, http.StatusBadRequest, "Nickname already exists")
 			return
 		}
@@ -491,9 +390,8 @@ func (s *Server) PatchUsersMe(w http.ResponseWriter, r *http.Request) {
 
 // DeleteUsersMe implements the DELETE /users/me endpoint
 func (s *Server) DeleteUsersMe(w http.ResponseWriter, r *http.Request) {
-	userID, ok := r.Context().Value(middleware.UserIDKey).(uuid.UUID)
+	userID, ok := requireUserID(w, r)
 	if !ok {
-		RespondError(w, http.StatusUnauthorized, "user not authenticated")
 		return
 	}
 
@@ -554,9 +452,8 @@ func (s *Server) DeleteUsersMe(w http.ResponseWriter, r *http.Request) {
 
 // PutUsersMePassword implements the PUT /users/me/password endpoint
 func (s *Server) PutUsersMePassword(w http.ResponseWriter, r *http.Request) {
-	userID, ok := r.Context().Value(middleware.UserIDKey).(uuid.UUID)
+	userID, ok := requireUserID(w, r)
 	if !ok {
-		RespondError(w, http.StatusUnauthorized, "user not authenticated")
 		return
 	}
 
@@ -577,7 +474,7 @@ func (s *Server) PutUsersMePassword(w http.ResponseWriter, r *http.Request) {
 			RespondErrorCode(w, http.StatusBadRequest, "EMAIL_REQUIRED_FOR_PASSWORD", "Email is required to set a password")
 			return
 		}
-		if err.Error() == "invalid current password" {
+		if errors.Is(err, service.ErrInvalidCurrentPassword) {
 			RespondError(w, http.StatusBadRequest, "Invalid current password")
 			return
 		}
@@ -593,9 +490,8 @@ func (s *Server) PutUsersMePassword(w http.ResponseWriter, r *http.Request) {
 
 // PostUsersMeLinkGoogle implements the POST /users/me/link-google endpoint
 func (s *Server) PostUsersMeLinkGoogle(w http.ResponseWriter, r *http.Request) {
-	userID, ok := r.Context().Value(middleware.UserIDKey).(uuid.UUID)
+	userID, ok := requireUserID(w, r)
 	if !ok {
-		RespondError(w, http.StatusUnauthorized, "user not authenticated")
 		return
 	}
 
@@ -607,11 +503,11 @@ func (s *Server) PostUsersMeLinkGoogle(w http.ResponseWriter, r *http.Request) {
 
 	err := s.services.Auth.LinkGoogleAccount(r.Context(), userID, req.IdToken, true)
 	if err != nil {
-		if err.Error() == "this google account is already linked to another user" {
+		if errors.Is(err, service.ErrGoogleAccountConflict) {
 			RespondError(w, http.StatusConflict, err.Error())
 			return
 		}
-		if err.Error() == "invalid google token" {
+		if errors.Is(err, service.ErrInvalidGoogleToken) {
 			RespondError(w, http.StatusUnauthorized, err.Error())
 			return
 		}
@@ -627,9 +523,8 @@ func (s *Server) PostUsersMeLinkGoogle(w http.ResponseWriter, r *http.Request) {
 
 // PostUsersMeUnlinkGoogle implements the POST /users/me/unlink-google endpoint
 func (s *Server) PostUsersMeUnlinkGoogle(w http.ResponseWriter, r *http.Request) {
-	userID, ok := r.Context().Value(middleware.UserIDKey).(uuid.UUID)
+	userID, ok := requireUserID(w, r)
 	if !ok {
-		RespondError(w, http.StatusUnauthorized, "user not authenticated")
 		return
 	}
 
@@ -651,9 +546,8 @@ func (s *Server) PostUsersMeUnlinkGoogle(w http.ResponseWriter, r *http.Request)
 
 // PostUsersMeLinkXAuthorize implements the POST /users/me/link-x/authorize endpoint.
 func (s *Server) PostUsersMeLinkXAuthorize(w http.ResponseWriter, r *http.Request) {
-	userID, ok := r.Context().Value(middleware.UserIDKey).(uuid.UUID)
+	userID, ok := requireUserID(w, r)
 	if !ok {
-		RespondError(w, http.StatusUnauthorized, "user not authenticated")
 		return
 	}
 
@@ -670,9 +564,8 @@ func (s *Server) PostUsersMeLinkXAuthorize(w http.ResponseWriter, r *http.Reques
 
 // PostUsersMeLinkX implements the POST /users/me/link-x endpoint.
 func (s *Server) PostUsersMeLinkX(w http.ResponseWriter, r *http.Request) {
-	userID, ok := r.Context().Value(middleware.UserIDKey).(uuid.UUID)
+	userID, ok := requireUserID(w, r)
 	if !ok {
-		RespondError(w, http.StatusUnauthorized, "user not authenticated")
 		return
 	}
 
@@ -694,9 +587,8 @@ func (s *Server) PostUsersMeLinkX(w http.ResponseWriter, r *http.Request) {
 
 // PostUsersMeUnlinkX implements the POST /users/me/unlink-x endpoint.
 func (s *Server) PostUsersMeUnlinkX(w http.ResponseWriter, r *http.Request) {
-	userID, ok := r.Context().Value(middleware.UserIDKey).(uuid.UUID)
+	userID, ok := requireUserID(w, r)
 	if !ok {
-		RespondError(w, http.StatusUnauthorized, "user not authenticated")
 		return
 	}
 
@@ -712,9 +604,8 @@ func (s *Server) PostUsersMeUnlinkX(w http.ResponseWriter, r *http.Request) {
 
 // PostUsersMeReauthXAuthorize implements the POST /users/me/reauth-x/authorize endpoint.
 func (s *Server) PostUsersMeReauthXAuthorize(w http.ResponseWriter, r *http.Request) {
-	userID, ok := r.Context().Value(middleware.UserIDKey).(uuid.UUID)
+	userID, ok := requireUserID(w, r)
 	if !ok {
-		RespondError(w, http.StatusUnauthorized, "user not authenticated")
 		return
 	}
 
@@ -731,9 +622,8 @@ func (s *Server) PostUsersMeReauthXAuthorize(w http.ResponseWriter, r *http.Requ
 
 // PostUsersMeReauthX implements the POST /users/me/reauth-x endpoint.
 func (s *Server) PostUsersMeReauthX(w http.ResponseWriter, r *http.Request) {
-	userID, ok := r.Context().Value(middleware.UserIDKey).(uuid.UUID)
+	userID, ok := requireUserID(w, r)
 	if !ok {
-		RespondError(w, http.StatusUnauthorized, "user not authenticated")
 		return
 	}
 

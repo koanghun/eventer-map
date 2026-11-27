@@ -284,39 +284,6 @@ func (q *Queries) ListSustainedHighTrustModificationRequests(ctx context.Context
 	return items, nil
 }
 
-const markModificationRequestApplied = `-- name: MarkModificationRequestApplied :one
-UPDATE modification_requests
-SET status = 'APPLIED',
-    high_trust_since = NULL,
-    low_trust_since = NULL,
-    resolved_at = NOW(),
-    updated_at = NOW()
-WHERE id = $1 AND status = 'PENDING'
-RETURNING id, entity_type, entity_id, author_id, proposed_data, reason, status, trust_score, trust_count, high_trust_since, low_trust_since, resolved_at, created_at, updated_at
-`
-
-func (q *Queries) MarkModificationRequestApplied(ctx context.Context, id uuid.UUID) (ModificationRequest, error) {
-	row := q.db.QueryRowContext(ctx, markModificationRequestApplied, id)
-	var i ModificationRequest
-	err := row.Scan(
-		&i.ID,
-		&i.EntityType,
-		&i.EntityID,
-		&i.AuthorID,
-		&i.ProposedData,
-		&i.Reason,
-		&i.Status,
-		&i.TrustScore,
-		&i.TrustCount,
-		&i.HighTrustSince,
-		&i.LowTrustSince,
-		&i.ResolvedAt,
-		&i.CreatedAt,
-		&i.UpdatedAt,
-	)
-	return i, err
-}
-
 const recalculateModificationRequestTrust = `-- name: RecalculateModificationRequestTrust :one
 UPDATE modification_requests
 SET

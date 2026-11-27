@@ -56,19 +56,16 @@ func (s *Server) PostAuthSignup(w http.ResponseWriter, r *http.Request) {
 	err := s.services.Auth.Signup(r.Context(), string(req.Email), req.Nickname, req.Password, lang)
 	if err != nil {
 		log.Printf("Signup error: %v", err)
-		if err == service.ErrUserExists {
+		switch {
+		case errors.Is(err, service.ErrUserExists):
 			RespondErrorCode(w, http.StatusConflict, "USER_EXISTS", err.Error())
-			return
-		}
-		if err == service.ErrNicknameExists {
+		case errors.Is(err, service.ErrNicknameExists):
 			RespondErrorCode(w, http.StatusConflict, "NICKNAME_EXISTS", err.Error())
-			return
-		}
-		if err == service.ErrInvalidPassword {
+		case errors.Is(err, service.ErrInvalidPassword):
 			RespondErrorCode(w, http.StatusBadRequest, "INVALID_PASSWORD", err.Error())
-			return
+		default:
+			RespondError(w, http.StatusInternalServerError, "Failed to create user")
 		}
-		RespondError(w, http.StatusInternalServerError, "Failed to create user")
 		return
 	}
 
@@ -87,15 +84,14 @@ func (s *Server) PostAuthSignupVerify(w http.ResponseWriter, r *http.Request) {
 
 	tokenResp, err := s.services.Auth.VerifyEmail(r.Context(), string(req.Email), req.Code)
 	if err != nil {
-		if err == service.ErrTooManyAttempts {
+		switch {
+		case errors.Is(err, service.ErrTooManyAttempts):
 			RespondErrorCode(w, http.StatusTooManyRequests, "TOO_MANY_ATTEMPTS", err.Error())
-			return
-		}
-		if err == service.ErrInvalidVerifyCode {
+		case errors.Is(err, service.ErrInvalidVerifyCode):
 			RespondErrorCode(w, http.StatusBadRequest, "INVALID_VERIFY_CODE", err.Error())
-			return
+		default:
+			RespondError(w, http.StatusBadRequest, err.Error())
 		}
-		RespondError(w, http.StatusBadRequest, err.Error())
 		return
 	}
 
@@ -114,10 +110,10 @@ func (s *Server) PostAuthSignupResend(w http.ResponseWriter, r *http.Request) {
 	lang := r.Header.Get("Accept-Language")
 	err := s.services.Auth.ResendVerificationCode(r.Context(), string(req.Email), lang)
 	if err != nil {
-		switch err {
-		case service.ErrAlreadyVerified:
+		switch {
+		case errors.Is(err, service.ErrAlreadyVerified):
 			RespondErrorCode(w, http.StatusBadRequest, "ALREADY_VERIFIED", err.Error())
-		case service.ErrResendTooSoon:
+		case errors.Is(err, service.ErrResendTooSoon):
 			RespondErrorCode(w, http.StatusTooManyRequests, "RESEND_TOO_SOON", err.Error())
 		default:
 			log.Printf("Resend verification error: %v", err)
@@ -141,16 +137,15 @@ func (s *Server) PostAuthLogin(w http.ResponseWriter, r *http.Request) {
 
 	tokenResp, err := s.services.Auth.Login(r.Context(), string(req.Email), req.Password)
 	if err != nil {
-		if err == service.ErrInvalidLogin {
+		switch {
+		case errors.Is(err, service.ErrInvalidLogin):
 			RespondErrorCode(w, http.StatusUnauthorized, "INVALID_LOGIN", err.Error())
-			return
-		}
-		if err == service.ErrEmailNotVerified {
+		case errors.Is(err, service.ErrEmailNotVerified):
 			RespondErrorCode(w, http.StatusForbidden, "EMAIL_NOT_VERIFIED", err.Error())
-			return
+		default:
+			log.Printf("[PostAuthLogin] Login error: %v", err)
+			RespondError(w, http.StatusInternalServerError, "Failed to process login")
 		}
-		log.Printf("[PostAuthLogin] Login error: %v", err)
-		RespondError(w, http.StatusInternalServerError, "Failed to process login")
 		return
 	}
 

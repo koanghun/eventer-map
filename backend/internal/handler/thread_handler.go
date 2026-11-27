@@ -5,7 +5,6 @@ import (
 	"log"
 	"net/http"
 
-	"eventer-map-backend/internal/middleware"
 	"eventer-map-backend/internal/service"
 
 	"github.com/google/uuid"
@@ -16,13 +15,6 @@ import (
 const maxThreadRequestBodyBytes = 8 << 10
 
 // TODO(security): 스레드 작성/추천 API에 유저·IP 단위 Rate Limiting 적용 필요 (현재 프로젝트 공통 Rate Limiter 미구현)
-
-func viewerIDFromRequest(r *http.Request) *uuid.UUID {
-	if id, ok := r.Context().Value(middleware.UserIDKey).(uuid.UUID); ok && id != uuid.Nil {
-		return &id
-	}
-	return nil
-}
 
 func mapThreadViewToResponse(v service.ThreadView) EventThread {
 	t := EventThread{
@@ -50,12 +42,14 @@ func (s *Server) ListEventThreads(w http.ResponseWriter, r *http.Request, eventI
 	if params.Cursor != nil {
 		cursor = *params.Cursor
 	}
-	limit := service.DefaultThreadLimit
-	if params.Limit != nil {
-		limit = int32(*params.Limit)
+	limit, _ := parseLimitOffset(params.Limit, nil, service.DefaultThreadLimit)
+
+	var viewerID *uuid.UUID
+	if id, ok := optionalUserID(r); ok {
+		viewerID = &id
 	}
 
-	views, nextCursor, err := s.services.Thread.ListThreads(r.Context(), eventId, viewerIDFromRequest(r), cursor, limit)
+	views, nextCursor, err := s.services.Thread.ListThreads(r.Context(), eventId, viewerID, cursor, limit)
 	if err != nil {
 		if errors.Is(err, service.ErrInvalidThreadCursor) {
 			RespondError(w, http.StatusBadRequest, "Invalid cursor")
@@ -79,9 +73,8 @@ func (s *Server) ListEventThreads(w http.ResponseWriter, r *http.Request, eventI
 
 // CreateEventThread implements POST /events/{eventId}/threads
 func (s *Server) CreateEventThread(w http.ResponseWriter, r *http.Request, eventId openapi_types.UUID) {
-	userID, ok := r.Context().Value(middleware.UserIDKey).(uuid.UUID)
+	userID, ok := requireUserID(w, r)
 	if !ok {
-		RespondError(w, http.StatusUnauthorized, "user not authenticated")
 		return
 	}
 
@@ -115,9 +108,8 @@ func (s *Server) CreateEventThread(w http.ResponseWriter, r *http.Request, event
 
 // DeleteEventThread implements DELETE /event-threads/{threadId}
 func (s *Server) DeleteEventThread(w http.ResponseWriter, r *http.Request, threadId openapi_types.UUID) {
-	userID, ok := r.Context().Value(middleware.UserIDKey).(uuid.UUID)
+	userID, ok := requireUserID(w, r)
 	if !ok {
-		RespondError(w, http.StatusUnauthorized, "user not authenticated")
 		return
 	}
 
@@ -148,9 +140,8 @@ func (s *Server) UnrecommendEventThread(w http.ResponseWriter, r *http.Request, 
 }
 
 func (s *Server) setThreadRecommendation(w http.ResponseWriter, r *http.Request, threadId openapi_types.UUID, recommend bool) {
-	userID, ok := r.Context().Value(middleware.UserIDKey).(uuid.UUID)
+	userID, ok := requireUserID(w, r)
 	if !ok {
-		RespondError(w, http.StatusUnauthorized, "user not authenticated")
 		return
 	}
 
@@ -178,4 +169,3 @@ func (s *Server) setThreadRecommendation(w http.ResponseWriter, r *http.Request,
 		RecommendCount: int(count),
 	})
 }
-

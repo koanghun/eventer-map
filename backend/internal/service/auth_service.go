@@ -73,10 +73,6 @@ type AuthService struct {
 	stateStore auth.OAuthStateStore
 }
 
-func NewAuthService(repo *repository.Queries, mailer mailer.Mailer) *AuthService {
-	return &AuthService{repo: repo, mailer: mailer}
-}
-
 // NewAuthServiceWithXOAuth initializes AuthService with X OAuth provider and PKCE/state store.
 func NewAuthServiceWithXOAuth(repo authRepository, mailer mailer.Mailer, xClient xOAuthProvider, stateStore auth.OAuthStateStore) *AuthService {
 	return &AuthService{
@@ -86,6 +82,11 @@ func NewAuthServiceWithXOAuth(repo authRepository, mailer mailer.Mailer, xClient
 		stateStore: stateStore,
 	}
 }
+
+var (
+	passwordLetterRe = regexp.MustCompile(`[a-zA-Z]`)
+	passwordNumberRe = regexp.MustCompile(`[0-9]`)
+)
 
 // Custom errors
 var (
@@ -99,6 +100,10 @@ var (
 	ErrResendTooSoon     = errors.New("please wait before requesting a new code")
 	ErrInvalidVerifyCode = errors.New("invalid or expired verification code")
 	ErrTooManyAttempts   = errors.New("too many failed attempts, please request a new code")
+
+	ErrInvalidGoogleToken           = errors.New("invalid google token")
+	ErrGoogleAccountConflict        = errors.New("this google account is already linked to another user")
+	ErrGoogleEmailAlreadyRegistered = errors.New("this email is already registered. please login with your password and link your google account in settings")
 
 	ErrXOAuthNotConfigured  = errors.New("X OAuth is not configured")
 	ErrOAuthStateInvalid    = errors.New("invalid or expired OAuth state")
@@ -199,12 +204,7 @@ func (s *AuthService) ResendVerificationCode(ctx context.Context, email string, 
 
 func (s *AuthService) Signup(ctx context.Context, email, displayName, password string, lang string) error {
 	// 1. Validate password complexity (at least 8 chars, letters + numbers)
-	if len(password) < 8 {
-		return ErrInvalidPassword
-	}
-	hasLetter := regexp.MustCompile(`[a-zA-Z]`).MatchString(password)
-	hasNumber := regexp.MustCompile(`[0-9]`).MatchString(password)
-	if !hasLetter || !hasNumber {
+	if len(password) < 8 || !passwordLetterRe.MatchString(password) || !passwordNumberRe.MatchString(password) {
 		return ErrInvalidPassword
 	}
 
@@ -428,13 +428,13 @@ func (s *AuthService) LinkGoogleAccount(ctx context.Context, userID uuid.UUID, t
 	}
 
 	if err != nil {
-		return errors.New("invalid google token")
+		return ErrInvalidGoogleToken
 	}
 
 	// Check if this google account is already linked to another user
 	existingUser, err := s.repo.GetUserByGoogleID(ctx, sql.NullString{String: googleID, Valid: true})
 	if err == nil && existingUser.ID != userID {
-		return errors.New("this google account is already linked to another user")
+		return ErrGoogleAccountConflict
 	}
 
 	// Link to current user
@@ -473,7 +473,7 @@ func (s *AuthService) GoogleLogin(ctx context.Context, token string, isAccessTok
 	}
 
 	if err != nil {
-		return nil, errors.New("invalid google token")
+		return nil, ErrInvalidGoogleToken
 	}
 
 	// Try to find by Google ID
@@ -489,7 +489,7 @@ func (s *AuthService) GoogleLogin(ctx context.Context, token string, isAccessTok
 	_, err = s.repo.GetUserByEmail(ctx, sql.NullString{String: email, Valid: true})
 	if err == nil {
 		// Found by email but Google ID is not linked!
-		return nil, errors.New("this email is already registered. please login with your password and link your google account in settings")
+		return nil, ErrGoogleEmailAlreadyRegistered
 	}
 
 	// Create new user

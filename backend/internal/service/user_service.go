@@ -54,8 +54,7 @@ func (s *UserService) FollowUser(ctx context.Context, followerID, followeeID uui
 		return err
 	}
 	if exists {
-		return context.DeadlineExceeded // just a placeholder error, better to return custom error or just general error
-		// Actually, let's just return a generic error or use a known error type. For now, returning an error works.
+		return ErrUserBlocked
 	}
 
 	return s.repo.FollowUser(ctx, repository.FollowUserParams{
@@ -143,6 +142,8 @@ var (
 	ErrReauthRequired = errors.New("re-authentication required")
 	// ErrEmailRequiredForPassword is returned when an email-less account attempts to set a password.
 	ErrEmailRequiredForPassword = errors.New("email is required to set a password")
+	// ErrUserBlocked is returned when a follow attempt is rejected due to a block relationship.
+	ErrUserBlocked = errors.New("user is blocked")
 )
 
 // DeleteAccount permanently removes the user after verifying their identity:
@@ -201,7 +202,7 @@ func (s *UserService) UpdatePassword(ctx context.Context, userID uuid.UUID, curr
 
 	if user.PasswordHash.Valid {
 		if err := bcrypt.CompareHashAndPassword([]byte(user.PasswordHash.String), []byte(currentPassword)); err != nil {
-			return errors.New("invalid current password")
+			return ErrInvalidCurrentPassword
 		}
 	}
 

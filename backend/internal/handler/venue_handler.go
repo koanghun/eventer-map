@@ -6,9 +6,7 @@ import (
 	"log"
 	"net/http"
 	"strings"
-	"time"
 
-	"eventer-map-backend/internal/middleware"
 	"eventer-map-backend/internal/repository"
 	"eventer-map-backend/internal/service"
 
@@ -26,12 +24,6 @@ func mapRepositoryVenue(v *repository.Venue) Venue {
 	st := VenueStatus(v.Status)
 	ratingCount := int(v.RatingCount)
 
-	var rating *float64
-	if v.RatingCount > 0 {
-		avg := v.RatingSum / float64(v.RatingCount)
-		rating = &avg
-	}
-
 	var capacity *int
 	if v.Capacity.Valid {
 		c := int(v.Capacity.Int32)
@@ -44,23 +36,8 @@ func mapRepositoryVenue(v *repository.Venue) Venue {
 		links = &l
 	}
 
-	var authorID *openapi_types.UUID
-	if v.AuthorID.Valid {
-		a := openapi_types.UUID(v.AuthorID.UUID)
-		authorID = &a
-	}
 	creditScore := int(v.CreditScore)
 	creditCount := int(v.CreditCount)
-	var highCreditSince *time.Time
-	if v.HighCreditSince.Valid {
-		t := v.HighCreditSince.Time
-		highCreditSince = &t
-	}
-	var lowCreditSince *time.Time
-	if v.LowCreditSince.Valid {
-		t := v.LowCreditSince.Time
-		lowCreditSince = &t
-	}
 
 	return Venue{
 		Id:              &id,
@@ -71,22 +48,21 @@ func mapRepositoryVenue(v *repository.Venue) Venue {
 		Longitude:       &lng,
 		RelatedLinks:    links,
 		Capacity:        capacity,
-		Rating:          rating,
+		Rating:          averageRating(v.RatingSum, v.RatingCount),
 		RatingCount:     &ratingCount,
 		Status:          &st,
-		AuthorId:        authorID,
+		AuthorId:        nullableUUIDPtr(v.AuthorID),
 		CreditScore:     &creditScore,
 		CreditCount:     &creditCount,
-		HighCreditSince: highCreditSince,
-		LowCreditSince:  lowCreditSince,
+		HighCreditSince: nullableTimePtr(v.HighCreditSince),
+		LowCreditSince:  nullableTimePtr(v.LowCreditSince),
 	}
 }
 
 // PostVenues implements the POST /venues endpoint
 func (s *Server) PostVenues(w http.ResponseWriter, r *http.Request) {
-	myID, ok := r.Context().Value(middleware.UserIDKey).(uuid.UUID)
+	myID, ok := requireUserID(w, r)
 	if !ok {
-		RespondError(w, http.StatusUnauthorized, "user not authenticated")
 		return
 	}
 
@@ -134,6 +110,10 @@ func (s *Server) PostVenues(w http.ResponseWriter, r *http.Request) {
 
 	created, err := s.services.Venue.CreateVenue(r.Context(), input)
 	if err != nil {
+		if errors.Is(err, service.ErrUserBanned) {
+			RespondError(w, http.StatusForbidden, "User is banned")
+			return
+		}
 		log.Printf("[PostVenues] CreateVenue error (officialName=%q, authorID=%s): %v", input.OfficialName, input.AuthorID, err)
 		RespondError(w, http.StatusInternalServerError, "Failed to create venue")
 		return
@@ -144,10 +124,7 @@ func (s *Server) PostVenues(w http.ResponseWriter, r *http.Request) {
 
 // GetVenuesSearch implements the GET /venues/search endpoint
 func (s *Server) GetVenuesSearch(w http.ResponseWriter, r *http.Request, params GetVenuesSearchParams) {
-	limit := service.DefaultVenueSearchLimit
-	if params.Limit != nil {
-		limit = int32(*params.Limit)
-	}
+	limit, _ := parseLimitOffset(params.Limit, nil, service.DefaultVenueSearchLimit)
 
 	rows, err := s.services.Venue.SearchVenues(r.Context(), params.Query, limit)
 	if err != nil {
@@ -158,60 +135,13 @@ func (s *Server) GetVenuesSearch(w http.ResponseWriter, r *http.Request, params 
 
 	summaries := make([]VenueSummary, 0, len(rows))
 	for _, row := range rows {
-		id := openapi_types.UUID(row.ID)
-		name := row.OfficialName
-		addr := row.Address
-		lat := row.Latitude
-		lng := row.Longitude
-		status := VenueSummaryStatus(row.Status)
-
-		var rating *float64
-		if row.RatingCount > 0 {
-			avg := row.RatingSum / float64(row.RatingCount)
-			rating = &avg
-		}
-
-		summaries = append(summaries, VenueSummary{
-			Id:           &id,
-			OfficialName: &name,
-			Address:      &addr,
-			Latitude:     &lat,
-			Longitude:    &lng,
-			Rating:       rating,
-			Status:       &status,
-		})
+		summaries = append(summaries, mapVenueSummary(
+			row.ID, row.OfficialName, row.Address, row.Latitude, row.Longitude,
+			row.RatingSum, row.RatingCount, row.Status,
+		))
 	}
 
 	RespondJSON(w, http.StatusOK, summaries)
-}
-
-// GetVenues implements the GET /venues endpoint
-func (s *Server) GetVenues(w http.ResponseWriter, r *http.Request, params GetVenuesParams) {
-	status := ""
-	if params.Status != nil {
-		status = string(*params.Status)
-	}
-	nameKeyword := ""
-	if params.Query != nil {
-		nameKeyword = *params.Query
-	}
-
-	venues, err := s.services.Venue.ListVenuesByBoundingBox(
-		r.Context(),
-		params.MinLat,
-		params.MaxLat,
-		params.MinLng,
-		params.MaxLng,
-		status,
-		nameKeyword,
-	)
-	if err != nil {
-		log.Printf("[GetVenues] ListVenuesByBoundingBox error: %v", err)
-		RespondError(w, http.StatusInternalServerError, "Failed to retrieve venues")
-		return
-	}
-
-	RespondJSON(w, http.StatusOK, venues)
 }
 
 // GetVenuesVenueId implements the GET /venues/{venueId} endpoint
@@ -226,7 +156,7 @@ func (s *Server) GetVenuesVenueId(w http.ResponseWriter, r *http.Request, venueI
 	}
 
 	resp := mapRepositoryVenue(venue)
-	if userID, ok := r.Context().Value(middleware.UserIDKey).(uuid.UUID); ok && s.services.Credit != nil {
+	if userID, ok := optionalUserID(r); ok && s.services.Credit != nil {
 		myCredit := VenueMyCreditScore(s.services.Credit.GetUserEntityCreditVote(r.Context(), "VENUE", venueId, userID))
 		resp.MyCreditScore = &myCredit
 	}
@@ -236,9 +166,8 @@ func (s *Server) GetVenuesVenueId(w http.ResponseWriter, r *http.Request, venueI
 
 // PutVenuesVenueId implements the PUT /venues/{venueId} endpoint
 func (s *Server) PutVenuesVenueId(w http.ResponseWriter, r *http.Request, venueId openapi_types.UUID) {
-	myID, ok := r.Context().Value(middleware.UserIDKey).(uuid.UUID)
+	myID, ok := requireUserID(w, r)
 	if !ok {
-		RespondError(w, http.StatusUnauthorized, "user not authenticated")
 		return
 	}
 	var req VenueInput
@@ -282,9 +211,8 @@ func (s *Server) PutVenuesVenueId(w http.ResponseWriter, r *http.Request, venueI
 
 // DeleteVenuesVenueId implements the DELETE /venues/{venueId} endpoint
 func (s *Server) DeleteVenuesVenueId(w http.ResponseWriter, r *http.Request, venueId openapi_types.UUID) {
-	myID, ok := r.Context().Value(middleware.UserIDKey).(uuid.UUID)
+	myID, ok := requireUserID(w, r)
 	if !ok {
-		RespondError(w, http.StatusUnauthorized, "user not authenticated")
 		return
 	}
 	if err := s.services.Venue.DeleteVenue(r.Context(), uuid.UUID(venueId), myID); err != nil {
@@ -305,9 +233,8 @@ func (s *Server) DeleteVenuesVenueId(w http.ResponseWriter, r *http.Request, ven
 
 // PostVenuesVenueIdApprove implements the POST /venues/{venueId}/approve endpoint
 func (s *Server) PostVenuesVenueIdApprove(w http.ResponseWriter, r *http.Request, venueId openapi_types.UUID) {
-	myID, ok := r.Context().Value(middleware.UserIDKey).(uuid.UUID)
+	myID, ok := requireUserID(w, r)
 	if !ok {
-		RespondError(w, http.StatusUnauthorized, "user not authenticated")
 		return
 	}
 	approved, err := s.services.Venue.ApproveVenue(r.Context(), uuid.UUID(venueId), myID)

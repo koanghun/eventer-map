@@ -28,16 +28,6 @@ ORDER BY mr.created_at DESC;
 DELETE FROM modification_requests
 WHERE id = $1;
 
--- name: MarkModificationRequestApplied :one
-UPDATE modification_requests
-SET status = 'APPLIED',
-    high_trust_since = NULL,
-    low_trust_since = NULL,
-    resolved_at = NOW(),
-    updated_at = NOW()
-WHERE id = $1 AND status = 'PENDING'
-RETURNING *;
-
 -- name: UpsertModificationRequestVote :exec
 INSERT INTO modification_request_votes (user_id, request_id, score)
 VALUES ($1, $2, $3)

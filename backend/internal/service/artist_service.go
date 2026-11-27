@@ -38,16 +38,15 @@ type artistFeedRepository interface {
 type ArtistService struct {
 	repo     *repository.Queries
 	feedRepo artistFeedRepository
-	db       *sql.DB
 	uploader storage.Uploader
 }
 
-func NewArtistService(repo *repository.Queries, db *sql.DB, uploader storage.Uploader) *ArtistService {
+func NewArtistService(repo *repository.Queries, uploader storage.Uploader) *ArtistService {
 	var feedRepo artistFeedRepository
 	if repo != nil {
 		feedRepo = repo
 	}
-	return &ArtistService{repo: repo, feedRepo: feedRepo, db: db, uploader: uploader}
+	return &ArtistService{repo: repo, feedRepo: feedRepo, uploader: uploader}
 }
 
 func newArtistServiceWithFeedRepo(feedRepo artistFeedRepository) *ArtistService {
@@ -72,15 +71,11 @@ func (s *ArtistService) ListArtists(ctx context.Context, limit int32, status str
 }
 
 func (s *ArtistService) CreateArtist(ctx context.Context, input CreateArtistInput) (*repository.Artist, error) {
-	status := "PENDING"
-	if user, err := s.repo.GetUserByID(ctx, input.AuthorID); err == nil {
-		if user.IsBanned {
-			return nil, ErrUserBanned
-		}
-		if user.Role == "ADMIN" {
-			status = "APPROVED"
-		}
+	user, err := getActiveUser(ctx, s.repo, input.AuthorID)
+	if err != nil {
+		return nil, err
 	}
+	status := initialEntityStatus(user)
 
 	params := repository.CreateArtistParams{
 		OfficialName: strings.TrimSpace(input.OfficialName),
@@ -208,41 +203,19 @@ func (s *ArtistService) UpdateLastArtistFeedCheckedAt(ctx context.Context, userI
 	})
 }
 
-func (s *ArtistService) CanUpdateArtist(ctx context.Context, artistID, userID uuid.UUID, userRole string) error {
-	// ADMIN can always update
-	if userRole == "ADMIN" {
-		return nil
-	}
-
-	artist, err := s.repo.GetArtist(ctx, artistID)
-	if err != nil {
-		return err
-	}
-
-	if artist.Status == "APPROVED" {
-		return errors.New("only admins can update approved artists directly. Users should use modification proposals")
-	}
-
-	// Only author can update their own PENDING artist
-	if artist.AuthorID.UUID != userID {
-		return errors.New("only the author or admin can update this artist")
-	}
-
-	return nil
-}
-
 var ErrEntityInUse = errors.New("entity is referenced by existing events")
 
 func (s *ArtistService) UpdateArtist(ctx context.Context, artistID uuid.UUID, input CreateArtistInput) (*repository.Artist, error) {
-	user, err := s.repo.GetUserByID(ctx, input.AuthorID)
+	user, err := getActiveUser(ctx, s.repo, input.AuthorID)
 	if err != nil {
 		return nil, err
 	}
-	if user.IsBanned {
-		return nil, ErrUserBanned
+	artist, err := s.repo.GetArtist(ctx, artistID)
+	if err != nil {
+		return nil, err
 	}
-	if err := s.CanUpdateArtist(ctx, artistID, input.AuthorID, user.Role); err != nil {
-		return nil, ErrForbidden
+	if err := canMutateEntity(user, artist.Status, artist.AuthorID); err != nil {
+		return nil, err
 	}
 
 	params := repository.UpdateArtistParams{
@@ -272,15 +245,16 @@ func (s *ArtistService) UpdateArtist(ctx context.Context, artistID uuid.UUID, in
 }
 
 func (s *ArtistService) DeleteArtist(ctx context.Context, artistID, userID uuid.UUID) error {
-	user, err := s.repo.GetUserByID(ctx, userID)
+	user, err := getActiveUser(ctx, s.repo, userID)
 	if err != nil {
 		return err
 	}
-	if user.IsBanned {
-		return ErrUserBanned
+	artist, err := s.repo.GetArtist(ctx, artistID)
+	if err != nil {
+		return err
 	}
-	if err := s.CanUpdateArtist(ctx, artistID, userID, user.Role); err != nil {
-		return ErrForbidden
+	if err := canMutateEntity(user, artist.Status, artist.AuthorID); err != nil {
+		return err
 	}
 	inUse, err := s.repo.CheckArtistInEvent(ctx, artistID)
 	if err != nil {
@@ -293,12 +267,9 @@ func (s *ArtistService) DeleteArtist(ctx context.Context, artistID, userID uuid.
 }
 
 func (s *ArtistService) ApproveArtist(ctx context.Context, artistID, userID uuid.UUID) (*repository.Artist, error) {
-	user, err := s.repo.GetUserByID(ctx, userID)
+	user, err := getActiveUser(ctx, s.repo, userID)
 	if err != nil {
 		return nil, err
-	}
-	if user.IsBanned {
-		return nil, ErrUserBanned
 	}
 	if user.Role != "ADMIN" {
 		return nil, ErrForbidden

@@ -7,9 +7,7 @@ import (
 	"log"
 	"net/http"
 	"strings"
-	"time"
 
-	"eventer-map-backend/internal/middleware"
 	"eventer-map-backend/internal/repository"
 	"eventer-map-backend/internal/service"
 
@@ -22,61 +20,25 @@ func mapArtistToResponse(a *repository.Artist) Artist {
 	name := a.OfficialName
 	gen := ArtistGender(a.Gender)
 	st := ArtistStatus(a.Status)
-	var hiragana *string
-	if a.Hiragana.Valid && a.Hiragana.String != "" {
-		h := a.Hiragana.String
-		hiragana = &h
-	}
-	var disambiguation *string
-	if a.Disambiguation.Valid && a.Disambiguation.String != "" {
-		d := a.Disambiguation.String
-		disambiguation = &d
-	}
-	var profileImageURL *string
-	if a.ProfileImageUrl.Valid && a.ProfileImageUrl.String != "" {
-		p := a.ProfileImageUrl.String
-		profileImageURL = &p
-	}
-	var authorID *openapi_types.UUID
-	if a.AuthorID.Valid {
-		aID := openapi_types.UUID(a.AuthorID.UUID)
-		authorID = &aID
-	}
 	ratingCount := int(a.RatingCount)
-	var rating *float64
-	if a.RatingCount > 0 {
-		avg := a.RatingSum / float64(a.RatingCount)
-		rating = &avg
-	}
-
 	creditScore := int(a.CreditScore)
 	creditCount := int(a.CreditCount)
-	var highCreditSince *time.Time
-	if a.HighCreditSince.Valid {
-		t := a.HighCreditSince.Time
-		highCreditSince = &t
-	}
-	var lowCreditSince *time.Time
-	if a.LowCreditSince.Valid {
-		t := a.LowCreditSince.Time
-		lowCreditSince = &t
-	}
 
 	return Artist{
 		Id:              &id,
 		OfficialName:    &name,
-		Hiragana:        hiragana,
-		Disambiguation:  disambiguation,
+		Hiragana:        nullableNonEmptyStringPtr(a.Hiragana),
+		Disambiguation:  nullableNonEmptyStringPtr(a.Disambiguation),
 		Gender:          &gen,
-		ProfileImageUrl: profileImageURL,
-		Rating:          rating,
+		ProfileImageUrl: nullableNonEmptyStringPtr(a.ProfileImageUrl),
+		Rating:          averageRating(a.RatingSum, a.RatingCount),
 		RatingCount:     &ratingCount,
 		Status:          &st,
-		AuthorId:        authorID,
+		AuthorId:        nullableUUIDPtr(a.AuthorID),
 		CreditScore:     &creditScore,
 		CreditCount:     &creditCount,
-		HighCreditSince: highCreditSince,
-		LowCreditSince:  lowCreditSince,
+		HighCreditSince: nullableTimePtr(a.HighCreditSince),
+		LowCreditSince:  nullableTimePtr(a.LowCreditSince),
 	}
 }
 
@@ -85,10 +47,7 @@ func (s *Server) GetArtists(w http.ResponseWriter, r *http.Request, params GetAr
 	if s.services.Credit != nil {
 		s.services.Credit.MaybeProcessSustainedLifecycle(r.Context())
 	}
-	limit := service.DefaultArtistLimit
-	if params.Limit != nil {
-		limit = int32(*params.Limit)
-	}
+	limit, _ := parseLimitOffset(params.Limit, nil, service.DefaultArtistLimit)
 	status := ""
 	if params.Status != nil {
 		status = string(*params.Status)
@@ -98,9 +57,7 @@ func (s *Server) GetArtists(w http.ResponseWriter, r *http.Request, params GetAr
 		nameKeyword = *params.Query
 	}
 
-	cursor := uuid.Nil
-
-	artists, err := s.services.Artist.ListArtists(r.Context(), limit, status, nameKeyword, cursor)
+	artists, err := s.services.Artist.ListArtists(r.Context(), limit, status, nameKeyword, uuid.Nil)
 	if err != nil {
 		log.Printf("[GetArtists] ListArtists error: %v", err)
 		RespondError(w, http.StatusInternalServerError, "Failed to retrieve artists")
@@ -109,32 +66,7 @@ func (s *Server) GetArtists(w http.ResponseWriter, r *http.Request, params GetAr
 
 	summaries := make([]ArtistSummary, 0, len(artists))
 	for _, a := range artists {
-		id := openapi_types.UUID(a.ID)
-		name := a.OfficialName
-		st := ArtistSummaryStatus(a.Status)
-		var hiragana *string
-		if a.Hiragana.Valid && a.Hiragana.String != "" {
-			h := a.Hiragana.String
-			hiragana = &h
-		}
-		var disambiguation *string
-		if a.Disambiguation.Valid && a.Disambiguation.String != "" {
-			d := a.Disambiguation.String
-			disambiguation = &d
-		}
-		var rating *float64
-		if a.RatingCount > 0 {
-			avg := a.RatingSum / float64(a.RatingCount)
-			rating = &avg
-		}
-		summaries = append(summaries, ArtistSummary{
-			Id:             &id,
-			OfficialName:   &name,
-			Hiragana:       hiragana,
-			Disambiguation: disambiguation,
-			Rating:         rating,
-			Status:         &st,
-		})
+		summaries = append(summaries, mapArtistSummary(a))
 	}
 
 	RespondJSON(w, http.StatusOK, summaries)
@@ -142,9 +74,8 @@ func (s *Server) GetArtists(w http.ResponseWriter, r *http.Request, params GetAr
 
 // PostArtists implements the POST /artists endpoint
 func (s *Server) PostArtists(w http.ResponseWriter, r *http.Request) {
-	myID, ok := r.Context().Value(middleware.UserIDKey).(uuid.UUID)
+	myID, ok := requireUserID(w, r)
 	if !ok {
-		RespondError(w, http.StatusUnauthorized, "user not authenticated")
 		return
 	}
 
@@ -210,6 +141,10 @@ func (s *Server) PostArtists(w http.ResponseWriter, r *http.Request) {
 
 	created, err := s.services.Artist.CreateArtist(r.Context(), input)
 	if err != nil {
+		if errors.Is(err, service.ErrUserBanned) {
+			RespondError(w, http.StatusForbidden, "User is banned")
+			return
+		}
 		log.Printf("[PostArtists] CreateArtist error (officialName=%q, authorID=%s): %v", input.OfficialName, input.AuthorID, err)
 		RespondError(w, http.StatusInternalServerError, "Failed to create artist")
 		return
@@ -230,7 +165,7 @@ func (s *Server) GetArtistsArtistId(w http.ResponseWriter, r *http.Request, arti
 	}
 
 	resp := mapArtistToResponse(artist)
-	if userID, ok := r.Context().Value(middleware.UserIDKey).(uuid.UUID); ok && s.services.Credit != nil {
+	if userID, ok := optionalUserID(r); ok && s.services.Credit != nil {
 		myCredit := ArtistMyCreditScore(s.services.Credit.GetUserEntityCreditVote(r.Context(), "ARTIST", artistId, userID))
 		resp.MyCreditScore = &myCredit
 	}
@@ -240,9 +175,8 @@ func (s *Server) GetArtistsArtistId(w http.ResponseWriter, r *http.Request, arti
 
 // PostArtistsArtistIdFollow implements the POST /artists/{artistId}/follow endpoint
 func (s *Server) PostArtistsArtistIdFollow(w http.ResponseWriter, r *http.Request, artistId uuid.UUID) {
-	myID, ok := r.Context().Value(middleware.UserIDKey).(uuid.UUID)
+	myID, ok := requireUserID(w, r)
 	if !ok {
-		RespondError(w, http.StatusUnauthorized, "user not authenticated")
 		return
 	}
 	if err := s.services.Artist.FollowArtist(r.Context(), myID, artistId); err != nil {
@@ -255,9 +189,8 @@ func (s *Server) PostArtistsArtistIdFollow(w http.ResponseWriter, r *http.Reques
 
 // DeleteArtistsArtistIdFollow implements the DELETE /artists/{artistId}/follow endpoint
 func (s *Server) DeleteArtistsArtistIdFollow(w http.ResponseWriter, r *http.Request, artistId uuid.UUID) {
-	myID, ok := r.Context().Value(middleware.UserIDKey).(uuid.UUID)
+	myID, ok := requireUserID(w, r)
 	if !ok {
-		RespondError(w, http.StatusUnauthorized, "user not authenticated")
 		return
 	}
 	if err := s.services.Artist.UnfollowArtist(r.Context(), myID, artistId); err != nil {
@@ -270,14 +203,7 @@ func (s *Server) DeleteArtistsArtistIdFollow(w http.ResponseWriter, r *http.Requ
 
 // GetArtistsArtistIdFollowers implements the GET /artists/{artistId}/followers endpoint
 func (s *Server) GetArtistsArtistIdFollowers(w http.ResponseWriter, r *http.Request, artistId uuid.UUID, params GetArtistsArtistIdFollowersParams) {
-	limit := int32(20)
-	if params.Limit != nil {
-		limit = int32(*params.Limit)
-	}
-	offset := int32(0)
-	if params.Offset != nil {
-		offset = int32(*params.Offset)
-	}
+	limit, offset := parseLimitOffset(params.Limit, params.Offset, 20)
 
 	followers, err := s.services.Artist.ListArtistFollowers(r.Context(), artistId, limit, offset)
 	if err != nil {
@@ -286,25 +212,17 @@ func (s *Server) GetArtistsArtistIdFollowers(w http.ResponseWriter, r *http.Requ
 		return
 	}
 
-	response := make([]UserProfile, 0)
+	response := make([]UserProfile, 0, len(followers))
 	for _, f := range followers {
-		id := openapi_types.UUID(f.ID)
-		name := f.DisplayName
-		t := f.CreatedAt
-		response = append(response, UserProfile{
-			Id:          &id,
-			DisplayName: &name,
-			CreatedAt:   &t,
-		})
+		response = append(response, mapUserProfileSummary(f.ID, f.DisplayName, f.CreatedAt))
 	}
 	RespondJSON(w, http.StatusOK, response)
 }
 
 // PutArtistsArtistId implements the PUT /artists/{artistId} endpoint
 func (s *Server) PutArtistsArtistId(w http.ResponseWriter, r *http.Request, artistId openapi_types.UUID) {
-	myID, ok := r.Context().Value(middleware.UserIDKey).(uuid.UUID)
+	myID, ok := requireUserID(w, r)
 	if !ok {
-		RespondError(w, http.StatusUnauthorized, "user not authenticated")
 		return
 	}
 	if err := r.ParseMultipartForm(10 << 20); err != nil {
@@ -347,9 +265,8 @@ func (s *Server) PutArtistsArtistId(w http.ResponseWriter, r *http.Request, arti
 
 // DeleteArtistsArtistId implements the DELETE /artists/{artistId} endpoint
 func (s *Server) DeleteArtistsArtistId(w http.ResponseWriter, r *http.Request, artistId openapi_types.UUID) {
-	myID, ok := r.Context().Value(middleware.UserIDKey).(uuid.UUID)
+	myID, ok := requireUserID(w, r)
 	if !ok {
-		RespondError(w, http.StatusUnauthorized, "user not authenticated")
 		return
 	}
 	if err := s.services.Artist.DeleteArtist(r.Context(), uuid.UUID(artistId), myID); err != nil {
@@ -370,9 +287,8 @@ func (s *Server) DeleteArtistsArtistId(w http.ResponseWriter, r *http.Request, a
 
 // PostArtistsArtistIdApprove implements the POST /artists/{artistId}/approve endpoint
 func (s *Server) PostArtistsArtistIdApprove(w http.ResponseWriter, r *http.Request, artistId openapi_types.UUID) {
-	myID, ok := r.Context().Value(middleware.UserIDKey).(uuid.UUID)
+	myID, ok := requireUserID(w, r)
 	if !ok {
-		RespondError(w, http.StatusUnauthorized, "user not authenticated")
 		return
 	}
 	approved, err := s.services.Artist.ApproveArtist(r.Context(), uuid.UUID(artistId), myID)

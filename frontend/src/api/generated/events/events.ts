@@ -490,61 +490,6 @@ export const usePutEventsEventIdCredit = <TError = void,
       return useMutation(mutationOptions);
     }
     /**
- * @summary 이벤트 삭제 요청
- */
-export const postEventsEventIdDeleteRequest = (
-    eventId: string,
- options?: SecondParameter<typeof customInstance>,) => {
-      
-      
-      return customInstance<void>(
-      {url: `/events/${eventId}/delete-request`, method: 'POST'
-    },
-      options);
-    }
-  
-
-
-export const getPostEventsEventIdDeleteRequestMutationOptions = <TError = unknown,
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof postEventsEventIdDeleteRequest>>, TError,{eventId: string}, TContext>, request?: SecondParameter<typeof customInstance>}
-): UseMutationOptions<Awaited<ReturnType<typeof postEventsEventIdDeleteRequest>>, TError,{eventId: string}, TContext> => {
-const {mutation: mutationOptions, request: requestOptions} = options ?? {};
-
-      
-
-
-      const mutationFn: MutationFunction<Awaited<ReturnType<typeof postEventsEventIdDeleteRequest>>, {eventId: string}> = (props) => {
-          const {eventId} = props ?? {};
-
-          return  postEventsEventIdDeleteRequest(eventId,requestOptions)
-        }
-
-        
-
-
-  return  { mutationFn, ...mutationOptions }}
-
-    export type PostEventsEventIdDeleteRequestMutationResult = NonNullable<Awaited<ReturnType<typeof postEventsEventIdDeleteRequest>>>
-    
-    export type PostEventsEventIdDeleteRequestMutationError = unknown
-
-    /**
- * @summary 이벤트 삭제 요청
- */
-export const usePostEventsEventIdDeleteRequest = <TError = unknown,
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof postEventsEventIdDeleteRequest>>, TError,{eventId: string}, TContext>, request?: SecondParameter<typeof customInstance>}
-): UseMutationResult<
-        Awaited<ReturnType<typeof postEventsEventIdDeleteRequest>>,
-        TError,
-        {eventId: string},
-        TContext
-      > => {
-
-      const mutationOptions = getPostEventsEventIdDeleteRequestMutationOptions(options);
-
-      return useMutation(mutationOptions);
-    }
-    /**
  * 이벤트에 참가(status=2)한 유저 목록을 반환하며, 차단된 유저는 필터링됩니다.
  * @summary 이벤트 참가자 목록 조회
  */

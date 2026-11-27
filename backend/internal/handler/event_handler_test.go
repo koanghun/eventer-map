@@ -88,7 +88,7 @@ func TestGetEventsMyActionAuthAndValidation(t *testing.T) {
 
 func TestFollowingArtistNotificationAuthAndInputValidation(t *testing.T) {
 	srv := NewServer(&service.Services{
-		Artist: service.NewArtistService(nil, nil, nil),
+		Artist: service.NewArtistService(nil, nil),
 	})
 	mux := http.NewServeMux()
 	HandlerFromMux(srv, mux)
@@ -275,4 +275,3 @@ func TestMapEventTimeSerializationWithSentinel(t *testing.T) {
 			timedResp.OpeningTime, timedResp.StartTime, timedResp.EndTime)
 	}
 }
-

@@ -3,7 +3,6 @@ package service
 import (
 	"context"
 	"database/sql"
-	"errors"
 	"strings"
 
 	"eventer-map-backend/internal/repository"
@@ -30,11 +29,10 @@ var likeEscaper = strings.NewReplacer(`%`, `\%`, `_`, `\_`)
 
 type VenueService struct {
 	repo *repository.Queries
-	db   *sql.DB
 }
 
-func NewVenueService(repo *repository.Queries, db *sql.DB) *VenueService {
-	return &VenueService{repo: repo, db: db}
+func NewVenueService(repo *repository.Queries) *VenueService {
+	return &VenueService{repo: repo}
 }
 
 func (s *VenueService) SearchVenues(ctx context.Context, query string, limit int32) ([]repository.SearchVenuesRow, error) {
@@ -55,28 +53,12 @@ func (s *VenueService) SearchVenues(ctx context.Context, query string, limit int
 	})
 }
 
-func (s *VenueService) ListVenuesByBoundingBox(ctx context.Context, minLat, maxLat, minLng, maxLng float64, status, nameKeyword string) ([]repository.Venue, error) {
-	return s.repo.ListVenuesByBoundingBox(ctx, repository.ListVenuesByBoundingBoxParams{
-		Limit:    100,
-		MinLat:   minLat,
-		MaxLat:   maxLat,
-		MinLon:   minLng, // Map Lng to Lon
-		MaxLon:   maxLng, // Map Lng to Lon
-		Status:   status,
-		CursorID: uuid.Nil,
-	})
-}
-
 func (s *VenueService) CreateVenue(ctx context.Context, input CreateVenueInput) (*repository.Venue, error) {
-	status := "PENDING"
-	if user, err := s.repo.GetUserByID(ctx, input.AuthorID); err == nil {
-		if user.IsBanned {
-			return nil, ErrUserBanned
-		}
-		if user.Role == "ADMIN" {
-			status = "APPROVED"
-		}
+	user, err := getActiveUser(ctx, s.repo, input.AuthorID)
+	if err != nil {
+		return nil, err
 	}
+	status := initialEntityStatus(user)
 
 	relatedLinks := input.RelatedLinks
 	if relatedLinks == nil {
@@ -113,39 +95,17 @@ func (s *VenueService) GetVenue(ctx context.Context, id uuid.UUID) (*repository.
 	return &venue, nil
 }
 
-func (s *VenueService) CanUpdateVenue(ctx context.Context, venueID, userID uuid.UUID, userRole string) error {
-	// ADMIN can always update
-	if userRole == "ADMIN" {
-		return nil
-	}
-
-	venue, err := s.repo.GetVenue(ctx, venueID)
-	if err != nil {
-		return err
-	}
-
-	if venue.Status == "APPROVED" {
-		return errors.New("only admins can update approved venues directly. Users should use modification proposals")
-	}
-
-	// Only author can update their own PENDING venue
-	if venue.AuthorID.UUID != userID {
-		return errors.New("only the author or admin can update this venue")
-	}
-
-	return nil
-}
-
 func (s *VenueService) UpdateVenue(ctx context.Context, venueID uuid.UUID, input CreateVenueInput) (*repository.Venue, error) {
-	user, err := s.repo.GetUserByID(ctx, input.AuthorID)
+	user, err := getActiveUser(ctx, s.repo, input.AuthorID)
 	if err != nil {
 		return nil, err
 	}
-	if user.IsBanned {
-		return nil, ErrUserBanned
+	venue, err := s.repo.GetVenue(ctx, venueID)
+	if err != nil {
+		return nil, err
 	}
-	if err := s.CanUpdateVenue(ctx, venueID, input.AuthorID, user.Role); err != nil {
-		return nil, ErrForbidden
+	if err := canMutateEntity(user, venue.Status, venue.AuthorID); err != nil {
+		return nil, err
 	}
 
 	params := repository.UpdateVenueParams{
@@ -169,15 +129,16 @@ func (s *VenueService) UpdateVenue(ctx context.Context, venueID uuid.UUID, input
 }
 
 func (s *VenueService) DeleteVenue(ctx context.Context, venueID, userID uuid.UUID) error {
-	user, err := s.repo.GetUserByID(ctx, userID)
+	user, err := getActiveUser(ctx, s.repo, userID)
 	if err != nil {
 		return err
 	}
-	if user.IsBanned {
-		return ErrUserBanned
+	venue, err := s.repo.GetVenue(ctx, venueID)
+	if err != nil {
+		return err
 	}
-	if err := s.CanUpdateVenue(ctx, venueID, userID, user.Role); err != nil {
-		return ErrForbidden
+	if err := canMutateEntity(user, venue.Status, venue.AuthorID); err != nil {
+		return err
 	}
 	inUse, err := s.repo.CheckVenueInEvent(ctx, uuid.NullUUID{UUID: venueID, Valid: true})
 	if err != nil {
@@ -190,12 +151,9 @@ func (s *VenueService) DeleteVenue(ctx context.Context, venueID, userID uuid.UUI
 }
 
 func (s *VenueService) ApproveVenue(ctx context.Context, venueID, userID uuid.UUID) (*repository.Venue, error) {
-	user, err := s.repo.GetUserByID(ctx, userID)
+	user, err := getActiveUser(ctx, s.repo, userID)
 	if err != nil {
 		return nil, err
-	}
-	if user.IsBanned {
-		return nil, ErrUserBanned
 	}
 	if user.Role != "ADMIN" {
 		return nil, ErrForbidden

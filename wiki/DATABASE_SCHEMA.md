@@ -321,7 +321,7 @@ erDiagram
    - `venues.credit_score`, `venues.credit_count`
 3. **일원화된 평점 아키텍처**:
    - 아티스트와 공연장의 `rating_sum`, `rating_count`는 오직 **참가/개최한 이벤트들의 평균 평점 합계 및 이벤트 수**로만 산출됩니다.
-   - 이벤트 평점 등록(`RateEvent`) 및 이벤트 수정(`UpdateEvent`) 트랜잭션 시점에 `RecalculateVenueRatingFromEvents`, `RecalculateArtistRatingFromEvents`, `RecalculateEventArtistsRatingFromEvents`로 즉시 갱신되며, 모든 조회 쿼리(`GetArtist`, `ListArtists`, `GetArtistsForEvent`, `ListFollowingArtists`, `GetVenue`, `ListVenuesByBoundingBox`, `SearchVenues`, `ListEvents`)는 서브쿼리 없이 캐시된 컬럼을 직접 읽도록 최적화되었습니다.
+   - 이벤트 평점 등록(`RateEvent`) 및 이벤트 수정(`UpdateEvent`) 트랜잭션 시점에 `RecalculateVenueRatingFromEvents`, `RecalculateArtistRatingFromEvents`, `RecalculateEventArtistsRatingFromEvents`로 즉시 갱신되며, 모든 조회 쿼리(`GetArtist`, `ListArtists`, `GetArtistsForEvent`, `ListFollowingArtists`, `GetVenue`, `SearchVenues`, `ListEvents`)는 서브쿼리 없이 캐시된 컬럼을 직접 읽도록 최적화되었습니다.
 4. **삭제된 중복 인덱스 (3개)**:
    - `idx_artists_name_pattern` (`idx_artists_lower_name_pattern`으로 대체됨)
    - `idx_venues_name_pattern` (`idx_venues_lower_name_pattern`으로 대체됨)

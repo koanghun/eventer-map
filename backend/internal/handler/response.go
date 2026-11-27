@@ -1,8 +1,16 @@
 package handler
 
 import (
+	"database/sql"
 	"encoding/json"
 	"net/http"
+	"time"
+
+	"eventer-map-backend/internal/middleware"
+	"eventer-map-backend/internal/repository"
+
+	"github.com/google/uuid"
+	openapi_types "github.com/oapi-codegen/runtime/types"
 )
 
 // RespondJSON converts data to JSON and sends it with the given status code.
@@ -28,4 +36,116 @@ func RespondErrorCode(w http.ResponseWriter, status int, code string, message st
 func ParseJSON(r *http.Request, v interface{}) error {
 	defer r.Body.Close()
 	return json.NewDecoder(r.Body).Decode(v)
+}
+
+func optionalUserID(r *http.Request) (uuid.UUID, bool) {
+	id, ok := r.Context().Value(middleware.UserIDKey).(uuid.UUID)
+	if !ok || id == uuid.Nil {
+		return uuid.Nil, false
+	}
+	return id, true
+}
+
+func requireUserID(w http.ResponseWriter, r *http.Request) (uuid.UUID, bool) {
+	id, ok := optionalUserID(r)
+	if !ok {
+		RespondError(w, http.StatusUnauthorized, "user not authenticated")
+		return uuid.Nil, false
+	}
+	return id, true
+}
+
+func parseLimitOffset(limitPtr, offsetPtr *int, defaultLimit int32) (int32, int32) {
+	limit := defaultLimit
+	if limitPtr != nil {
+		limit = int32(*limitPtr)
+	}
+	var offset int32
+	if offsetPtr != nil {
+		offset = int32(*offsetPtr)
+	}
+	return limit, offset
+}
+
+func nullableStringPtr(s string) *string {
+	if s == "" {
+		return nil
+	}
+	v := s
+	return &v
+}
+
+func nullableNonEmptyStringPtr(ns sql.NullString) *string {
+	if !ns.Valid || ns.String == "" {
+		return nil
+	}
+	v := ns.String
+	return &v
+}
+
+func nullableTimePtr(nt sql.NullTime) *time.Time {
+	if !nt.Valid {
+		return nil
+	}
+	t := nt.Time
+	return &t
+}
+
+func nullableUUIDPtr(nu uuid.NullUUID) *openapi_types.UUID {
+	if !nu.Valid {
+		return nil
+	}
+	id := openapi_types.UUID(nu.UUID)
+	return &id
+}
+
+func averageRating(sum float64, count int32) *float64 {
+	if count <= 0 {
+		return nil
+	}
+	avg := sum / float64(count)
+	return &avg
+}
+
+func mapUserProfileSummary(id uuid.UUID, displayName string, createdAt time.Time) UserProfile {
+	uid := openapi_types.UUID(id)
+	name := displayName
+	t := createdAt
+	return UserProfile{
+		Id:          &uid,
+		DisplayName: &name,
+		CreatedAt:   &t,
+	}
+}
+
+func mapArtistSummary(a repository.Artist) ArtistSummary {
+	id := openapi_types.UUID(a.ID)
+	name := a.OfficialName
+	st := ArtistSummaryStatus(a.Status)
+	return ArtistSummary{
+		Id:             &id,
+		OfficialName:   &name,
+		Hiragana:       nullableNonEmptyStringPtr(a.Hiragana),
+		Disambiguation: nullableNonEmptyStringPtr(a.Disambiguation),
+		Rating:         averageRating(a.RatingSum, a.RatingCount),
+		Status:         &st,
+	}
+}
+
+func mapVenueSummary(id uuid.UUID, officialName, address string, lat, lng, ratingSum float64, ratingCount int32, status string) VenueSummary {
+	vid := openapi_types.UUID(id)
+	name := officialName
+	addr := address
+	la := lat
+	ln := lng
+	st := VenueSummaryStatus(status)
+	return VenueSummary{
+		Id:           &vid,
+		OfficialName: &name,
+		Address:      &addr,
+		Latitude:     &la,
+		Longitude:    &ln,
+		Rating:       averageRating(ratingSum, ratingCount),
+		Status:       &st,
+	}
 }
