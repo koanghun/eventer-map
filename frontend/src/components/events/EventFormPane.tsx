@@ -72,6 +72,204 @@ function loadEventFormDraft(): EventFormDraft | null {
     }
 }
 
+function resolveEventCoords(
+    event: Event | undefined,
+    fallbackLat: number | undefined,
+    fallbackLng: number | undefined
+): { lat: number | undefined; lng: number | undefined } {
+    return {
+        lat: event?.venue?.latitude ?? fallbackLat,
+        lng: event?.venue?.longitude ?? fallbackLng,
+    };
+}
+
+function buildInitialFormState(
+    editingEvent: (EventSummary & Partial<Event>) | null | undefined,
+    eventDetail: Event | undefined,
+    initialDate?: string
+): EventFormDraft {
+    const isEditMode = Boolean(editingEvent?.id);
+    if (!isEditMode) {
+        const draft = loadEventFormDraft();
+        return {
+            title: draft?.title ?? '',
+            date: draft?.date || initialDate || '',
+            doorsOpen: draft?.doorsOpen ?? '',
+            startTime: draft?.startTime ?? '',
+            endTime: draft?.endTime ?? '',
+            venueId: draft?.venueId ?? '',
+            venueQuery: draft?.venueQuery ?? '',
+            selectedVenue: draft?.selectedVenue ?? null,
+            selectedArtists: Array.isArray(draft?.selectedArtists) ? draft.selectedArtists : [],
+            links: Array.isArray(draft?.links) && draft.links.length > 0 ? draft.links : [''],
+        };
+    }
+
+    const summaryVenue: VenueSummary | null = editingEvent?.venue
+        ? editingEvent.venue
+        : editingEvent?.venueId || editingEvent?.venueName
+            ? {
+                id: editingEvent.venueId,
+                officialName: editingEvent.venueName,
+                latitude: editingEvent.latitude,
+                longitude: editingEvent.longitude,
+            }
+            : null;
+
+    const resolvedVenue = eventDetail?.venue ?? summaryVenue;
+    const detailDate = eventDetail
+        ? toLocalDateStr(
+            eventDetail.startTime || eventDetail.openingTime || eventDetail.endTime,
+            eventDetail.date
+        )
+        : '';
+    const summaryDate = toLocalDateStr(
+        editingEvent?.startTime || editingEvent?.openingTime || editingEvent?.endTime,
+        editingEvent?.date
+    );
+
+    const timeSource = eventDetail ?? editingEvent;
+    const resolvedArtists = Array.isArray(eventDetail?.artists)
+        ? eventDetail.artists
+        : Array.isArray(editingEvent?.artists)
+            ? editingEvent.artists
+            : [];
+    const resolvedLinks = eventDetail
+        ? Array.isArray(eventDetail.relatedLinks) && eventDetail.relatedLinks.length > 0
+            ? eventDetail.relatedLinks
+            : ['']
+        : Array.isArray(editingEvent?.relatedLinks) && editingEvent.relatedLinks.length > 0
+            ? editingEvent.relatedLinks
+            : [''];
+
+    return {
+        title: eventDetail?.title ?? editingEvent?.title ?? '',
+        date: detailDate || summaryDate || initialDate || '',
+        doorsOpen: toLocalTimeStr(timeSource?.openingTime),
+        startTime: toLocalTimeStr(timeSource?.startTime),
+        endTime: toLocalTimeStr(timeSource?.endTime),
+        venueId: resolvedVenue?.id ?? '',
+        venueQuery: resolvedVenue?.officialName ?? '',
+        selectedVenue: resolvedVenue,
+        selectedArtists: resolvedArtists,
+        links: resolvedLinks,
+    };
+}
+
+function buildEventModificationProposedData(params: {
+    editingEvent: EventSummary & Partial<Event>;
+    eventDetail?: Event;
+    title: string;
+    date: string;
+    doorsOpen: string;
+    startTime: string;
+    endTime: string;
+    venueId: string;
+    venueQuery: string;
+    selectedVenue: VenueSummary | null;
+    selectedArtists: ArtistSummary[];
+    artistIds: string[];
+    links: string[];
+}): Record<string, unknown> {
+    const {
+        editingEvent,
+        eventDetail,
+        title,
+        date,
+        doorsOpen,
+        startTime,
+        endTime,
+        venueId,
+        venueQuery,
+        selectedVenue,
+        selectedArtists,
+        artistIds,
+        links,
+    } = params;
+    const orig = eventDetail || editingEvent;
+    const proposedData: Record<string, unknown> = {};
+
+    const origTitle = (orig?.title ?? '').trim();
+    if (title.trim() !== origTitle) {
+        proposedData.title = title.trim();
+    }
+
+    const origDate = toLocalDateStr(
+        orig?.startTime || orig?.openingTime || orig?.endTime,
+        orig?.date
+    );
+    if (date !== origDate) {
+        proposedData.date = date;
+    }
+
+    const origDoorsOpen = toLocalTimeStr(orig?.openingTime);
+    if (doorsOpen !== origDoorsOpen) {
+        proposedData.openingTime = doorsOpen;
+    }
+
+    const origStartTime = toLocalTimeStr(orig?.startTime);
+    if (startTime !== origStartTime) {
+        proposedData.startTime = startTime;
+    }
+
+    const origEndTime = toLocalTimeStr(orig?.endTime);
+    if (endTime !== origEndTime) {
+        proposedData.endTime = endTime;
+    }
+
+    const origVenueId =
+        eventDetail?.venue?.id ??
+        editingEvent?.venue?.id ??
+        editingEvent?.venueId ??
+        '';
+    if (venueId !== origVenueId) {
+        proposedData.venueId = venueId;
+        const vName = selectedVenue?.officialName || venueQuery.trim();
+        if (vName) {
+            proposedData.venueName = vName;
+        }
+    }
+
+    const origArtists = Array.isArray(eventDetail?.artists)
+        ? eventDetail.artists
+        : Array.isArray(editingEvent?.artists)
+            ? editingEvent.artists
+            : [];
+    const origArtistIds = origArtists
+        .map((a) => a.id)
+        .filter((id): id is string => Boolean(id));
+    const sortedOrigArtists = [...origArtistIds].sort();
+    const sortedNextArtists = [...artistIds].sort();
+    if (
+        sortedOrigArtists.length !== sortedNextArtists.length ||
+        sortedOrigArtists.some((id, idx) => id !== sortedNextArtists[idx])
+    ) {
+        proposedData.artistIds = artistIds;
+        proposedData.artistNames = selectedArtists
+            .map((a) => a.officialName)
+            .filter((name): name is string => Boolean(name));
+    }
+
+    const origLinks = (
+        Array.isArray(eventDetail?.relatedLinks)
+            ? eventDetail.relatedLinks
+            : Array.isArray(editingEvent?.relatedLinks)
+                ? editingEvent.relatedLinks
+                : []
+    )
+        .map((l) => l.trim())
+        .filter(Boolean);
+    const cleanedLinks = links.map((l) => l.trim()).filter(Boolean);
+    if (
+        origLinks.length !== cleanedLinks.length ||
+        origLinks.some((l, idx) => l !== cleanedLinks[idx])
+    ) {
+        proposedData.relatedLinks = cleanedLinks;
+    }
+
+    return proposedData;
+}
+
 interface EventFormPaneProps {
     editingEvent?: (EventSummary & Partial<Event>) | null;
     initialDate?: string;
@@ -81,124 +279,74 @@ interface EventFormPaneProps {
     onClose: () => void;
 }
 
-export default function EventFormPane({ editingEvent, initialDate, onCreated, onDelete, isDeleting = false, onClose }: EventFormPaneProps) {
+interface EventFormPaneContentProps extends EventFormPaneProps {
+    eventDetail?: Event;
+    isLoadingEventDetail: boolean;
+}
+
+export default function EventFormPane(props: EventFormPaneProps) {
+    const isEditMode = Boolean(props.editingEvent?.id);
+    const { data: eventDetail, isFetching: isLoadingEventDetail } = useGetEventsEventId(
+        props.editingEvent?.id || '',
+        {
+            query: {
+                enabled: isEditMode && Boolean(props.editingEvent?.id),
+            },
+        }
+    );
+    const resolvedEventDetail = isEditMode ? eventDetail : undefined;
+    const formKey = isEditMode
+        ? `${props.editingEvent!.id}:${resolvedEventDetail ? 'detail' : 'summary'}`
+        : 'new';
+
+    return (
+        <EventFormPaneContent
+            key={formKey}
+            {...props}
+            eventDetail={resolvedEventDetail}
+            isLoadingEventDetail={isLoadingEventDetail}
+        />
+    );
+}
+
+function EventFormPaneContent({
+    editingEvent,
+    initialDate,
+    eventDetail,
+    isLoadingEventDetail,
+    onCreated,
+    onDelete,
+    isDeleting = false,
+    onClose,
+}: EventFormPaneContentProps) {
     const { t } = useTranslation();
     const { user } = useAuth();
     const queryClient = useQueryClient();
 
     const isEditMode = Boolean(editingEvent?.id);
-    const initialDraft = useRef<EventFormDraft | null>(isEditMode ? null : loadEventFormDraft());
-    const populatedDetailIdRef = useRef<string | null>(null);
-
-    const initialEditVenue: VenueSummary | null = isEditMode
-        ? editingEvent?.venue
-            ? editingEvent.venue
-            : editingEvent?.venueId || editingEvent?.venueName
-                ? {
-                    id: editingEvent.venueId,
-                    officialName: editingEvent.venueName,
-                    latitude: editingEvent.latitude,
-                    longitude: editingEvent.longitude,
-                }
-                : null
-        : null;
-
-    // Form fields (initialized from editingEvent in edit mode, or browser sessionStorage draft in create mode)
-    const [title, setTitle] = useState(
-        isEditMode ? (editingEvent?.title ?? '') : (initialDraft.current?.title ?? '')
-    );
-    const [date, setDate] = useState(
-        isEditMode
-            ? toLocalDateStr(
-                editingEvent?.startTime || editingEvent?.openingTime || editingEvent?.endTime,
-                editingEvent?.date
-            ) || initialDate || ''
-            : initialDraft.current?.date || initialDate || ''
-    );
-    const [doorsOpen, setDoorsOpen] = useState(
-        isEditMode ? toLocalTimeStr(editingEvent?.openingTime) : (initialDraft.current?.doorsOpen ?? '')
-    );
-    const [startTime, setStartTime] = useState(
-        isEditMode ? toLocalTimeStr(editingEvent?.startTime) : (initialDraft.current?.startTime ?? '')
-    );
-    const [endTime, setEndTime] = useState(
-        isEditMode ? toLocalTimeStr(editingEvent?.endTime) : (initialDraft.current?.endTime ?? '')
-    );
-    const [venueId, setVenueId] = useState(
-        isEditMode ? (initialEditVenue?.id ?? '') : (initialDraft.current?.venueId ?? '')
-    );
-    const [venueQuery, setVenueQuery] = useState(
-        isEditMode ? (initialEditVenue?.officialName ?? '') : (initialDraft.current?.venueQuery ?? '')
-    );
-    const [selectedVenue, setSelectedVenue] = useState<VenueSummary | null>(
-        isEditMode ? initialEditVenue : (initialDraft.current?.selectedVenue ?? null)
-    );
-    const [selectedArtists, setSelectedArtists] = useState<ArtistSummary[]>(
-        isEditMode
-            ? Array.isArray(editingEvent?.artists)
-                ? editingEvent!.artists!
-                : []
-            : Array.isArray(initialDraft.current?.selectedArtists)
-                ? initialDraft.current!.selectedArtists
-                : []
-    );
-    const [links, setLinks] = useState<string[]>(
-        isEditMode
-            ? Array.isArray(editingEvent?.relatedLinks) && editingEvent!.relatedLinks!.length > 0
-                ? editingEvent!.relatedLinks!
-                : ['']
-            : Array.isArray(initialDraft.current?.links) && initialDraft.current!.links.length > 0
-                ? initialDraft.current!.links
-                : ['']
+    const [initialState] = useState<EventFormDraft>(() =>
+        buildInitialFormState(editingEvent, eventDetail, initialDate)
     );
 
-    const { data: eventDetail, isFetching: isLoadingEventDetail } = useGetEventsEventId(
-        editingEvent?.id || '',
-        {
-            query: {
-                enabled: isEditMode && Boolean(editingEvent?.id),
-            },
-        }
-    );
-
-    // Populate full event details (openingTime, venue, artists, relatedLinks) once loaded in edit mode
-    useEffect(() => {
-        if (!isEditMode || !eventDetail || !editingEvent?.id) return;
-        if (populatedDetailIdRef.current === editingEvent.id) return;
-        populatedDetailIdRef.current = editingEvent.id;
-
-        if (eventDetail.title !== undefined) {
-            setTitle(eventDetail.title);
-        }
-        const detailDate = toLocalDateStr(
-            eventDetail.startTime || eventDetail.openingTime || eventDetail.endTime,
-            eventDetail.date
-        );
-        if (detailDate) {
-            setDate(detailDate);
-        }
-        setDoorsOpen(toLocalTimeStr(eventDetail.openingTime));
-        setStartTime(toLocalTimeStr(eventDetail.startTime));
-        setEndTime(toLocalTimeStr(eventDetail.endTime));
-        if (eventDetail.venue) {
-            setSelectedVenue(eventDetail.venue);
-            setVenueId(eventDetail.venue.id ?? '');
-            setVenueQuery(eventDetail.venue.officialName ?? '');
-        }
-        if (Array.isArray(eventDetail.artists)) {
-            setSelectedArtists(eventDetail.artists);
-        }
-        if (Array.isArray(eventDetail.relatedLinks) && eventDetail.relatedLinks.length > 0) {
-            setLinks(eventDetail.relatedLinks);
-        } else {
-            setLinks(['']);
-        }
-    }, [isEditMode, eventDetail, editingEvent?.id]);
+    // Form fields (initialized from editingEvent/eventDetail in edit mode, or browser sessionStorage draft in create mode)
+    const [title, setTitle] = useState(initialState.title);
+    const [date, setDate] = useState(initialState.date);
+    const [doorsOpen, setDoorsOpen] = useState(initialState.doorsOpen);
+    const [startTime, setStartTime] = useState(initialState.startTime);
+    const [endTime, setEndTime] = useState(initialState.endTime);
+    const [venueId, setVenueId] = useState(initialState.venueId);
+    const [venueQuery, setVenueQuery] = useState(initialState.venueQuery);
+    const [selectedVenue, setSelectedVenue] = useState<VenueSummary | null>(initialState.selectedVenue);
+    const [selectedArtists, setSelectedArtists] = useState<ArtistSummary[]>(initialState.selectedArtists);
+    const [links, setLinks] = useState<string[]>(initialState.links);
 
     // Venue autocomplete & New Venue sub-pane state
     const [isVenueDropdownOpen, setIsVenueDropdownOpen] = useState(false);
     const [isVenueComposing, setIsVenueComposing] = useState(false);
-    const [venueHighlightedIndex, setVenueHighlightedIndex] = useState(-1);
+    const [venueHighlight, setVenueHighlight] = useState<{ query: string; index: number }>({
+        query: '',
+        index: -1,
+    });
     const [isCreatingVenue, setIsCreatingVenue] = useState(false);
     const [pendingVenueName, setPendingVenueName] = useState('');
 
@@ -206,7 +354,10 @@ export default function EventFormPane({ editingEvent, initialDate, onCreated, on
     const [artistQuery, setArtistQuery] = useState('');
     const [isArtistDropdownOpen, setIsArtistDropdownOpen] = useState(false);
     const [isArtistComposing, setIsArtistComposing] = useState(false);
-    const [artistHighlightedIndex, setArtistHighlightedIndex] = useState(-1);
+    const [artistHighlight, setArtistHighlight] = useState<{ query: string; index: number }>({
+        query: '',
+        index: -1,
+    });
     const [isCreatingArtist, setIsCreatingArtist] = useState(false);
     const [pendingArtistName, setPendingArtistName] = useState('');
 
@@ -307,13 +458,19 @@ export default function EventFormPane({ editingEvent, initialDate, onCreated, on
     const showAddArtistOption = shouldSearchArtists && !isSearchingArtists && !hasExactArtistMatch;
     const totalArtistDropdownOptions = artistResults.length + (showAddArtistOption ? 1 : 0);
 
-    useEffect(() => {
-        setVenueHighlightedIndex(-1);
-    }, [debouncedVenueQuery]);
+    const venueHighlightedIndex =
+        venueHighlight.query === debouncedVenueQuery &&
+        venueHighlight.index >= 0 &&
+        venueHighlight.index < totalVenueDropdownOptions
+            ? venueHighlight.index
+            : -1;
 
-    useEffect(() => {
-        setArtistHighlightedIndex(-1);
-    }, [debouncedArtistQuery]);
+    const artistHighlightedIndex =
+        artistHighlight.query === debouncedArtistQuery &&
+        artistHighlight.index >= 0 &&
+        artistHighlight.index < totalArtistDropdownOptions
+            ? artistHighlight.index
+            : -1;
 
     useEffect(() => {
         const handleClickOutside = (event: MouseEvent) => {
@@ -332,6 +489,7 @@ export default function EventFormPane({ editingEvent, initialDate, onCreated, on
     const handleVenueInputChange = (value: string) => {
         setVenueQuery(value);
         setIsVenueDropdownOpen(true);
+        setVenueHighlight({ query: '', index: -1 });
         if (selectedVenue && value !== selectedVenue.officialName) {
             setSelectedVenue(null);
             setVenueId('');
@@ -344,7 +502,7 @@ export default function EventFormPane({ editingEvent, initialDate, onCreated, on
         setVenueId(venue.id);
         setVenueQuery(venue.officialName || '');
         setIsVenueDropdownOpen(false);
-        setVenueHighlightedIndex(-1);
+        setVenueHighlight({ query: '', index: -1 });
     };
 
     const handleClearVenue = () => {
@@ -352,7 +510,7 @@ export default function EventFormPane({ editingEvent, initialDate, onCreated, on
         setVenueId('');
         setVenueQuery('');
         setIsVenueDropdownOpen(false);
-        setVenueHighlightedIndex(-1);
+        setVenueHighlight({ query: '', index: -1 });
     };
 
     const handleOpenCreateVenuePane = () => {
@@ -390,10 +548,16 @@ export default function EventFormPane({ editingEvent, initialDate, onCreated, on
 
         if (e.key === 'ArrowDown') {
             e.preventDefault();
-            setVenueHighlightedIndex((prev) => (prev < totalVenueDropdownOptions - 1 ? prev + 1 : 0));
+            setVenueHighlight({
+                query: debouncedVenueQuery,
+                index: venueHighlightedIndex < totalVenueDropdownOptions - 1 ? venueHighlightedIndex + 1 : 0,
+            });
         } else if (e.key === 'ArrowUp') {
             e.preventDefault();
-            setVenueHighlightedIndex((prev) => (prev > 0 ? prev - 1 : totalVenueDropdownOptions - 1));
+            setVenueHighlight({
+                query: debouncedVenueQuery,
+                index: venueHighlightedIndex > 0 ? venueHighlightedIndex - 1 : totalVenueDropdownOptions - 1,
+            });
         } else if (e.key === 'Enter' && venueHighlightedIndex >= 0 && venueHighlightedIndex < totalVenueDropdownOptions) {
             e.preventDefault();
             if (venueHighlightedIndex < venueResults.length) {
@@ -410,6 +574,7 @@ export default function EventFormPane({ editingEvent, initialDate, onCreated, on
     const handleArtistInputChange = (value: string) => {
         setArtistQuery(value);
         setIsArtistDropdownOpen(true);
+        setArtistHighlight({ query: '', index: -1 });
     };
 
     const handleSelectArtist = (artist: ArtistSummary) => {
@@ -420,7 +585,7 @@ export default function EventFormPane({ editingEvent, initialDate, onCreated, on
         }
         setArtistQuery('');
         setIsArtistDropdownOpen(false);
-        setArtistHighlightedIndex(-1);
+        setArtistHighlight({ query: '', index: -1 });
     };
 
     const handleRemoveArtist = (artistId?: string) => {
@@ -463,10 +628,16 @@ export default function EventFormPane({ editingEvent, initialDate, onCreated, on
 
         if (e.key === 'ArrowDown') {
             e.preventDefault();
-            setArtistHighlightedIndex((prev) => (prev < totalArtistDropdownOptions - 1 ? prev + 1 : 0));
+            setArtistHighlight({
+                query: debouncedArtistQuery,
+                index: artistHighlightedIndex < totalArtistDropdownOptions - 1 ? artistHighlightedIndex + 1 : 0,
+            });
         } else if (e.key === 'ArrowUp') {
             e.preventDefault();
-            setArtistHighlightedIndex((prev) => (prev > 0 ? prev - 1 : totalArtistDropdownOptions - 1));
+            setArtistHighlight({
+                query: debouncedArtistQuery,
+                index: artistHighlightedIndex > 0 ? artistHighlightedIndex - 1 : totalArtistDropdownOptions - 1,
+            });
         } else if (e.key === 'Enter' && artistHighlightedIndex >= 0 && artistHighlightedIndex < totalArtistDropdownOptions) {
             e.preventDefault();
             if (artistHighlightedIndex < artistResults.length) {
@@ -529,98 +700,53 @@ export default function EventFormPane({ editingEvent, initialDate, onCreated, on
             relatedLinks: links.filter((l) => l.trim() !== ''),
         };
 
-        try {
-            if (isEditMode && editingEvent?.id && isModificationRequestMode) {
-                const orig = eventDetail || editingEvent;
-                const proposedData: Record<string, unknown> = {};
+        const editEventId = editingEvent?.id;
+        const submitMode =
+            isEditMode && editEventId && isModificationRequestMode
+                ? 'modRequest'
+                : isEditMode && editEventId
+                    ? 'update'
+                    : 'create';
 
-                const origTitle = (orig?.title ?? '').trim();
-                if (title.trim() !== origTitle) {
-                    proposedData.title = title.trim();
-                }
+        let proposedData: Record<string, unknown> | null = null;
+        if (submitMode === 'modRequest' && editingEvent) {
+            proposedData = buildEventModificationProposedData({
+                editingEvent,
+                eventDetail,
+                title,
+                date,
+                doorsOpen,
+                startTime,
+                endTime,
+                venueId,
+                venueQuery,
+                selectedVenue,
+                selectedArtists,
+                artistIds,
+                links,
+            });
+            if (Object.keys(proposedData).length === 0) {
+                toast.info(t('modRequest.noChanges', '변경된 내용이 없습니다.'));
+                return;
+            }
+        }
 
-                const origDate = toLocalDateStr(
-                    orig?.startTime || orig?.openingTime || orig?.endTime,
-                    orig?.date
-                );
-                if (date !== origDate) {
-                    proposedData.date = date;
-                }
+        const failMessage =
+            submitMode === 'modRequest'
+                ? t('modRequest.actionFailed', '요청 처리에 실패했습니다.')
+                : submitMode === 'update'
+                    ? t('event.updateFail', '이벤트 수정에 실패했습니다.')
+                    : t('event.createFail', '이벤트 등록에 실패했습니다.');
 
-                const origDoorsOpen = toLocalTimeStr(orig?.openingTime);
-                if (doorsOpen !== origDoorsOpen) {
-                    proposedData.openingTime = doorsOpen;
-                }
+        const fallbackLat = selectedVenue?.latitude;
+        const fallbackLng = selectedVenue?.longitude;
 
-                const origStartTime = toLocalTimeStr(orig?.startTime);
-                if (startTime !== origStartTime) {
-                    proposedData.startTime = startTime;
-                }
-
-                const origEndTime = toLocalTimeStr(orig?.endTime);
-                if (endTime !== origEndTime) {
-                    proposedData.endTime = endTime;
-                }
-
-                const origVenueId =
-                    eventDetail?.venue?.id ??
-                    editingEvent?.venue?.id ??
-                    editingEvent?.venueId ??
-                    '';
-                if (venueId !== origVenueId) {
-                    proposedData.venueId = venueId;
-                    const vName = selectedVenue?.officialName || venueQuery.trim();
-                    if (vName) {
-                        proposedData.venueName = vName;
-                    }
-                }
-
-                const origArtists = Array.isArray(eventDetail?.artists)
-                    ? eventDetail.artists
-                    : Array.isArray(editingEvent?.artists)
-                        ? editingEvent.artists
-                        : [];
-                const origArtistIds = origArtists
-                    .map((a) => a.id)
-                    .filter((id): id is string => Boolean(id));
-                const sortedOrigArtists = [...origArtistIds].sort();
-                const sortedNextArtists = [...artistIds].sort();
-                if (
-                    sortedOrigArtists.length !== sortedNextArtists.length ||
-                    sortedOrigArtists.some((id, idx) => id !== sortedNextArtists[idx])
-                ) {
-                    proposedData.artistIds = artistIds;
-                    proposedData.artistNames = selectedArtists
-                        .map((a) => a.officialName)
-                        .filter((name): name is string => Boolean(name));
-                }
-
-                const origLinks = (
-                    Array.isArray(eventDetail?.relatedLinks)
-                        ? eventDetail.relatedLinks
-                        : Array.isArray(editingEvent?.relatedLinks)
-                            ? editingEvent.relatedLinks
-                            : []
-                )
-                    .map((l) => l.trim())
-                    .filter(Boolean);
-                const cleanedLinks = links.map((l) => l.trim()).filter(Boolean);
-                if (
-                    origLinks.length !== cleanedLinks.length ||
-                    origLinks.some((l, idx) => l !== cleanedLinks[idx])
-                ) {
-                    proposedData.relatedLinks = cleanedLinks;
-                }
-
-                if (Object.keys(proposedData).length === 0) {
-                    toast.info(t('modRequest.noChanges', '변경된 내용이 없습니다.'));
-                    return;
-                }
-
+        if (submitMode === 'modRequest' && editEventId && editingEvent && proposedData) {
+            try {
                 await createModRequest({
                     data: {
                         entityType: 'EVENT',
-                        entityId: editingEvent.id,
+                        entityId: editEventId,
                         proposedData,
                     },
                 });
@@ -628,53 +754,60 @@ export default function EventFormPane({ editingEvent, initialDate, onCreated, on
                     queryClient.invalidateQueries({
                         queryKey: getListModificationRequestsQueryKey({
                             entityType: 'EVENT',
-                            entityId: editingEvent.id,
+                            entityId: editEventId,
                             status: 'PENDING',
                         }),
                     }),
                     queryClient.invalidateQueries({
-                        queryKey: getGetEventsEventIdQueryKey(editingEvent.id),
+                        queryKey: getGetEventsEventIdQueryKey(editEventId),
                     }),
                 ]);
                 toast.success(t('modRequest.created', '수정 요청이 등록되었습니다.'));
                 useEventStore.getState().selectEvent(editingEvent);
                 onClose();
-            } else if (isEditMode && editingEvent?.id) {
-                const updated = await updateEvent({ eventId: editingEvent.id, data: payload });
-                const lat = updated?.venue?.latitude ?? selectedVenue?.latitude;
-                const lng = updated?.venue?.longitude ?? selectedVenue?.longitude;
+            } catch (error: unknown) {
+                toast.apiError(error, failMessage);
+            }
+            return;
+        }
+
+        if (submitMode === 'update' && editEventId) {
+            try {
+                const updated = await updateEvent({ eventId: editEventId, data: payload });
+                const coords = resolveEventCoords(updated, fallbackLat, fallbackLng);
                 toast.success(t('event.updateSuccess', '이벤트가 성공적으로 수정되었습니다.'));
                 useEventStore.getState().clearViewportSuperset();
-                onCreated?.({ date, lat, lng });
+                if (onCreated) {
+                    onCreated({ date, lat: coords.lat, lng: coords.lng });
+                }
                 await Promise.all([
                     queryClient.invalidateQueries({ queryKey: getGetEventsQueryKey() }),
-                    queryClient.invalidateQueries({ queryKey: getGetEventsEventIdQueryKey(editingEvent.id) }),
+                    queryClient.invalidateQueries({ queryKey: getGetEventsEventIdQueryKey(editEventId) }),
                     queryClient.invalidateQueries({ queryKey: getGetUsersMeFollowingArtistsEventsQueryKey() }),
                 ]);
                 onClose();
-            } else {
-                const created = await createEvent({ data: payload });
-                const lat = created?.venue?.latitude ?? selectedVenue?.latitude;
-                const lng = created?.venue?.longitude ?? selectedVenue?.longitude;
-                clearEventFormDraft();
-                toast.success(t('event.createSuccess', '이벤트가 성공적으로 등록되었습니다.'));
-                useEventStore.getState().clearViewportSuperset();
-                onCreated?.({ date, lat, lng });
-                await Promise.all([
-                    queryClient.invalidateQueries({ queryKey: getGetEventsQueryKey() }),
-                    queryClient.invalidateQueries({ queryKey: getGetUsersMeFollowingArtistsEventsQueryKey() }),
-                ]);
-                onClose();
+            } catch (error: unknown) {
+                toast.apiError(error, failMessage);
             }
-        } catch (error: any) {
-            toast.apiError(
-                error,
-                isModificationRequestMode
-                    ? t('modRequest.actionFailed', '요청 처리에 실패했습니다.')
-                    : isEditMode
-                        ? t('event.updateFail', '이벤트 수정에 실패했습니다.')
-                        : t('event.createFail', '이벤트 등록에 실패했습니다.')
-            );
+            return;
+        }
+
+        try {
+            const created = await createEvent({ data: payload });
+            const coords = resolveEventCoords(created, fallbackLat, fallbackLng);
+            clearEventFormDraft();
+            toast.success(t('event.createSuccess', '이벤트가 성공적으로 등록되었습니다.'));
+            useEventStore.getState().clearViewportSuperset();
+            if (onCreated) {
+                onCreated({ date, lat: coords.lat, lng: coords.lng });
+            }
+            await Promise.all([
+                queryClient.invalidateQueries({ queryKey: getGetEventsQueryKey() }),
+                queryClient.invalidateQueries({ queryKey: getGetUsersMeFollowingArtistsEventsQueryKey() }),
+            ]);
+            onClose();
+        } catch (error: unknown) {
+            toast.apiError(error, failMessage);
         }
     };
 
@@ -875,7 +1008,9 @@ export default function EventFormPane({ editingEvent, initialDate, onCreated, on
                                             key={venue.id}
                                             type="button"
                                             onClick={() => handleSelectVenue(venue)}
-                                            onMouseEnter={() => setVenueHighlightedIndex(idx)}
+                                            onMouseEnter={() =>
+                                                setVenueHighlight({ query: debouncedVenueQuery, index: idx })
+                                            }
                                             className={cn(
                                                 "w-full text-left px-2.5 py-1.5 text-xs flex items-start justify-between gap-2 border-b border-border/50 last:border-0 transition-colors",
                                                 venueHighlightedIndex === idx ? "bg-accent text-accent-foreground" : "hover:bg-muted/60"
@@ -900,7 +1035,12 @@ export default function EventFormPane({ editingEvent, initialDate, onCreated, on
                                         <button
                                             type="button"
                                             onClick={handleOpenCreateVenuePane}
-                                            onMouseEnter={() => setVenueHighlightedIndex(venueResults.length)}
+                                            onMouseEnter={() =>
+                                                setVenueHighlight({
+                                                    query: debouncedVenueQuery,
+                                                    index: venueResults.length,
+                                                })
+                                            }
                                             className={cn(
                                                 "w-full text-left px-2.5 py-2 text-xs font-semibold text-primary flex items-center gap-1.5 transition-colors border-t border-border/60 bg-primary/5",
                                                 venueHighlightedIndex === venueResults.length
@@ -1004,7 +1144,9 @@ export default function EventFormPane({ editingEvent, initialDate, onCreated, on
                                                 key={artist.id}
                                                 type="button"
                                                 onClick={() => handleSelectArtist(artist)}
-                                                onMouseEnter={() => setArtistHighlightedIndex(idx)}
+                                                onMouseEnter={() =>
+                                                    setArtistHighlight({ query: debouncedArtistQuery, index: idx })
+                                                }
                                                 className={cn(
                                                     "w-full text-left px-2.5 py-1.5 text-xs flex items-center justify-between gap-2 border-b border-border/50 last:border-0 transition-colors",
                                                     artistHighlightedIndex === idx ? "bg-accent text-accent-foreground" : "hover:bg-muted/60"
@@ -1037,7 +1179,12 @@ export default function EventFormPane({ editingEvent, initialDate, onCreated, on
                                         <button
                                             type="button"
                                             onClick={handleOpenCreateArtistPane}
-                                            onMouseEnter={() => setArtistHighlightedIndex(artistResults.length)}
+                                            onMouseEnter={() =>
+                                                setArtistHighlight({
+                                                    query: debouncedArtistQuery,
+                                                    index: artistResults.length,
+                                                })
+                                            }
                                             className={cn(
                                                 "w-full text-left px-2.5 py-2 text-xs font-semibold text-primary flex items-center gap-1.5 transition-colors border-t border-border/60 bg-primary/5",
                                                 artistHighlightedIndex === artistResults.length

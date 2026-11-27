@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import {
     ChevronDown,
     ChevronUp,
@@ -247,10 +247,38 @@ interface ArtistInfoCardProps {
     onClear?: () => void;
 }
 
+function ArtistProfileAvatar({ src, alt }: { src: string | null; alt: string }) {
+    const [imgError, setImgError] = useState(false);
+
+    return (
+        <div className="w-12 h-12 rounded-full overflow-hidden shrink-0 border border-border bg-primary/10 flex items-center justify-center">
+            {src && !imgError ? (
+                <img
+                    src={src}
+                    alt={alt}
+                    className="w-full h-full object-cover"
+                    onError={() => setImgError(true)}
+                />
+            ) : (
+                <Mic2 className="w-5 h-5 text-primary" />
+            )}
+        </div>
+    );
+}
+
 /**
  * 좌측 사이드바에 선택된 출연자(아티스트)의 상세 정보를 표시하는 카드 컴포넌트
  */
-export function ArtistInfoCard({
+    export function ArtistInfoCard(props: ArtistInfoCardProps) {
+        return (
+            <ArtistInfoCardContent
+                key={`${props.artistId}:${props.defaultCollapsed ?? false}`}
+                {...props}
+            />
+        );
+    }
+
+function ArtistInfoCardContent({
     artistId,
     artist,
     initialName,
@@ -263,16 +291,8 @@ export function ArtistInfoCard({
     const { t } = useTranslation();
     const { isAuthenticated } = useAuth();
     const queryClient = useQueryClient();
-    const [imgError, setImgError] = useState(false);
+    const safeProfileImageUrl = getSafeExternalUrl(artist?.profileImageUrl);
     const [isCollapsed, setIsCollapsed] = useState(defaultCollapsed);
-
-    useEffect(() => {
-        setImgError(false);
-    }, [artistId, artist?.profileImageUrl]);
-
-    useEffect(() => {
-        setIsCollapsed(defaultCollapsed);
-    }, [artistId, defaultCollapsed]);
 
     const { data: followersData } = useGetArtistsArtistIdFollowers(
         artistId,
@@ -346,7 +366,6 @@ export function ArtistInfoCard({
     };
 
     const displayName = artist?.officialName || initialName || '';
-    const safeProfileImageUrl = getSafeExternalUrl(artist?.profileImageUrl);
     const followerCount = Array.isArray(followersData) ? followersData.length : null;
     const followerLabel =
         followerCount === null
@@ -379,18 +398,11 @@ export function ArtistInfoCard({
         >
             <div className="space-y-2.5">
                 <div className="flex items-start gap-3">
-                    <div className="w-12 h-12 rounded-full overflow-hidden shrink-0 border border-border bg-primary/10 flex items-center justify-center">
-                        {safeProfileImageUrl && !imgError ? (
-                            <img
-                                src={safeProfileImageUrl}
-                                alt={displayName}
-                                className="w-full h-full object-cover"
-                                onError={() => setImgError(true)}
-                            />
-                        ) : (
-                            <Mic2 className="w-5 h-5 text-primary" />
-                        )}
-                    </div>
+                    <ArtistProfileAvatar
+                        key={safeProfileImageUrl ?? 'empty'}
+                        src={safeProfileImageUrl}
+                        alt={displayName}
+                    />
 
                     <div className="min-w-0 flex-1 space-y-0.5">
                         <h4 className="text-sm font-bold text-foreground leading-snug break-words">
@@ -644,8 +656,16 @@ interface FollowingArtistsInfoCardProps {
 /**
  * 복수(팔로우한) 출연자 검색 시 좌측 사이드바의 '출연자 정보'를 기본적으로 접힘('접어서 숨김') 상태로 제공하는 카드 컴포넌트
  */
-export function FollowingArtistsInfoCard({
-    resetKey,
+    export function FollowingArtistsInfoCard(props: FollowingArtistsInfoCardProps) {
+        return (
+            <FollowingArtistsInfoCardContent
+                key={`${props.resetKey ?? ''}:${props.defaultCollapsed ?? true}`}
+                {...props}
+            />
+        );
+    }
+
+function FollowingArtistsInfoCardContent({
     defaultCollapsed = true,
     onSelectArtist,
 }: FollowingArtistsInfoCardProps) {
@@ -654,10 +674,6 @@ export function FollowingArtistsInfoCard({
     const queryClient = useQueryClient();
     const [isCollapsed, setIsCollapsed] = useState(defaultCollapsed);
     const [unfollowingId, setUnfollowingId] = useState<string | null>(null);
-
-    useEffect(() => {
-        setIsCollapsed(defaultCollapsed);
-    }, [resetKey, defaultCollapsed]);
 
     const {
         data: rawFollowingArtists,

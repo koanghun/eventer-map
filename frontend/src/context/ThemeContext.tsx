@@ -13,19 +13,34 @@ interface ThemeProviderProps {
     children: React.ReactNode;
 }
 
+        function getInitialTheme(): Theme {
+            try {
+                const savedTheme = localStorage.getItem('theme');
+    return savedTheme === 'light' || savedTheme === 'dark' ? savedTheme : 'dark';
+} catch {
+    return 'dark';
+}
+}
+
+function saveTheme(theme: Theme): void {
+    try {
+        localStorage.setItem('theme', theme);
+    } catch {
+        // Ignore storage errors (e.g. private browsing / quota exceeded)
+    }
+}
+
 export function ThemeProvider({ children }: ThemeProviderProps) {
-    const [theme, setTheme] = useState<Theme>(() => {
-        const savedTheme = localStorage.getItem('theme');
-        return (savedTheme as Theme) || 'dark';
-    });
+    const [theme, setTheme] = useState<Theme>(getInitialTheme);
 
     useEffect(() => {
         document.documentElement.setAttribute('data-theme', theme);
-        localStorage.setItem('theme', theme);
     }, [theme]);
 
     const toggleTheme = () => {
-        setTheme(prev => prev === 'light' ? 'dark' : 'light');
+        const next: Theme = theme === 'light' ? 'dark' : 'light';
+        setTheme(next);
+        saveTheme(next);
     };
 
     return (

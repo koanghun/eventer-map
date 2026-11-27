@@ -1,0 +1,240 @@
+import { act, fireEvent, render, screen } from '@testing-library/react';
+import '@testing-library/jest-dom';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { I18nextProvider } from 'react-i18next';
+import i18n from '../i18n/config';
+import { useEventStore } from '../store/useEventStore';
+import MapPage from './MapPage';
+
+let mockSearchString = '';
+let mockSetSearchParamsListener: ((next: URLSearchParams) => void) | null = null;
+let mockIsAuthenticated = true;
+
+jest.mock('react-router-dom', () => ({
+    useSearchParams: () => {
+        const React = require('react');
+        const [params, setParams] = React.useState(() => new URLSearchParams(mockSearchString));
+        const update = (next: URLSearchParams | string) => {
+            const resolved = next instanceof URLSearchParams ? new URLSearchParams(next) : new URLSearchParams(next);
+            mockSearchString = resolved.toString();
+            setParams(resolved);
+        };
+        mockSetSearchParamsListener = update;
+        return [params, update] as const;
+    },
+}));
+
+jest.mock('../context/AuthContext', () => ({
+    useAuth: () => ({
+        isAuthenticated: mockIsAuthenticated,
+        isLoading: false,
+        user: mockIsAuthenticated ? { id: 'user-1', role: 'USER' } : null,
+    }),
+}));
+
+jest.mock('../api/generated/events/events', () => ({
+    ...jest.requireActual('../api/generated/events/events'),
+    useGetEvents: () => ({
+        data: { events: [], hasMore: false },
+        isLoading: false,
+        isPlaceholderData: false,
+    }),
+    useDeleteEventsEventId: () => ({ mutate: jest.fn(), isPending: false }),
+}));
+
+jest.mock('../api/generated/artists/artists', () => ({
+    ...jest.requireActual('../api/generated/artists/artists'),
+    useGetArtistsArtistId: () => ({ data: undefined, isLoading: false, isError: false, refetch: jest.fn() }),
+}));
+
+jest.mock('../api/generated/venues/venues', () => ({
+    ...jest.requireActual('../api/generated/venues/venues'),
+    useGetVenuesVenueId: () => ({ data: undefined, isLoading: false, isError: false, refetch: jest.fn() }),
+}));
+
+jest.mock('../components/common/DatePicker', () => () => <div data-testid="date-picker" />);
+jest.mock('../components/events/ArtistSearch', () => () => <div data-testid="artist-search" />);
+jest.mock('../components/events/EntityInfoCard', () => ({
+    ArtistInfoCard: () => <div data-testid="artist-info" />,
+    FollowingArtistsInfoCard: () => <div data-testid="following-info" />,
+    VenueInfoCard: () => <div data-testid="venue-info" />,
+}));
+jest.mock('../components/events/EventList', () => () => <div data-testid="event-list" />);
+jest.mock('../components/map/EventMap', () => () => <div data-testid="event-map" />);
+jest.mock('../components/events/EventFormPane', () => ({
+    editingEvent,
+    onClose,
+}: {
+    editingEvent?: { id?: string } | null;
+    onClose: () => void;
+}) => (
+    <div data-testid="event-form-pane" data-editing-id={editingEvent?.id ?? ''}>
+        <button type="button" onClick={onClose}>
+            close-form
+        </button>
+    </div>
+));
+jest.mock('../components/events/EventDetailPane', () => ({
+    onEdit,
+}: {
+    onEdit?: () => void;
+}) => (
+    <div data-testid="event-detail-pane">
+        {onEdit && (
+            <button type="button" onClick={onEdit}>
+                edit-event
+            </button>
+        )}
+    </div>
+));
+
+describe('MapPage form visibility invariants', () => {
+    beforeEach(async () => {
+        jest.clearAllMocks();
+        mockSearchString = '';
+        mockSetSearchParamsListener = null;
+        mockIsAuthenticated = true;
+        await i18n.changeLanguage('ko');
+        useEventStore.setState({
+            selectedEvent: null,
+            selectionSeq: 0,
+            mapBounds: null,
+            viewportBounds: null,
+            mapCenterTarget: null,
+        });
+    });
+
+    const renderMapPage = (initialSearch = '') => {
+        mockSearchString = initialSearch;
+        const queryClient = new QueryClient({
+            defaultOptions: { queries: { retry: false } },
+        });
+        const renderTree = () => (
+            <QueryClientProvider client={queryClient}>
+                <I18nextProvider i18n={i18n}>
+                    <MapPage />
+                </I18nextProvider>
+            </QueryClientProvider>
+        );
+        const utils = render(renderTree());
+        return {
+            ...utils,
+            rerenderPage: () => utils.rerender(renderTree()),
+        };
+    };
+
+    it('closes an open form immediately when switching to a personal filter and allows opening a form while inside one', () => {
+        renderMapPage('');
+
+        fireEvent.click(screen.getByRole('button', { name: /새 이벤트/ }));
+        expect(screen.getByTestId('event-form-pane')).toBeInTheDocument();
+
+        // Switching to a personal filter closes the form immediately
+        act(() => {
+            mockSetSearchParamsListener?.(new URLSearchParams('myAction=bookmarked'));
+        });
+        expect(screen.queryByTestId('event-form-pane')).not.toBeInTheDocument();
+
+        // Clicking "+ 새 이벤트" while already inside the personal filter still opens the form
+        fireEvent.click(screen.getByRole('button', { name: /새 이벤트/ }));
+        expect(screen.getByTestId('event-form-pane')).toBeInTheDocument();
+
+        // Closing the form and clearing the personal filter does not reopen it
+        fireEvent.click(screen.getByRole('button', { name: 'close-form' }));
+        expect(screen.queryByTestId('event-form-pane')).not.toBeInTheDocument();
+
+        act(() => {
+            mockSetSearchParamsListener?.(new URLSearchParams(''));
+        });
+        expect(screen.queryByTestId('event-form-pane')).not.toBeInTheDocument();
+    });
+
+    it('does not resurrect a closed form when returning from myAction=bookmarked back to / without clicking close', () => {
+        renderMapPage('');
+
+        fireEvent.click(screen.getByRole('button', { name: /새 이벤트/ }));
+        expect(screen.getByTestId('event-form-pane')).toBeInTheDocument();
+
+        act(() => {
+            mockSetSearchParamsListener?.(new URLSearchParams('myAction=bookmarked'));
+        });
+        expect(screen.queryByTestId('event-form-pane')).not.toBeInTheDocument();
+
+        // Returning to / (e.g., browser back) must keep the form closed
+        act(() => {
+            mockSetSearchParamsListener?.(new URLSearchParams(''));
+        });
+        expect(screen.queryByTestId('event-form-pane')).not.toBeInTheDocument();
+    });
+
+    it('does not resurrect a closed form when cycling myAction=bookmarked -> attending -> bookmarked', () => {
+        renderMapPage('myAction=bookmarked');
+
+        fireEvent.click(screen.getByRole('button', { name: /새 이벤트/ }));
+        expect(screen.getByTestId('event-form-pane')).toBeInTheDocument();
+
+        act(() => {
+            mockSetSearchParamsListener?.(new URLSearchParams('myAction=attending'));
+        });
+        expect(screen.queryByTestId('event-form-pane')).not.toBeInTheDocument();
+
+        act(() => {
+            mockSetSearchParamsListener?.(new URLSearchParams('myAction=bookmarked'));
+        });
+        expect(screen.queryByTestId('event-form-pane')).not.toBeInTheDocument();
+    });
+
+    it('supports selectEvent -> onEdit -> select another event -> clearSelection without freezing or reopening form', () => {
+        renderMapPage('');
+
+        act(() => {
+            useEventStore.getState().selectEvent({ id: 'evt-1', title: 'Live 1' });
+        });
+        expect(screen.getByTestId('event-detail-pane')).toBeInTheDocument();
+
+        fireEvent.click(screen.getByRole('button', { name: 'edit-event' }));
+        expect(screen.getByTestId('event-form-pane')).toHaveAttribute('data-editing-id', 'evt-1');
+
+        act(() => {
+            useEventStore.getState().selectEvent({ id: 'evt-2', title: 'Live 2' });
+        });
+        expect(screen.queryByTestId('event-form-pane')).not.toBeInTheDocument();
+        expect(screen.getByTestId('event-detail-pane')).toBeInTheDocument();
+
+        act(() => {
+            useEventStore.getState().clearSelection();
+        });
+        expect(screen.queryByTestId('event-detail-pane')).not.toBeInTheDocument();
+        expect(screen.queryByTestId('event-form-pane')).not.toBeInTheDocument();
+    });
+
+    it('closes an open form on logout and never resurrects a hidden form on / -> bookmarked -> logout', () => {
+        const { rerenderPage } = renderMapPage('');
+
+        // Direct logout while form is open at /
+        fireEvent.click(screen.getByRole('button', { name: /새 이벤트/ }));
+        expect(screen.getByTestId('event-form-pane')).toBeInTheDocument();
+
+        mockIsAuthenticated = false;
+        rerenderPage();
+        expect(screen.queryByTestId('event-form-pane')).not.toBeInTheDocument();
+
+        // Log back in: previously closed form stays closed
+        mockIsAuthenticated = true;
+        rerenderPage();
+        expect(screen.queryByTestId('event-form-pane')).not.toBeInTheDocument();
+
+        // Open form at / -> switch to bookmarked -> logout (resets personalFilterKey to '') -> must stay closed
+        fireEvent.click(screen.getByRole('button', { name: /새 이벤트/ }));
+        expect(screen.getByTestId('event-form-pane')).toBeInTheDocument();
+
+        act(() => {
+            mockSetSearchParamsListener?.(new URLSearchParams('myAction=bookmarked'));
+        });
+        expect(screen.queryByTestId('event-form-pane')).not.toBeInTheDocument();
+
+        mockIsAuthenticated = false;
+        rerenderPage();
+        expect(screen.queryByTestId('event-form-pane')).not.toBeInTheDocument();
+    });
+});

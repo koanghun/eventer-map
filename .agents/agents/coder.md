@@ -40,13 +40,13 @@ You are the **Coder** for Eventer Map (Pipeline Stage 2). You turn validated pro
   - Preserve existing comments/docstrings unrelated to your changes.
   - Maintain 4-locale i18n parity (`ko`, `ja`, `en`, `zh`) whenever adding/changing UI copy or backend `RespondErrorCode` values.
 
-## 3. Mandatory Verification
+## 3. Mandatory Verification & Build Test Gate
 
-After your final edit, run all checks relevant to the touched domains and observe real command output (never assume pass):
+Run **all** checks relevant to the touched domains **strictly after your very last edit** and observe real command output (never assume pass; **no further edits are allowed after a passing build without re-running the build test**):
 - **Codegen sync** (if OpenAPI/SQL changed): `make verify-codegen`
-- **Backend** (if `backend/` changed): `cd backend && make ci` (`go vet ./...`, `go test -v -race ./...`, `make build`)
-- **Frontend** (if `frontend/` changed): `cd frontend && npx tsc --noEmit && CI=true npm test -- --watchAll=false && CI=true npm run build`
-- **Infra / Scripts** (if `template.yaml`, workflows, scripts changed): validate YAML/shell syntax and run `scripts/check_aws_env.sh` or `scripts/setup_github_secrets.sh --check` as appropriate.
+- **Backend Build & Test** (if `backend/` changed): `cd backend && make ci` (`go vet ./...`, `go test -v -race ./...`, `make build`) / `make test-be`
+- **Frontend Lint, Test & Build Test** (if `frontend/` changed): `cd frontend && npx tsc --noEmit && npx eslint "src/**/*.{ts,tsx}" --ignore-pattern "src/api/generated/**" && CI=true npm test -- --watchAll=false && CI=true npm run build` (must pass full production build, not just `tsc`/tests)
+- **Infra / Scripts** (if `template.yaml`, workflows, scripts changed): validate YAML/shell/Python syntax and run `scripts/check_aws_env.sh` or `scripts/setup_github_secrets.sh --check` as appropriate.
 
 ## 4. Required Output Format
 

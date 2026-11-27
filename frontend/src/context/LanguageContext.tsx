@@ -1,7 +1,6 @@
-import { createContext, useContext, useState, useEffect, ReactNode } from 'react';
+import { createContext, useContext, useState, ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-
-type Language = 'ko' | 'ja' | 'en' | 'zh';
+import { getInitialLanguage, saveLanguage, type Language } from '../i18n/config';
 
 interface LanguageContextType {
     language: Language;
@@ -16,20 +15,12 @@ interface LanguageProviderProps {
 
 export function LanguageProvider({ children }: LanguageProviderProps) {
     const { i18n } = useTranslation();
-    const [language, setLanguage] = useState<Language>(() => {
-        // localStorage에서 저장된 언어 불러오기, 없으면 일본어 기본값
-        const savedLang = localStorage.getItem('language') as Language;
-        return savedLang || 'ja';
-    });
-
-    useEffect(() => {
-        // 언어 변경 시 i18n과 localStorage 업데이트
-        i18n.changeLanguage(language);
-        localStorage.setItem('language', language);
-    }, [language, i18n]);
+    const [language, setLanguage] = useState<Language>(() => getInitialLanguage());
 
     const changeLanguage = (lang: Language) => {
         setLanguage(lang);
+        saveLanguage(lang);
+        void i18n.changeLanguage(lang);
     };
 
     return (

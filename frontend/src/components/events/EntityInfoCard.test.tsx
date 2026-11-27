@@ -101,5 +101,113 @@ describe('EntityInfoCard collapse behavior for single vs multiple artists', () =
         expect(toggleBtn).toHaveAttribute('aria-expanded', 'false');
         expect(screen.queryByText('YOASOBI')).not.toBeInTheDocument();
     });
-});
+
+    it('resets ArtistInfoCard collapse and image error state immediately when artist props change', () => {
+        const { rerender } = renderWithProviders(
+            <ArtistInfoCard
+                artistId="artist-1"
+                artist={{
+                    id: 'artist-1',
+                    officialName: 'YOASOBI',
+                    profileImageUrl: 'https://example.com/broken.jpg',
+                    status: 'APPROVED',
+                } as any}
+                isLoading={false}
+                isError={false}
+            />
+        );
+
+        const img = screen.getByRole('img', { name: 'YOASOBI' });
+        fireEvent.error(img);
+        expect(screen.queryByRole('img', { name: 'YOASOBI' })).not.toBeInTheDocument();
+
+        const toggleBtn = screen.getByRole('button', { name: /출연자 정보/ });
+        fireEvent.click(toggleBtn);
+        expect(toggleBtn).toHaveAttribute('aria-expanded', 'false');
+
+        const queryClient = new QueryClient();
+        rerender(
+            <QueryClientProvider client={queryClient}>
+                <I18nextProvider i18n={i18n}>
+                    <ArtistInfoCard
+                        artistId="artist-2"
+                        artist={{
+                            id: 'artist-2',
+                            officialName: 'Perfume',
+                            profileImageUrl: 'https://example.com/perfume.jpg',
+                            status: 'APPROVED',
+                        } as any}
+                        isLoading={false}
+                        isError={false}
+                    />
+                </I18nextProvider>
+            </QueryClientProvider>
+        );
+
+        expect(screen.getByRole('button', { name: /출연자 정보/ })).toHaveAttribute('aria-expanded', 'true');
+        expect(screen.getByRole('img', { name: 'Perfume' })).toHaveAttribute(
+            'src',
+            'https://example.com/perfume.jpg'
+        );
+
+        // Returning to artist-1 (A -> B -> A) must NOT resurrect stale collapsed/imgError state
+        rerender(
+            <QueryClientProvider client={queryClient}>
+                <I18nextProvider i18n={i18n}>
+                    <ArtistInfoCard
+                        artistId="artist-1"
+                        artist={{
+                            id: 'artist-1',
+                            officialName: 'YOASOBI',
+                            profileImageUrl: 'https://example.com/broken.jpg',
+                            status: 'APPROVED',
+                        } as any}
+                        isLoading={false}
+                        isError={false}
+                    />
+                </I18nextProvider>
+            </QueryClientProvider>
+        );
+
+        expect(screen.getByRole('button', { name: /출연자 정보/ })).toHaveAttribute('aria-expanded', 'true');
+        expect(screen.getByRole('img', { name: 'YOASOBI' })).toHaveAttribute(
+            'src',
+            'https://example.com/broken.jpg'
+        );
+    });
+
+        it('resets FollowingArtistsInfoCard collapse state when resetKey changes and cycles A -> B -> A', () => {
+            const { rerender } = renderWithProviders(
+                <FollowingArtistsInfoCard resetKey="following-1" />
+            );
+
+            const toggleBtn = screen.getByRole('button', { name: /출연자 정보/ });
+            expect(toggleBtn).toHaveAttribute('aria-expanded', 'false');
+
+            fireEvent.click(toggleBtn);
+            expect(toggleBtn).toHaveAttribute('aria-expanded', 'true');
+
+            const queryClient = new QueryClient();
+            rerender(
+                <QueryClientProvider client={queryClient}>
+                    <I18nextProvider i18n={i18n}>
+                        <FollowingArtistsInfoCard resetKey="following-2" />
+                    </I18nextProvider>
+                </QueryClientProvider>
+            );
+
+            expect(screen.getByRole('button', { name: /출연자 정보/ })).toHaveAttribute('aria-expanded', 'false');
+
+            // Returning to following-1 must stay collapsed (no ghost resurrection)
+            rerender(
+                <QueryClientProvider client={queryClient}>
+                    <I18nextProvider i18n={i18n}>
+                        <FollowingArtistsInfoCard resetKey="following-1" />
+                    </I18nextProvider>
+                </QueryClientProvider>
+            );
+
+            expect(screen.getByRole('button', { name: /출연자 정보/ })).toHaveAttribute('aria-expanded', 'false');
+        });
+    });
 

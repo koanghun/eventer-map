@@ -12,7 +12,7 @@ interface MapBounds {
     maxLng: number;
 }
 
-interface VenueDraftLocation {
+export interface VenueDraftLocation {
     lat: number;
     lng: number;
     address?: string;
@@ -85,6 +85,7 @@ function isSameBounds(a: MapBounds | null, b: MapBounds | null): boolean {
 
 interface EventState {
     selectedEvent: EventSummary | null;
+    selectionSeq: number;
     mapBounds: MapBounds | null;
     viewportBounds: MapBounds | null;
     mapZoom: number;
@@ -115,6 +116,7 @@ interface EventState {
  */
 export const useEventStore = create<EventState>((set) => ({
     selectedEvent: null,
+    selectionSeq: 0,
     mapBounds: null,
     viewportBounds: null,
     mapZoom: 12,
@@ -124,7 +126,11 @@ export const useEventStore = create<EventState>((set) => ({
     mapCenterTarget: null,
     isPickingVenueLocation: false,
     venueDraftLocation: null,
-    selectEvent: (event) => set({ selectedEvent: event }),
+    selectEvent: (event) =>
+        set((state) => ({
+            selectedEvent: event,
+            selectionSeq: event ? state.selectionSeq + 1 : state.selectionSeq,
+        })),
     clearSelection: () => set({ selectedEvent: null }),
     setMapCenterTarget: (target) => set({ mapCenterTarget: target }),
     setIsPickingVenueLocation: (picking) => set({ isPickingVenueLocation: picking }),

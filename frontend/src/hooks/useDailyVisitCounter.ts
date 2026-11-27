@@ -1,41 +1,95 @@
-import { useState, useEffect } from 'react';
-import { useGetVisits, usePostVisits } from '../api/generated/system/system';
+import { useEffect, useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
+import {
+    getGetVisitsQueryKey,
+    postVisits,
+    useGetVisits,
+} from '../api/generated/system/system';
+import type { PostVisits200 } from '../api/generated/model';
 
-export const useDailyVisitCounter = () => {
-    const [visitCount, setVisitCount] = useState<number>(0);
-    const { refetch: getVisits } = useGetVisits({
-        query: {
-            enabled: false,
+        function getTodaySessionKey(): string {
+        const today = new Date().toISOString().split('T')[0];
+        return `hasVisited_${today}`;
+    }
+
+function readVisitedToday(sessionKey: string): boolean {
+            try {
+                return sessionStorage.getItem(sessionKey) === 'true';
+            } catch {
+                return false;
+            }
         }
+
+function markVisitedToday(sessionKey: string): void {
+            try {
+                sessionStorage.setItem(sessionKey, 'true');
+            } catch {
+                // Ignore storage errors (e.g. private browsing / quota exceeded)
+            }
+        }
+
+const visitPostByDay = new Map<string, Promise<PostVisits200>>();
+
+    export function resetDailyVisitCounterState(): void {
+        visitPostByDay.clear();
+    }
+
+    function recordVisitOnce(sessionKey: string): Promise<PostVisits200> {
+        const existing = visitPostByDay.get(sessionKey);
+        if (existing) {
+            return existing;
+        }
+
+        const request = postVisits()
+            .then((res) => {
+                markVisitedToday(sessionKey);
+                return res;
+            })
+            .catch((err) => {
+                visitPostByDay.delete(sessionKey);
+                throw err;
+            });
+
+        visitPostByDay.set(sessionKey, request);
+        return request;
+    }
+
+    export const useDailyVisitCounter = (): number => {
+        const queryClient = useQueryClient();
+        const [{ sessionKey, hasVisitedOnMount }] = useState(() => {
+            const key = getTodaySessionKey();
+            return {
+                sessionKey: key,
+                hasVisitedOnMount: readVisitedToday(key),
+            };
+        });
+
+        const { data } = useGetVisits({
+            query: {
+            enabled: hasVisitedOnMount,
+        },
     });
-    const { mutateAsync: postVisits } = usePostVisits();
 
     useEffect(() => {
-        const updateVisitCount = async () => {
-            const today = new Date().toISOString().split('T')[0];
-            const sessionKey = `hasVisited_${today}`;
-            const hasVisitedToday = sessionStorage.getItem(sessionKey);
+            if (hasVisitedOnMount) return;
 
-            try {
-                if (!hasVisitedToday) {
-                    // Send request to increment count
-                    const res = await postVisits();
-                    setVisitCount(res.count || 0);
-                    sessionStorage.setItem(sessionKey, 'true');
-                } else {
-                    // Just fetch current count
-                    const { data } = await getVisits();
-                    if (data) {
-                        setVisitCount(data.count || 0);
-                    }
-                }
-            } catch (err) {
+                    let cancelled = false;
+                    recordVisitOnce(sessionKey)
+                        .then((res) => {
+                            if (!cancelled) {
+                                queryClient.setQueryData(getGetVisitsQueryKey(), res);
+                            }
+                })
+        .catch((err) => {
+            if (!cancelled) {
                 console.error('Failed to sync visit count', err);
             }
-        };
+        });
 
-        updateVisitCount();
-    }, [postVisits, getVisits]);
+    return () => {
+        cancelled = true;
+    };
+}, [hasVisitedOnMount, queryClient, sessionKey]);
 
-    return visitCount;
+return data?.count ?? 0;
 };

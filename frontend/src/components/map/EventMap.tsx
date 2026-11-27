@@ -86,19 +86,23 @@ function EventAvatarMarker({
     isSelected,
     onClick,
 }: EventAvatarMarkerProps) {
-    const [imgError, setImgError] = useState(false);
-
     const attendeeCount = representativeEvent.attendeeCount ?? 0;
     const size = getMarkerSize(attendeeCount);
     const profileUrl = representativeEvent.topArtistProfileImageUrl;
+    const [imgError, setImgError] = useState(false);
+    const [prevProfileUrl, setPrevProfileUrl] = useState(profileUrl);
+
+    if (profileUrl !== prevProfileUrl) {
+        setPrevProfileUrl(profileUrl);
+        if (imgError) {
+            setImgError(false);
+        }
+    }
+
     const displayName = representativeEvent.topArtistName || representativeEvent.title || '';
     const initials = getInitials(displayName);
     const gradientClass = getAvatarGradient(displayName);
     const isGrouped = eventCount > 1;
-
-    useEffect(() => {
-        setImgError(false);
-    }, [profileUrl]);
 
     const fontSize = Math.max(11, Math.round(size * 0.32));
 
@@ -293,321 +297,401 @@ const mapStyles = [
     },
 ];
 
-function EventMap({ events, activeFilterKey, isFilterDataReady = false, onArtistSelect, onVenueSelect }: EventMapProps) {
-    const { theme } = useTheme();
-
-    const selectedEvent = useEventStore((state) => state.selectedEvent);
-    const selectEvent = useEventStore((state) => state.selectEvent);
-    const clearSelection = useEventStore((state) => state.clearSelection);
-    const updateViewport = useEventStore((state) => state.updateViewport);
-    const mapCenterTarget = useEventStore((state) => state.mapCenterTarget);
-    const isPickingVenueLocation = useEventStore((state) => state.isPickingVenueLocation);
-    const venueDraftLocation = useEventStore((state) => state.venueDraftLocation);
-    const setVenueDraftLocation = useEventStore((state) => state.setVenueDraftLocation);
-
-    const mapRef = useRef<google.maps.Map | null>(null);
-    const idleTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-    const lastAutoFitKeyRef = useRef<string | null>(null);
-    const [isMapLoaded, setIsMapLoaded] = useState(false);
-    const [groupInfoWindow, setGroupInfoWindow] = useState<GroupInfoWindowState | null>(null);
-    const [center, setCenter] = useState<{ lat: number; lng: number }>(defaultCenter);
-    const [zoom, setZoom] = useState(12);
-
-    const updateBoundsFromMap = useCallback(() => {
-        if (!mapRef.current) return;
-        const bounds = mapRef.current.getBounds();
-        if (!bounds) return;
-
-        const sw = bounds.getSouthWest();
-        const ne = bounds.getNorthEast();
-        const currentZoom = mapRef.current.getZoom() ?? 12;
-
-        updateViewport(
-            {
-                minLat: Number(sw.lat().toFixed(6)),
-                maxLat: Number(ne.lat().toFixed(6)),
-                minLng: Number(sw.lng().toFixed(6)),
-                maxLng: Number(ne.lng().toFixed(6)),
-            },
-            currentZoom
-        );
-    }, [updateViewport]);
-
-    const onMapIdle = useCallback(() => {
-        const currentZoom = mapRef.current?.getZoom();
-        if (currentZoom !== undefined) setZoom(currentZoom);
-        if (idleTimerRef.current) {
-            clearTimeout(idleTimerRef.current);
+    async function reverseGeocodeWithNominatim(lat: number, lng: number): Promise<string | null> {
+        try {
+            const res = await fetch(
+                `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${lat}&lon=${lng}`
+            );
+            if (!res.ok) return null;
+            const data = await res.json();
+            return data && typeof data.display_name === 'string' ? data.display_name : null;
+        } catch {
+            return null;
         }
-        // 드래그/줌 종료(Idle) 후 300ms 디바운스를 적용해 AWS Lambda 및 DS920+ NAS DB 호출 횟수를 최소화
-        idleTimerRef.current = setTimeout(() => {
-            updateBoundsFromMap();
-        }, 300);
-    }, [updateBoundsFromMap]);
+    }
 
-    const onMapLoad = useCallback((map: google.maps.Map) => {
-        mapRef.current = map;
-        setIsMapLoaded(true);
-        onMapIdle();
-    }, [onMapIdle]);
-
-    useEffect(() => {
-        setGroupInfoWindow(null);
-    }, [activeFilterKey]);
-
-    useEffect(() => {
-        if (!activeFilterKey) {
-            lastAutoFitKeyRef.current = null;
-            return;
-        }
-        if (!isMapLoaded || !isFilterDataReady || !mapRef.current) return;
-        if (lastAutoFitKeyRef.current === activeFilterKey) return;
-
-        lastAutoFitKeyRef.current = activeFilterKey;
-
-        const coords = events
-            .map((ev) => getEventCoords(ev))
-            .filter((coord): coord is { lat: number; lng: number } => coord !== null);
-
-        if (coords.length === 0) return;
-
-        const uniqueKeys = new Set(coords.map((c) => `${c.lat},${c.lng}`));
-        if (uniqueKeys.size === 1) {
-            mapRef.current.panTo(coords[0]);
-            const currentZoom = mapRef.current.getZoom();
-            if (currentZoom !== undefined && currentZoom < 13) {
-                mapRef.current.setZoom(14);
+    async function fetchIpGeolocation(signal: AbortSignal): Promise<{ lat: number; lng: number } | null> {
+        try {
+            const response = await fetch('https://ipapi.co/json/', { signal });
+            if (!response.ok) return null;
+            const data = await response.json();
+            if (typeof data?.latitude === 'number' && typeof data?.longitude === 'number') {
+                return { lat: data.latitude, lng: data.longitude };
             }
-            return;
+            return null;
+        } catch (ipError) {
+            if (!signal.aborted) {
+                console.error('IP Location failed too:', ipError);
+            }
+            return null;
+        }
+    }
+
+    interface EventMapContentProps extends EventMapProps {
+        groupInfoWindow: GroupInfoWindowState | null;
+        setGroupInfoWindow: (state: GroupInfoWindowState | null) => void;
+    }
+
+    function EventMap(props: EventMapProps) {
+        const [groupInfoWindow, setGroupInfoWindow] = useState<GroupInfoWindowState | null>(null);
+        const [prevActiveFilterKey, setPrevActiveFilterKey] = useState(props.activeFilterKey);
+
+        if (props.activeFilterKey !== prevActiveFilterKey) {
+            setPrevActiveFilterKey(props.activeFilterKey);
+            if (groupInfoWindow !== null) {
+                setGroupInfoWindow(null);
+            }
         }
 
-        const bounds = new google.maps.LatLngBounds();
-        coords.forEach((c) => bounds.extend(c));
-        mapRef.current.fitBounds(bounds, 80);
-    }, [activeFilterKey, isFilterDataReady, isMapLoaded, events]);
+        return (
+            <EventMapContent
+                {...props}
+                groupInfoWindow={groupInfoWindow}
+                setGroupInfoWindow={setGroupInfoWindow}
+            />
+        );
+    }
 
-    useEffect(() => {
-        return () => {
+    function EventMapContent({
+        events,
+        activeFilterKey,
+        isFilterDataReady = false,
+        onArtistSelect,
+        onVenueSelect,
+        groupInfoWindow,
+        setGroupInfoWindow,
+    }: EventMapContentProps) {
+        const { theme } = useTheme();
+
+        const selectedEvent = useEventStore((state) => state.selectedEvent);
+        const selectEvent = useEventStore((state) => state.selectEvent);
+        const clearSelection = useEventStore((state) => state.clearSelection);
+        const updateViewport = useEventStore((state) => state.updateViewport);
+        const mapCenterTarget = useEventStore((state) => state.mapCenterTarget);
+        const isPickingVenueLocation = useEventStore((state) => state.isPickingVenueLocation);
+        const venueDraftLocation = useEventStore((state) => state.venueDraftLocation);
+        const setVenueDraftLocation = useEventStore((state) => state.setVenueDraftLocation);
+
+        const mapRef = useRef<google.maps.Map | null>(null);
+        const idleTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+        const lastAutoFitKeyRef = useRef<string | null>(null);
+        const [isMapLoaded, setIsMapLoaded] = useState(false);
+        const [center, setCenter] = useState<{ lat: number; lng: number }>(defaultCenter);
+        const [zoom, setZoom] = useState(12);
+
+        const updateBoundsFromMap = useCallback(() => {
+            if (!mapRef.current) return;
+            const bounds = mapRef.current.getBounds();
+            if (!bounds) return;
+
+            const sw = bounds.getSouthWest();
+            const ne = bounds.getNorthEast();
+            const currentZoom = mapRef.current.getZoom() ?? 12;
+
+            updateViewport(
+                {
+                    minLat: Number(sw.lat().toFixed(6)),
+                    maxLat: Number(ne.lat().toFixed(6)),
+                    minLng: Number(sw.lng().toFixed(6)),
+                    maxLng: Number(ne.lng().toFixed(6)),
+                },
+                currentZoom
+            );
+        }, [updateViewport]);
+
+        const onMapIdle = useCallback(() => {
+            const currentZoom = mapRef.current?.getZoom();
+            if (currentZoom !== undefined) setZoom(currentZoom);
             if (idleTimerRef.current) {
                 clearTimeout(idleTimerRef.current);
             }
-        };
-    }, []);
+            // 드래그/줌 종료(Idle) 후 300ms 디바운스를 적용해 AWS Lambda 및 DS920+ NAS DB 호출 횟수를 최소화
+            idleTimerRef.current = setTimeout(() => {
+                updateBoundsFromMap();
+            }, 300);
+        }, [updateBoundsFromMap]);
 
-    useEffect(() => {
-        if (selectedEvent && mapRef.current) {
-            const coords = getEventCoords(selectedEvent);
-            if (coords) {
-                mapRef.current.panTo(coords);
+        const onMapLoad = useCallback((map: google.maps.Map) => {
+            mapRef.current = map;
+            setIsMapLoaded(true);
+            onMapIdle();
+        }, [onMapIdle]);
+
+        useEffect(() => {
+            if (!activeFilterKey) {
+                lastAutoFitKeyRef.current = null;
+                return;
             }
-        }
-    }, [selectedEvent]);
+            if (!isMapLoaded || !isFilterDataReady || !mapRef.current) return;
+            if (lastAutoFitKeyRef.current === activeFilterKey) return;
 
-    useEffect(() => {
-        if (venueDraftLocation && mapRef.current) {
-            mapRef.current.panTo({ lat: venueDraftLocation.lat, lng: venueDraftLocation.lng });
-        }
-    }, [venueDraftLocation]);
+            lastAutoFitKeyRef.current = activeFilterKey;
 
-    useEffect(() => {
-        if (mapCenterTarget && mapRef.current) {
-            mapRef.current.panTo({ lat: mapCenterTarget.lat, lng: mapCenterTarget.lng });
-        }
-    }, [mapCenterTarget]);
+            const coords = events
+                .map((ev) => getEventCoords(ev))
+                .filter((coord): coord is { lat: number; lng: number } => coord !== null);
 
-    const handleMapClick = useCallback((e: google.maps.MapMouseEvent) => {
-        if (!isPickingVenueLocation || !e.latLng) return;
+            if (coords.length === 0) return;
 
-        const lat = Number(e.latLng.lat().toFixed(6));
-        const lng = Number(e.latLng.lng().toFixed(6));
+            const uniqueKeys = new Set(coords.map((c) => `${c.lat},${c.lng}`));
+            if (uniqueKeys.size === 1) {
+                mapRef.current.panTo(coords[0]);
+                const currentZoom = mapRef.current.getZoom();
+                if (currentZoom !== undefined && currentZoom < 13) {
+                    mapRef.current.setZoom(14);
+                }
+                return;
+            }
 
-        const fallbackReverseGeocode = async () => {
-            try {
-                const res = await fetch(
-                    `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${lat}&lon=${lng}`
-                );
-                if (res.ok) {
-                    const data = await res.json();
-                    if (data && typeof data.display_name === 'string') {
-                        setVenueDraftLocation({ lat, lng, address: data.display_name });
+            const bounds = new google.maps.LatLngBounds();
+            coords.forEach((c) => bounds.extend(c));
+            mapRef.current.fitBounds(bounds, 80);
+        }, [activeFilterKey, isFilterDataReady, isMapLoaded, events]);
+
+        useEffect(() => {
+            return () => {
+                if (idleTimerRef.current) {
+                    clearTimeout(idleTimerRef.current);
+                }
+            };
+        }, []);
+
+        useEffect(() => {
+            if (selectedEvent && mapRef.current) {
+                const coords = getEventCoords(selectedEvent);
+                if (coords) {
+                    mapRef.current.panTo(coords);
+                }
+            }
+        }, [selectedEvent]);
+
+        useEffect(() => {
+            if (venueDraftLocation && mapRef.current) {
+                mapRef.current.panTo({ lat: venueDraftLocation.lat, lng: venueDraftLocation.lng });
+            }
+        }, [venueDraftLocation]);
+
+        useEffect(() => {
+            if (mapCenterTarget && mapRef.current) {
+                mapRef.current.panTo({ lat: mapCenterTarget.lat, lng: mapCenterTarget.lng });
+            }
+        }, [mapCenterTarget]);
+
+        const handleMapClick = useCallback((e: google.maps.MapMouseEvent) => {
+            if (!isPickingVenueLocation || !e.latLng) return;
+
+            const lat = Number(e.latLng.lat().toFixed(6));
+            const lng = Number(e.latLng.lng().toFixed(6));
+
+            const fallbackReverseGeocode = async () => {
+                    const address = await reverseGeocodeWithNominatim(lat, lng);
+                    if (address) {
+                        setVenueDraftLocation({ lat, lng, address });
                         return;
                     }
-                }
-            } catch {
-                // Ignore network errors
-            }
-            setVenueDraftLocation({ lat, lng });
-        };
+                    setVenueDraftLocation({ lat, lng });
+                };
 
-        if (window.google?.maps?.Geocoder) {
-            const geocoder = new window.google.maps.Geocoder();
-            geocoder.geocode({ location: { lat, lng } }, (results, status) => {
-                if (status === 'OK' && results && results[0]) {
-                    setVenueDraftLocation({
-                        lat,
-                        lng,
-                        address: results[0].formatted_address,
-                        googleMapId: results[0].place_id,
+                if (window.google?.maps?.Geocoder) {
+                    const geocoder = new window.google.maps.Geocoder();
+                    geocoder.geocode({ location: { lat, lng } }, (results, status) => {
+                        if (status === 'OK' && results && results[0]) {
+                            setVenueDraftLocation({
+                                lat,
+                                lng,
+                                address: results[0].formatted_address,
+                                googleMapId: results[0].place_id,
+                            });
+                        } else {
+                            void fallbackReverseGeocode();
+                        }
                     });
                 } else {
-                    fallbackReverseGeocode();
+                    void fallbackReverseGeocode();
+                }
+            }, [isPickingVenueLocation, setVenueDraftLocation]);
+
+        useEffect(() => {
+            let cancelled = false;
+                const abortController = new AbortController();
+                const fetchLocation = () => {
+                    if ("geolocation" in navigator) {
+                        navigator.geolocation.getCurrentPosition(
+                            (position) => {
+                                if (cancelled || lastAutoFitKeyRef.current !== null) return;
+                                setCenter({
+                                    lat: position.coords.latitude,
+                                    lng: position.coords.longitude,
+                                });
+                            },
+                            async (error) => {
+                                if (cancelled) return;
+                                console.log('GPS Geolocation failed, trying IP...', error);
+                                    const coords = await fetchIpGeolocation(abortController.signal);
+                                    if (!cancelled && lastAutoFitKeyRef.current === null && coords) {
+                                        setCenter(coords);
+                                    }
+                                }
+                );
+                    }
+                };
+                fetchLocation();
+                return () => {
+                    cancelled = true;
+                    abortController.abort();
+                };
+            }, []);
+
+        const eventGroups = useMemo(() => {
+            const groups = new Map<string, EventSummary[]>();
+
+            events.forEach((event) => {
+                const coords = getEventCoords(event);
+                if (!coords) return;
+                const key = `${coords.lat},${coords.lng}`;
+                const existing = groups.get(key);
+                if (existing) {
+                    existing.push(event);
+                } else {
+                    groups.set(key, [event]);
                 }
             });
-        } else {
-            fallbackReverseGeocode();
-        }
-    }, [isPickingVenueLocation, setVenueDraftLocation]);
 
-    useEffect(() => {
-        let cancelled = false;
-        const fetchLocation = async () => {
-            if ("geolocation" in navigator) {
-                navigator.geolocation.getCurrentPosition(
-                    (position) => {
-                        if (cancelled || lastAutoFitKeyRef.current !== null) return;
-                        setCenter({
-                            lat: position.coords.latitude,
-                            lng: position.coords.longitude,
-                        });
-                    },
-                    async (error) => {
-                        console.log('GPS Geolocation failed, trying IP...', error);
-                        try {
-                            const response = await fetch('https://ipapi.co/json/');
-                            const data = await response.json();
-                            if (!cancelled && lastAutoFitKeyRef.current === null && data.latitude && data.longitude) {
-                                setCenter({ lat: data.latitude, lng: data.longitude });
-                            }
-                        } catch (ipError) {
-                            console.error('IP Location failed too:', ipError);
+            // 동일 좌표에 복수의 이벤트가 있을 때 참가자 수(attendeeCount)가 가장 많은 이벤트가 맨 앞(대표)에 오도록 정렬
+            groups.forEach((groupEvents) => {
+                groupEvents.sort((a, b) => {
+                    const countDiff = (b.attendeeCount ?? 0) - (a.attendeeCount ?? 0);
+                    if (countDiff !== 0) return countDiff;
+                    const timeA = a.startTime ? new Date(a.startTime).getTime() : 0;
+                    const timeB = b.startTime ? new Date(b.startTime).getTime() : 0;
+                    return timeA - timeB;
+                });
+            });
+
+            return groups;
+        }, [events]);
+
+        // 줌 레벨에 따라 화면상 가까운 좌표 그룹들을 하나의 클러스터로 병합 (픽셀 그리드 기반)
+        const clusters = useMemo(() => {
+            const cells = new Map<string, MapCluster>();
+            const worldSize = 256 * Math.pow(2, zoom);
+
+            eventGroups.forEach((groupEvents, coordKey) => {
+                const coords = getEventCoords(groupEvents[0]);
+                if (!coords) return;
+                const { lat, lng } = coords;
+
+                let cellKey = coordKey;
+                if (zoom < CLUSTER_MAX_ZOOM) {
+                    const sinLat = Math.min(Math.max(Math.sin((lat * Math.PI) / 180), -0.9999), 0.9999);
+                    const px = ((lng + 180) / 360) * worldSize;
+                    const py = (0.5 - Math.log((1 + sinLat) / (1 - sinLat)) / (4 * Math.PI)) * worldSize;
+                    cellKey = `${Math.floor(px / CLUSTER_GRID_PX)}:${Math.floor(py / CLUSTER_GRID_PX)}`;
+                }
+
+                const member = { coordKey, events: groupEvents, lat, lng };
+                const existing = cells.get(cellKey);
+                if (existing) {
+                    existing.members.push(member);
+                } else {
+                    cells.set(cellKey, { key: cellKey, lat, lng, members: [member] });
+                }
+            });
+
+            cells.forEach((cluster) => {
+                if (cluster.members.length > 1) {
+                    cluster.lat = cluster.members.reduce((s, m) => s + m.lat, 0) / cluster.members.length;
+                    cluster.lng = cluster.members.reduce((s, m) => s + m.lng, 0) / cluster.members.length;
+                }
+            });
+
+            return Array.from(cells.values());
+        }, [eventGroups, zoom]);
+
+        const handleClusterClick = (cluster: MapCluster) => {
+            const map = mapRef.current;
+            if (!map) return;
+            setGroupInfoWindow(null);
+            const bounds = new google.maps.LatLngBounds();
+            cluster.members.forEach((m) => bounds.extend({ lat: m.lat, lng: m.lng }));
+            map.fitBounds(bounds, 80);
+        };
+
+        const handleMarkerClick = (eventsAtLocation: EventSummary[]) => {
+            if (eventsAtLocation.length === 1) {
+                setGroupInfoWindow(null);
+                selectEvent(eventsAtLocation[0]);
+                return;
+            }
+            const location = getEventCoords(eventsAtLocation[0]);
+            if (!location) return;
+            setGroupInfoWindow({ events: eventsAtLocation, location });
+            clearSelection();
+
+            if (mapRef.current) {
+                mapRef.current.panTo(location);
+            }
+        };
+
+        const handleEventSelectFromGroup = (event: EventSummary) => {
+            setGroupInfoWindow(null);
+            selectEvent(event);
+        };
+
+        const handleInfoWindowClose = () => {
+            if (groupInfoWindow) {
+                setGroupInfoWindow(null);
+            } else {
+                clearSelection();
+            }
+        };
+
+        const renderInfoWindow = () => {
+            if (groupInfoWindow) {
+                const { events: groupEvents, location } = groupInfoWindow;
+                const topEvent = groupEvents[0];
+                const offsetPx = Math.round(getMarkerSize(topEvent?.attendeeCount ?? 0) / 2) + 10;
+                return (
+                    <GroupEventInfoWindow
+                        events={groupEvents}
+                        location={location}
+                        locationName={topEvent?.venueName ?? ''}
+                        offsetPx={offsetPx}
+                        onClose={handleInfoWindowClose}
+                        onEventSelect={handleEventSelectFromGroup}
+                        onVenueSelect={
+                            onVenueSelect
+                                ? (venue) => {
+                                    setGroupInfoWindow(null);
+                                    onVenueSelect(venue);
+                                }
+                                : undefined
                         }
-                    }
+                    />
                 );
             }
-        };
-        fetchLocation();
-        return () => {
-            cancelled = true;
-        };
-    }, []);
 
-    const eventGroups = useMemo(() => {
-        const groups = new Map<string, EventSummary[]>();
+            if (!selectedEvent) return null;
 
-        events.forEach((event) => {
-            const coords = getEventCoords(event);
-            if (!coords) return;
-            const key = `${coords.lat},${coords.lng}`;
-            const existing = groups.get(key);
-            if (existing) {
-                existing.push(event);
-            } else {
-                groups.set(key, [event]);
-            }
-        });
+            const coords = getEventCoords(selectedEvent);
+            if (!coords) return null;
 
-        // 동일 좌표에 복수의 이벤트가 있을 때 참가자 수(attendeeCount)가 가장 많은 이벤트가 맨 앞(대표)에 오도록 정렬
-        groups.forEach((groupEvents) => {
-            groupEvents.sort((a, b) => {
-                const countDiff = (b.attendeeCount ?? 0) - (a.attendeeCount ?? 0);
-                if (countDiff !== 0) return countDiff;
-                const timeA = a.startTime ? new Date(a.startTime).getTime() : 0;
-                const timeB = b.startTime ? new Date(b.startTime).getTime() : 0;
-                return timeA - timeB;
-            });
-        });
+            const offsetPx = Math.round(getMarkerSize(selectedEvent.attendeeCount ?? 0) / 2) + 10;
 
-        return groups;
-    }, [events]);
-
-    // 줌 레벨에 따라 화면상 가까운 좌표 그룹들을 하나의 클러스터로 병합 (픽셀 그리드 기반)
-    const clusters = useMemo(() => {
-        const cells = new Map<string, MapCluster>();
-        const worldSize = 256 * Math.pow(2, zoom);
-
-        eventGroups.forEach((groupEvents, coordKey) => {
-            const coords = getEventCoords(groupEvents[0]);
-            if (!coords) return;
-            const { lat, lng } = coords;
-
-            let cellKey = coordKey;
-            if (zoom < CLUSTER_MAX_ZOOM) {
-                const sinLat = Math.min(Math.max(Math.sin((lat * Math.PI) / 180), -0.9999), 0.9999);
-                const px = ((lng + 180) / 360) * worldSize;
-                const py = (0.5 - Math.log((1 + sinLat) / (1 - sinLat)) / (4 * Math.PI)) * worldSize;
-                cellKey = `${Math.floor(px / CLUSTER_GRID_PX)}:${Math.floor(py / CLUSTER_GRID_PX)}`;
-            }
-
-            const member = { coordKey, events: groupEvents, lat, lng };
-            const existing = cells.get(cellKey);
-            if (existing) {
-                existing.members.push(member);
-            } else {
-                cells.set(cellKey, { key: cellKey, lat, lng, members: [member] });
-            }
-        });
-
-        cells.forEach((cluster) => {
-            if (cluster.members.length > 1) {
-                cluster.lat = cluster.members.reduce((s, m) => s + m.lat, 0) / cluster.members.length;
-                cluster.lng = cluster.members.reduce((s, m) => s + m.lng, 0) / cluster.members.length;
-            }
-        });
-
-        return Array.from(cells.values());
-    }, [eventGroups, zoom]);
-
-    const handleClusterClick = (cluster: MapCluster) => {
-        const map = mapRef.current;
-        if (!map) return;
-        setGroupInfoWindow(null);
-        const bounds = new google.maps.LatLngBounds();
-        cluster.members.forEach((m) => bounds.extend({ lat: m.lat, lng: m.lng }));
-        map.fitBounds(bounds, 80);
-    };
-
-    const handleMarkerClick = (eventsAtLocation: EventSummary[]) => {
-        if (eventsAtLocation.length === 1) {
-            setGroupInfoWindow(null);
-            selectEvent(eventsAtLocation[0]);
-            return;
-        }
-        const location = getEventCoords(eventsAtLocation[0]);
-        if (!location) return;
-        setGroupInfoWindow({ events: eventsAtLocation, location });
-        clearSelection();
-
-        if (mapRef.current) {
-            mapRef.current.panTo(location);
-        }
-    };
-
-    const handleEventSelectFromGroup = (event: EventSummary) => {
-        setGroupInfoWindow(null);
-        selectEvent(event);
-    };
-
-    const handleInfoWindowClose = () => {
-        if (groupInfoWindow) {
-            setGroupInfoWindow(null);
-        } else {
-            clearSelection();
-        }
-    };
-
-    const renderInfoWindow = () => {
-        if (groupInfoWindow) {
-            const { events: groupEvents, location } = groupInfoWindow;
-            const topEvent = groupEvents[0];
-            const offsetPx = Math.round(getMarkerSize(topEvent?.attendeeCount ?? 0) / 2) + 10;
             return (
-                <GroupEventInfoWindow
-                    events={groupEvents}
-                    location={location}
-                    locationName={topEvent?.venueName ?? ''}
+                <SingleEventInfoWindow
+                    event={selectedEvent}
+                    position={coords}
                     offsetPx={offsetPx}
                     onClose={handleInfoWindowClose}
-                    onEventSelect={handleEventSelectFromGroup}
+                    onArtistSelect={
+                        onArtistSelect
+                            ? (artist) => {
+                                setGroupInfoWindow(null);
+                                onArtistSelect(artist);
+                            }
+                            : undefined
+                    }
                     onVenueSelect={
                         onVenueSelect
                             ? (venue) => {
@@ -618,115 +702,82 @@ function EventMap({ events, activeFilterKey, isFilterDataReady = false, onArtist
                     }
                 />
             );
-        }
-
-        if (!selectedEvent) return null;
-
-        const coords = getEventCoords(selectedEvent);
-        if (!coords) return null;
-
-        const offsetPx = Math.round(getMarkerSize(selectedEvent.attendeeCount ?? 0) / 2) + 10;
+        };
 
         return (
-            <SingleEventInfoWindow
-                event={selectedEvent}
-                position={coords}
-                offsetPx={offsetPx}
-                onClose={handleInfoWindowClose}
-                onArtistSelect={
-                    onArtistSelect
-                        ? (artist) => {
-                            setGroupInfoWindow(null);
-                            onArtistSelect(artist);
+            <div className="w-full h-full relative z-0">
+                <GoogleMap
+                    mapContainerStyle={mapContainerStyle}
+                    center={center}
+                    zoom={12}
+                    onLoad={onMapLoad}
+                    onIdle={onMapIdle}
+                    onClick={handleMapClick}
+                    options={{
+                        minZoom: MIN_MAP_ZOOM,
+                        zoomControl: true,
+                        streetViewControl: false,
+                        mapTypeControl: false,
+                        fullscreenControl: true,
+                        draggableCursor: isPickingVenueLocation ? 'crosshair' : undefined,
+                        styles: [
+                            ...baseMapStyles,
+                            ...(theme === 'dark' ? mapStyles : []),
+                        ],
+                    }}
+                >
+                    {isPickingVenueLocation && venueDraftLocation && (
+                        <Marker
+                            position={{ lat: venueDraftLocation.lat, lng: venueDraftLocation.lng }}
+                        />
+                    )}
+                    {clusters.map((cluster) => {
+                        if (cluster.members.length > 1) {
+                            const totalEvents = cluster.members.reduce((sum, m) => sum + m.events.length, 0);
+                            return (
+                                <OverlayView
+                                    key={`cluster-${cluster.key}`}
+                                    position={{ lat: cluster.lat, lng: cluster.lng }}
+                                    mapPaneName={OverlayView.OVERLAY_MOUSE_TARGET}
+                                >
+                                    <EventClusterMarker
+                                        count={totalEvents}
+                                        onClick={() => handleClusterClick(cluster)}
+                                    />
+                                </OverlayView>
+                            );
                         }
-                        : undefined
-                }
-                onVenueSelect={
-                    onVenueSelect
-                        ? (venue) => {
-                            setGroupInfoWindow(null);
-                            onVenueSelect(venue);
-                        }
-                        : undefined
-                }
-            />
-        );
-    };
 
-    return (
-        <div className="w-full h-full relative z-0">
-            <GoogleMap
-                mapContainerStyle={mapContainerStyle}
-                center={center}
-                zoom={12}
-                onLoad={onMapLoad}
-                onIdle={onMapIdle}
-                onClick={handleMapClick}
-                options={{
-                    minZoom: MIN_MAP_ZOOM,
-                    zoomControl: true,
-                    streetViewControl: false,
-                    mapTypeControl: false,
-                    fullscreenControl: true,
-                    draggableCursor: isPickingVenueLocation ? 'crosshair' : undefined,
-                    styles: [
-                        ...baseMapStyles,
-                        ...(theme === 'dark' ? mapStyles : []),
-                    ],
-                }}
-            >
-                {isPickingVenueLocation && venueDraftLocation && (
-                    <Marker
-                        position={{ lat: venueDraftLocation.lat, lng: venueDraftLocation.lng }}
-                    />
-                )}
-                {clusters.map((cluster) => {
-                    if (cluster.members.length > 1) {
-                        const totalEvents = cluster.members.reduce((sum, m) => sum + m.events.length, 0);
+                        const { coordKey, events: eventsAtLocation, lat, lng } = cluster.members[0];
+                        const representativeEvent = eventsAtLocation[0];
+
+                        const isSelected = Boolean(
+                            (selectedEvent && eventsAtLocation.some((e) => e.id === selectedEvent.id)) ||
+                            (groupInfoWindow &&
+                                groupInfoWindow.location.lat === lat &&
+                                groupInfoWindow.location.lng === lng)
+                        );
+
                         return (
                             <OverlayView
-                                key={`cluster-${cluster.key}`}
-                                position={{ lat: cluster.lat, lng: cluster.lng }}
+                                key={coordKey}
+                                position={{ lat, lng }}
                                 mapPaneName={OverlayView.OVERLAY_MOUSE_TARGET}
                             >
-                                <EventClusterMarker
-                                    count={totalEvents}
-                                    onClick={() => handleClusterClick(cluster)}
+                                <EventAvatarMarker
+                                    representativeEvent={representativeEvent}
+                                    eventCount={eventsAtLocation.length}
+                                    isSelected={isSelected}
+                                    onClick={() => handleMarkerClick(eventsAtLocation)}
                                 />
                             </OverlayView>
                         );
-                    }
+                    })}
 
-                    const { coordKey, events: eventsAtLocation, lat, lng } = cluster.members[0];
-                    const representativeEvent = eventsAtLocation[0];
+                    {renderInfoWindow()}
+                </GoogleMap>
+            </div>
+        );
+    }
 
-                    const isSelected = Boolean(
-                        (selectedEvent && eventsAtLocation.some((e) => e.id === selectedEvent.id)) ||
-                        (groupInfoWindow &&
-                            groupInfoWindow.location.lat === lat &&
-                            groupInfoWindow.location.lng === lng)
-                    );
-
-                    return (
-                        <OverlayView
-                            key={coordKey}
-                            position={{ lat, lng }}
-                            mapPaneName={OverlayView.OVERLAY_MOUSE_TARGET}
-                        >
-                            <EventAvatarMarker
-                                representativeEvent={representativeEvent}
-                                eventCount={eventsAtLocation.length}
-                                isSelected={isSelected}
-                                onClick={() => handleMarkerClick(eventsAtLocation)}
-                            />
-                        </OverlayView>
-                    );
-                })}
-
-                {renderInfoWindow()}
-            </GoogleMap>
-        </div>
-    );
-}
-
-export default EventMap;
+    export default EventMap;

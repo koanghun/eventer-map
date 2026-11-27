@@ -67,10 +67,10 @@ Every agent supports **both** direct invocation (`agy --agent <name>` or agent p
 
 | Agent | Permissions | Role |
 | :--- | :--- | :--- |
-| `prototyper` | Read/Write (`read_file`, `edit_file`, `write_file`, `run_command`, `manage_task`, `search_web`, `ask_question`) | Stage 1: builds simplest runnable structure or failing reproduction test and runs it to expose real failures |
-| `coder` | Read/Write (`read_file`, `edit_file`, `write_file`, `run_command`, `manage_task`, `search_web`, `ask_question`) | Stage 2: hardens prototype (or executes task/fix rounds) into production code, runs `make generate` & CI checks |
-| `reviewer` | Read-only (`read_file`, `run_command`, `manage_task`, `search_web`) | Stage 3 (`Reviewer = Tester`): runs lint, vet, typecheck, codegen sync, build & tests + diff/security audit; issues `APPROVE` / `REQUEST_CHANGES` / `BLOCK` |
-| `pipeline` | Orchestrator (`invoke_subagent`, `send_message`, `manage_subagents`, `run_workflow`, `read_file`, `run_command`, `ask_question`) | Coordinates `prototyper -> coder -> reviewer (tester)` (with up to 2 fix loops) or dispatches single agents |
+| `prototyper` | Read/Write (`read_file`, `edit_file`, `write_file`, `run_command`, `manage_task`, `search_web`, `ask_question`) | Stage 1: builds simplest runnable structure or failing reproduction test and runs compile/build & tests to expose real failures |
+| `coder` | Read/Write (`read_file`, `edit_file`, `write_file`, `run_command`, `manage_task`, `search_web`, `ask_question`) | Stage 2: hardens prototype (or executes task/fix rounds) into production code, runs `make generate`, tests, and mandatory build test after final edit |
+| `reviewer` | Read-only (`read_file`, `run_command`, `manage_task`, `search_web`) | Stage 3 (`Reviewer = Tester`): runs lint, vet, typecheck, codegen sync, non-skippable build test & test suites + diff/security audit; issues `APPROVE` / `REQUEST_CHANGES` / `BLOCK` |
+| `pipeline` | Orchestrator (`invoke_subagent`, `send_message`, `manage_subagents`, `run_workflow`, `read_file`, `run_command`, `ask_question`) | Coordinates `prototyper -> coder -> reviewer (tester)` (with up to 2 fix loops + Final Build Test Gate) or dispatches single agents |
 
 ---
 

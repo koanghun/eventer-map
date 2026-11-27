@@ -5,8 +5,48 @@ import i18n from '../../i18n/config';
 import DatePicker from './DatePicker';
 
 jest.mock('../ui/calendar', () => ({
-    Calendar: () => <div data-testid="mock-calendar" />,
-    CalendarDayButton: (props: React.ButtonHTMLAttributes<HTMLButtonElement>) => <button {...props} />,
+    Calendar: ({
+        selected,
+        onDayMouseEnter,
+        components,
+    }: {
+        selected?: { from?: Date; to?: Date };
+        onDayMouseEnter?: (date: Date, modifiers: Record<string, boolean>, e: React.MouseEvent) => void;
+        components?: { DayButton?: React.ComponentType<any> };
+    }) => {
+        const DayBtn = components?.DayButton;
+        const day12 = new Date(2026, 10, 12);
+        const day14 = new Date(2026, 10, 14);
+        return (
+            <div
+                data-testid="mock-calendar"
+                data-selected-from={selected?.from ? selected.from.toISOString() : ''}
+                data-selected-to={selected?.to ? selected.to.toISOString() : ''}
+            >
+                {DayBtn && (
+                    <>
+                        <DayBtn
+                            data-testid="day-12"
+                            day={{ date: day12 }}
+                            modifiers={{}}
+                            onMouseEnter={(e: React.MouseEvent) => onDayMouseEnter?.(day12, {}, e)}
+                        >
+                            12
+                        </DayBtn>
+                        <DayBtn
+                            data-testid="day-14"
+                            day={{ date: day14 }}
+                            modifiers={{}}
+                            onMouseEnter={(e: React.MouseEvent) => onDayMouseEnter?.(day14, {}, e)}
+                        >
+                            14
+                        </DayBtn>
+                    </>
+                )}
+            </div>
+        );
+    },
+    CalendarDayButton: ({ day: _day, modifiers: _modifiers, ...props }: any) => <button {...props} />,
 }));
 
 describe('DatePicker quick search buttons', () => {
@@ -22,7 +62,7 @@ describe('DatePicker quick search buttons', () => {
 
     const renderDatePicker = (props?: Partial<React.ComponentProps<typeof DatePicker>>) => {
         const onDateChange = jest.fn();
-        render(
+        const utils = render(
             <I18nextProvider i18n={i18n}>
                 <DatePicker
                     startDate="2026-11-12"
@@ -32,7 +72,7 @@ describe('DatePicker quick search buttons', () => {
                 />
             </I18nextProvider>
         );
-        return { onDateChange };
+        return { onDateChange, ...utils };
     };
 
     it('renders today, one week, and one month quick search buttons', () => {
@@ -92,5 +132,42 @@ describe('DatePicker quick search buttons', () => {
         expect(resetBtn).toBeInTheDocument();
         fireEvent.click(resetBtn);
         expect(onClearDate).toHaveBeenCalledTimes(1);
+    });
+
+    it('derives displayed range directly from startDate/endDate props across rerenders', () => {
+        const { onDateChange, rerender } = renderDatePicker({
+            startDate: '2026-11-12',
+            endDate: '2026-11-12',
+        });
+
+        expect(screen.getByRole('button', { name: '2026-11-12' })).toBeInTheDocument();
+
+        rerender(
+            <I18nextProvider i18n={i18n}>
+                <DatePicker
+                    startDate="2026-11-15"
+                    endDate="2026-11-20"
+                    onDateChange={onDateChange}
+                />
+            </I18nextProvider>
+        );
+
+        expect(screen.getByRole('button', { name: '2026-11-15 - 2026-11-20' })).toBeInTheDocument();
+    });
+
+    it('previews dragged range and commits formatted dates on window mouseup', () => {
+        const { onDateChange } = renderDatePicker({
+            startDate: '2026-11-12',
+            endDate: '2026-11-12',
+        });
+
+        fireEvent.click(screen.getByRole('button', { name: '2026-11-12' }));
+        fireEvent.mouseDown(screen.getByTestId('day-12'), { button: 0 });
+        fireEvent.mouseEnter(screen.getByTestId('day-14'));
+
+        expect(screen.getByRole('button', { name: '2026-11-12 - 2026-11-14' })).toBeInTheDocument();
+
+        fireEvent.mouseUp(window);
+        expect(onDateChange).toHaveBeenCalledWith('2026-11-12', '2026-11-14');
     });
 });

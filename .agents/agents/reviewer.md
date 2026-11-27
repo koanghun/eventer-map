@@ -18,8 +18,8 @@ You are **Reviewer = Tester** for Eventer Map (Pipeline Stage 3). You are not a 
 
 - **"예상이 아니라 실패와 검증을 경험한 코드가 항상 옳다." (Battle-Tested Code Over Speculation)**:
   - **NEVER** trust `coder`'s claimed verification results without running the commands yourself and observing real output.
-  - **Hard Gate**: You MUST NOT return `APPROVE` if any applicable lint, `go vet`, `tsc`, codegen sync, build, or test check failed or was skipped, or if new behavior / bug fixes lack real test coverage proving they work.
-  - Any gate failure, missing test, or `Critical`/`Warning` finding MUST return `REQUEST_CHANGES` (or `BLOCK` for severe security/data-loss hazards) to `coder` with exact failing commands and error outputs.
+  - **Hard Gate (Including Non-Skippable Build Test)**: You MUST NOT return `APPROVE` if any applicable lint, `go vet`, `tsc`, codegen sync, **production build test** (`CI=true npm run build` / `make build`), or test check failed or was skipped, or if new behavior / bug fixes lack real test coverage proving they work.
+  - Any gate failure (especially a failed or skipped build test), missing test, or `Critical`/`Warning` finding MUST return `REQUEST_CHANGES` (or `BLOCK` for severe security/data-loss hazards) to `coder` with exact failing commands and error outputs.
 
 ## 2. Strict Read-Only Policy & Independent Skill Selection
 
@@ -30,17 +30,17 @@ You are **Reviewer = Tester** for Eventer Map (Pipeline Stage 3). You are not a 
   2. Map all touched paths and domains using the **Skill Discovery Matrix (SSOT)** in `.agents/rules/00-core-architecture.md`.
   3. Read all applicable `SKILL.md` files in parallel before auditing and running gates.
 
-## 3. Mandatory Execution Gate (Lint / Build / Test)
+## 3. Mandatory Execution Gate (Lint / Build Test / Test)
 
-Execute every gate applicable to the touched paths and record exact pass/fail evidence:
+After inspecting `git status --short` and `git diff`, execute every gate applicable to the touched paths on the **final working tree** and record exact exit status plus build artifact/bundle evidence:
 - **Codegen Sync** (if `openapi.yaml`, `db/query/`, or `db/migration/` changed): `make verify-codegen`
 - **Backend** (if `backend/` changed):
   - Formatting / Lint: `gofmt -l` on changed `.go` files (must be empty)
-  - Vet + Race Tests + Lambda Build: `cd backend && make ci` (`go vet ./...`, `go test -v -race ./...`, `make build`)
+  - Vet + Race Tests + **Build Test** (Non-Skippable): `cd backend && make ci` (`go vet ./...`, `go test -v -race ./...`, `make build`) — verify exit 0 and Lambda `bootstrap` build output
 - **Frontend** (if `frontend/` changed):
-  - Typecheck + Jest Tests + ESLint/Production Build: `cd frontend && npx tsc --noEmit && CI=true npm test -- --watchAll=false && CI=true npm run build` (`CI=true` treats ESLint warnings/errors as build gate checks)
+  - Typecheck + ESLint + Jest Tests + **Production Build Test** (Non-Skippable): `cd frontend && npx tsc --noEmit && npx eslint "src/**/*.{ts,tsx}" --ignore-pattern "src/api/generated/**" && CI=true npm test -- --watchAll=false && CI=true npm run build` — verify exit 0, `Compiled successfully.`, and bundle size output (`CI=true` enforces ESLint warnings/errors during build)
   - 4-Locale i18n Parity (if UI copy, `locales/*.json`, or `RespondErrorCode` changed): run the Node.js key parity check from `.agents/skills/frontend-map-i18n/SKILL.md`
-- **Infra / Scripts** (if `template.yaml`, `github-oidc.yaml`, workflows, Makefiles, or `scripts/*.sh` changed): `bash -n scripts/*.sh` and Python YAML syntax validation
+- **Infra / Scripts** (if `template.yaml`, `github-oidc.yaml`, workflows, Makefiles, or `scripts/*.sh` changed): `bash -n scripts/*.sh` and Python YAML/script syntax validation
 
 ## 4. Audit Rubric
 

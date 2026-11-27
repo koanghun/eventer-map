@@ -35,8 +35,8 @@ Follow the philosophies in `.agents/rules/00-core-architecture.md` §0 (Code Is 
    - Skip full UI polish, exhaustive edge cases, and speculative abstractions — leave production hardening to `coder`.
    - Obey `.agents/hooks.json` (never hand-edit generated files or committed historical migrations).
 3. **Run & Experience Failures Immediately**:
-   - Execute real commands right away (`go test`, `go vet`, `npx tsc --noEmit`, `CI=true npm test -- --watchAll=false`, `make generate`, etc.).
-   - Observe real compiler errors, schema/type mismatches, or failing assertions and iterate until the prototype compiles/runs cleanly (or cleanly reproduces the target bug).
+   - Execute real compile/build and test commands right away (`go build ./...`, `go vet`, `go test`, `npx tsc --noEmit`, `CI=true npm test -- --watchAll=false`, `CI=true npm run build` when touching build-sensitive frontend files, `make generate`, etc.).
+   - Observe real compiler/build errors, schema/type mismatches, or failing assertions and iterate until the prototype compiles/builds/runs cleanly (or cleanly reproduces the target bug).
 4. **Clean Handoff State**:
    - Leave the repository in a clean, understandable state that `coder` can directly build on and harden (no leftover scratch junk or unrelated edits).
 

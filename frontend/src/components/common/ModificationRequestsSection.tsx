@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useState, type FormEvent } from 'react';
 import { Check, ChevronDown, ChevronUp, FileEdit, Plus, ThumbsDown, ThumbsUp, Trash2, X } from 'lucide-react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
@@ -178,19 +178,23 @@ function formatProposedEntries(
     return entries;
 }
 
-export function ModificationRequestsSection({
-    entityType,
-    entityId,
-    initialValues,
-    onProposeEdit,
-}: ModificationRequestsSectionProps) {
-    const { t, i18n } = useTranslation();
-    const { isAuthenticated, user } = useAuth();
-    const queryClient = useQueryClient();
+    interface ModificationProposalFormProps {
+        entityType: ModificationEntityType;
+        entityId: string;
+        initialValues?: ModificationRequestsSectionProps['initialValues'];
+    onCreated: () => void;
+    onError: (err: unknown) => void;
+}
 
-    // 기본적으로 접혀서 보이지 않도록 false로 초기화
-    const [isExpanded, setIsExpanded] = useState(false);
-    const [showForm, setShowForm] = useState(false);
+function ModificationProposalForm({
+        entityType,
+        entityId,
+        initialValues,
+    onCreated,
+        onError,
+}: ModificationProposalFormProps) {
+    const { t } = useTranslation();
+    const { isAuthenticated } = useAuth();
 
     const [title, setTitle] = useState(initialValues?.title ?? '');
     const [officialName, setOfficialName] = useState(initialValues?.officialName ?? '');
@@ -201,103 +205,11 @@ export function ModificationRequestsSection({
     const [capacity, setCapacity] = useState(initialValues?.capacity ? String(initialValues.capacity) : '');
     const [reason, setReason] = useState('');
 
-    useEffect(() => {
-        setTitle(initialValues?.title ?? '');
-        setOfficialName(initialValues?.officialName ?? '');
-        setHiragana(initialValues?.hiragana ?? '');
-        setDisambiguation(initialValues?.disambiguation ?? '');
-        setGender(initialValues?.gender ?? '');
-        setAddress(initialValues?.address ?? '');
-        setCapacity(initialValues?.capacity ? String(initialValues.capacity) : '');
-        setReason('');
-        setShowForm(false);
-        setIsExpanded(false);
-    }, [
-        entityId,
-        initialValues?.title,
-        initialValues?.officialName,
-        initialValues?.hiragana,
-        initialValues?.disambiguation,
-        initialValues?.gender,
-        initialValues?.address,
-        initialValues?.capacity,
-    ]);
-
-    const { data, isLoading } = useListModificationRequests(
-        {
-            entityType,
-            entityId,
-            status: 'PENDING',
-        },
-        {
-            query: {
-                enabled: Boolean(entityId),
-            },
-        }
-    );
-
-    const invalidateAll = () => {
-        queryClient.invalidateQueries({
-            queryKey: getListModificationRequestsQueryKey({ entityType, entityId, status: 'PENDING' }),
-        });
-        if (entityType === 'EVENT') {
-            queryClient.invalidateQueries({ queryKey: getGetEventsEventIdQueryKey(entityId) });
-            queryClient.invalidateQueries({ queryKey: getGetEventsQueryKey() });
-            queryClient.invalidateQueries({ queryKey: getGetUsersMeFollowingArtistsEventsQueryKey() });
-        } else if (entityType === 'ARTIST') {
-            queryClient.invalidateQueries({ queryKey: getGetArtistsArtistIdQueryKey(entityId) });
-            queryClient.invalidateQueries({ queryKey: getGetArtistsQueryKey() });
-        } else {
-            queryClient.invalidateQueries({ queryKey: getGetVenuesVenueIdQueryKey(entityId) });
-            queryClient.invalidateQueries({ queryKey: ['/venues'] });
-        }
-    };
-
-    const onError = (err: unknown) => {
-        toast.apiError(err, t('modRequest.actionFailed', '요청 처리에 실패했습니다.'));
-    };
-
     const createMutation = useCreateModificationRequest({
         mutation: {
             onSuccess: () => {
-                invalidateAll();
-                setShowForm(false);
-                setReason('');
+                onCreated();
                 toast.success(t('modRequest.created', '수정 요청이 등록되었습니다.'));
-            },
-            onError,
-        },
-    });
-
-    const voteMutation = useVoteModificationRequestTrust({
-        mutation: {
-            onSuccess: (updatedReq) => {
-                invalidateAll();
-                if (updatedReq.status === 'APPLIED') {
-                    toast.success(t('modRequest.appliedByCredit', '신용 점수가 기준에 도달하여 데이터가 수정되었습니다.'));
-                } else if (updatedReq.trustCount >= 5 && updatedReq.trustScore <= -5) {
-                    toast.info(t('modRequest.rejectedByCredit', '신용 점수가 낮아 수정 요청이 삭제되었습니다.'));
-                }
-            },
-            onError,
-        },
-    });
-
-    const deleteMutation = useDeleteModificationRequest({
-        mutation: {
-            onSuccess: () => {
-                invalidateAll();
-                toast.success(t('modRequest.deleted', '수정 요청이 삭제되었습니다.'));
-            },
-            onError,
-        },
-    });
-
-    const applyMutation = useApplyModificationRequest({
-        mutation: {
-            onSuccess: () => {
-                invalidateAll();
-                toast.success(t('modRequest.applied', '수정 요청이 반영되었습니다.'));
             },
             onError,
         },
@@ -355,6 +267,185 @@ export function ModificationRequestsSection({
         });
     };
 
+    return (
+        <form onSubmit={handleSubmit} className="space-y-2 rounded-md border border-border bg-background p-2.5">
+            {entityType === 'EVENT' && (
+                <div>
+                    <label className="block text-[11px] font-medium text-muted-foreground mb-1">
+                        {t('event.title', '이벤트 제목')}
+                    </label>
+                    <Input value={title} onChange={(e) => setTitle(e.target.value)} className="h-8 text-xs" />
+                </div>
+            )}
+            {entityType === 'ARTIST' && (
+                <>
+                    <div>
+                        <label className="block text-[11px] font-medium text-muted-foreground mb-1">
+                            {t('artist.officialName', '공식 이름')}
+                        </label>
+                        <Input value={officialName} onChange={(e) => setOfficialName(e.target.value)} className="h-8 text-xs" />
+                    </div>
+                    <div className="grid grid-cols-2 gap-2">
+                        <div>
+                            <label className="block text-[11px] font-medium text-muted-foreground mb-1">
+                                {t('artist.hiragana', '히라가나')}
+                            </label>
+                            <Input value={hiragana} onChange={(e) => setHiragana(e.target.value)} className="h-8 text-xs" />
+                        </div>
+                        <div>
+                            <label className="block text-[11px] font-medium text-muted-foreground mb-1">
+                                {t('artist.disambiguation', '식별 설명')}
+                            </label>
+                            <Input value={disambiguation} onChange={(e) => setDisambiguation(e.target.value)} className="h-8 text-xs" />
+                        </div>
+                    </div>
+                    <div>
+                        <label className="block text-[11px] font-medium text-muted-foreground mb-1">
+                            {t('artistForm.fields.gender', '성별')}
+                        </label>
+                        <div className="grid grid-cols-2 gap-1.5">
+                            {(['FEMALE', 'MALE'] as const).map((g) => (
+                                <Button
+                                    key={g}
+                                    type="button"
+                                    size="sm"
+                                    variant={gender === g ? 'default' : 'outline'}
+                                    className="h-7 text-xs"
+                                    onClick={() => setGender(g)}
+                                >
+                                    {t(`artistForm.fields.genderOptions.${g}`, g)}
+                                </Button>
+                            ))}
+                        </div>
+                    </div>
+                </>
+            )}
+            {entityType === 'VENUE' && (
+                <>
+                    <div>
+                        <label className="block text-[11px] font-medium text-muted-foreground mb-1">
+                            {t('venue.officialName', '공연장 이름')}
+                        </label>
+                        <Input value={officialName} onChange={(e) => setOfficialName(e.target.value)} className="h-8 text-xs" />
+                    </div>
+                    <div className="grid grid-cols-2 gap-2">
+                        <div>
+                            <label className="block text-[11px] font-medium text-muted-foreground mb-1">
+                                {t('venue.address', '주소')}
+                            </label>
+                            <Input value={address} onChange={(e) => setAddress(e.target.value)} className="h-8 text-xs" />
+                        </div>
+                        <div>
+                            <label className="block text-[11px] font-medium text-muted-foreground mb-1">
+                                {t('venue.capacity', '수용 인원')}
+                            </label>
+                            <Input type="number" value={capacity} onChange={(e) => setCapacity(e.target.value)} className="h-8 text-xs" />
+                        </div>
+                    </div>
+                </>
+            )}
+            <div>
+                <label className="block text-[11px] font-medium text-muted-foreground mb-1">
+                    {t('modRequest.reason', '수정 사유')}
+                </label>
+                <Input
+                    value={reason}
+                    onChange={(e) => setReason(e.target.value)}
+                    placeholder={t('modRequest.reasonPlaceholder', '변경이 필요한 이유를 입력하세요')}
+                    className="h-8 text-xs"
+                />
+            </div>
+            <div className="flex justify-end">
+                <Button type="submit" size="sm" className="h-7 text-xs" disabled={createMutation.isPending}>
+                    {t('modRequest.submit', '요청 등록')}
+                </Button>
+            </div>
+        </form>
+    );
+}
+
+function ModificationRequestsContent({
+    entityType,
+    entityId,
+    initialValues,
+    onProposeEdit,
+}: ModificationRequestsSectionProps) {
+    const { t, i18n } = useTranslation();
+    const { isAuthenticated, user } = useAuth();
+    const queryClient = useQueryClient();
+
+    // 기본적으로 접혀서 보이지 않도록 false로 초기화
+    const [isExpanded, setIsExpanded] = useState(false);
+    const [showForm, setShowForm] = useState(false);
+
+    const { data, isLoading } = useListModificationRequests(
+        {
+            entityType,
+            entityId,
+            status: 'PENDING',
+        },
+        {
+            query: {
+                enabled: Boolean(entityId),
+            },
+        }
+    );
+
+    const invalidateAll = () => {
+        queryClient.invalidateQueries({
+            queryKey: getListModificationRequestsQueryKey({ entityType, entityId, status: 'PENDING' }),
+        });
+        if (entityType === 'EVENT') {
+            queryClient.invalidateQueries({ queryKey: getGetEventsEventIdQueryKey(entityId) });
+            queryClient.invalidateQueries({ queryKey: getGetEventsQueryKey() });
+            queryClient.invalidateQueries({ queryKey: getGetUsersMeFollowingArtistsEventsQueryKey() });
+        } else if (entityType === 'ARTIST') {
+            queryClient.invalidateQueries({ queryKey: getGetArtistsArtistIdQueryKey(entityId) });
+            queryClient.invalidateQueries({ queryKey: getGetArtistsQueryKey() });
+        } else {
+            queryClient.invalidateQueries({ queryKey: getGetVenuesVenueIdQueryKey(entityId) });
+            queryClient.invalidateQueries({ queryKey: ['/venues'] });
+        }
+    };
+
+    const onError = (err: unknown) => {
+        toast.apiError(err, t('modRequest.actionFailed', '요청 처리에 실패했습니다.'));
+    };
+
+    const voteMutation = useVoteModificationRequestTrust({
+        mutation: {
+            onSuccess: (updatedReq) => {
+                invalidateAll();
+                if (updatedReq.status === 'APPLIED') {
+                    toast.success(t('modRequest.appliedByCredit', '신용 점수가 기준에 도달하여 데이터가 수정되었습니다.'));
+                } else if (updatedReq.trustCount >= 5 && updatedReq.trustScore <= -5) {
+                    toast.info(t('modRequest.rejectedByCredit', '신용 점수가 낮아 수정 요청이 삭제되었습니다.'));
+                }
+            },
+            onError,
+        },
+    });
+
+    const deleteMutation = useDeleteModificationRequest({
+        mutation: {
+            onSuccess: () => {
+                invalidateAll();
+                toast.success(t('modRequest.deleted', '수정 요청이 삭제되었습니다.'));
+            },
+            onError,
+        },
+    });
+
+    const applyMutation = useApplyModificationRequest({
+        mutation: {
+            onSuccess: () => {
+                invalidateAll();
+                toast.success(t('modRequest.applied', '수정 요청이 반영되었습니다.'));
+            },
+            onError,
+        },
+    });
+
     const handleVote = (req: ModificationRequest, targetScore: 1 | -1) => {
         if (!isAuthenticated) {
             toast.info(t('common.loginRequired', '로그인이 필요합니다.'));
@@ -379,170 +470,87 @@ export function ModificationRequestsSection({
     const requests = data?.requests ?? [];
 
     return (
-            <div className="rounded-lg border border-border/70 bg-muted/10 p-2.5 space-y-2">
-                <div className="flex items-center justify-between gap-2">
-                            <button
-                                type="button"
-                                onClick={() => setIsExpanded((v) => !v)}
-                                aria-expanded={isExpanded}
-                                className="flex items-center justify-between gap-2 flex-1 min-w-0 text-left group hover:opacity-85 transition-opacity cursor-pointer"
-                                title={isExpanded ? t('entityInfo.collapse', '접기') : t('entityInfo.expand', '펼치기')}
-                            >
-                                <div className="flex items-center gap-1.5 min-w-0">
-                                    <FileEdit className="w-3.5 h-3.5 text-primary shrink-0" />
-                                    <span className="text-xs font-semibold text-foreground truncate">
-                                        {t('modRequest.title', '공인 데이터 수정 요청')}
-                                    </span>
-                                    <span
-                                        className={cn(
-                                            'inline-flex items-center justify-center px-1.5 py-0.2 rounded-full text-[10px] font-bold tabular-nums shrink-0',
-                                            requests.length > 0
-                                                ? 'bg-primary/15 text-primary'
-                                                : 'bg-muted text-muted-foreground'
-                                        )}
-                                    >
-                                        {requests.length}
-                                    </span>
-                                </div>
-                                <span className="inline-flex items-center gap-1 text-[11px] font-medium text-muted-foreground group-hover:text-foreground shrink-0">
-                                    <span>
-                                        {isExpanded
-                                            ? t('entityInfo.collapse', '접기')
-                                            : t('modRequest.collapsedHint', '펼치기')}
-                                    </span>
-                                    {isExpanded ? (
-                                        <ChevronUp className="w-3.5 h-3.5" />
-                                    ) : (
-                                        <ChevronDown className="w-3.5 h-3.5" />
-                                    )}
+                    <div className="rounded-lg border border-border/70 bg-muted/10 p-2.5 space-y-2">
+                    <div className="flex items-center justify-between gap-2">
+                        <button
+                            type="button"
+                            onClick={() => setIsExpanded((v) => !v)}
+                            aria-expanded={isExpanded}
+                            className="flex items-center justify-between gap-2 flex-1 min-w-0 text-left group hover:opacity-85 transition-opacity cursor-pointer"
+                            title={isExpanded ? t('entityInfo.collapse', '접기') : t('entityInfo.expand', '펼치기')}
+                        >
+                            <div className="flex items-center gap-1.5 min-w-0">
+                                <FileEdit className="w-3.5 h-3.5 text-primary shrink-0" />
+                                <span className="text-xs font-semibold text-foreground truncate">
+                                    {t('modRequest.title', '공인 데이터 수정 요청')}
                                 </span>
+                                <span
+                                    className={cn(
+                                        'inline-flex items-center justify-center px-1.5 py-0.2 rounded-full text-[10px] font-bold tabular-nums shrink-0',
+                                        requests.length > 0
+                                            ? 'bg-primary/15 text-primary'
+                                            : 'bg-muted text-muted-foreground'
+                                    )}
+                                >
+                                    {requests.length}
+                                </span>
+                            </div>
+                            <span className="inline-flex items-center gap-1 text-[11px] font-medium text-muted-foreground group-hover:text-foreground shrink-0">
+                                <span>
+                                    {isExpanded
+                                        ? t('entityInfo.collapse', '접기')
+                                        : t('modRequest.collapsedHint', '펼치기')}
+                                </span>
+                                {isExpanded ? (
+                                    <ChevronUp className="w-3.5 h-3.5" />
+                                ) : (
+                                    <ChevronDown className="w-3.5 h-3.5" />
+                                )}
+                            </span>
                         </button>
                     </div>
 
-                                    {isExpanded && (
-                                        <div className="space-y-2 pt-1 border-t border-border/50 animate-in fade-in duration-150">
-                                            {isAuthenticated && (
-                                                <div className="flex justify-end">
-                                                    <Button
-                                                        type="button"
-                                                        size="sm"
-                                                        variant="outline"
-                                                        className="h-7 px-2 text-xs gap-1"
-                                                        onClick={handleProposeClick}
-                                                    >
-                                                        {!onProposeEdit && showForm ? <X className="w-3 h-3" /> : <Plus className="w-3 h-3" />}
-                                                        <span>
-                                                            {!onProposeEdit && showForm
-                                                                ? t('common.cancel', '취소')
-                                                                : t('modRequest.propose', '수정 요청')}
-                                                        </span>
-                                                    </Button>
-                                                </div>
-                                            )}
-
-                                                        {!onProposeEdit && showForm && (
-                                                            <form onSubmit={handleSubmit} className="space-y-2 rounded-md border border-border bg-background p-2.5">
-                                                                {entityType === 'EVENT' && (
-                                <div>
-                                    <label className="block text-[11px] font-medium text-muted-foreground mb-1">
-                                        {t('event.title', '이벤트 제목')}
-                                    </label>
-                                    <Input value={title} onChange={(e) => setTitle(e.target.value)} className="h-8 text-xs" />
-                                </div>
-                            )}
-                                                            {entityType === 'ARTIST' && (
-                                                                <>
-                                                                    <div>
-                                                                        <label className="block text-[11px] font-medium text-muted-foreground mb-1">
-                                                                            {t('artist.officialName', '공식 이름')}
-                                                                        </label>
-                                                                        <Input value={officialName} onChange={(e) => setOfficialName(e.target.value)} className="h-8 text-xs" />
-                                                                    </div>
-                                                                    <div className="grid grid-cols-2 gap-2">
-                                                                        <div>
-                                                                            <label className="block text-[11px] font-medium text-muted-foreground mb-1">
-                                                                                {t('artist.hiragana', '히라가나')}
-                                                                            </label>
-                                                                            <Input value={hiragana} onChange={(e) => setHiragana(e.target.value)} className="h-8 text-xs" />
-                                                                        </div>
-                                                                        <div>
-                                                                            <label className="block text-[11px] font-medium text-muted-foreground mb-1">
-                                                                                {t('artist.disambiguation', '식별 설명')}
-                                                                            </label>
-                                                                            <Input value={disambiguation} onChange={(e) => setDisambiguation(e.target.value)} className="h-8 text-xs" />
-                                                                        </div>
-                                                                    </div>
-                                                                    <div>
-                                                                        <label className="block text-[11px] font-medium text-muted-foreground mb-1">
-                                                                            {t('artistForm.fields.gender', '성별')}
-                                                                        </label>
-                                                                        <div className="grid grid-cols-2 gap-1.5">
-                                                                            {(['FEMALE', 'MALE'] as const).map((g) => (
-                                                                                <Button
-                                                                                    key={g}
-                                                                                    type="button"
-                                                                                    size="sm"
-                                                                                    variant={gender === g ? 'default' : 'outline'}
-                                                                                    className="h-7 text-xs"
-                                                                                    onClick={() => setGender(g)}
-                                                                                >
-                                                                                    {t(`artistForm.fields.genderOptions.${g}`, g)}
-                                                                                </Button>
-                                                                            ))}
-                                                                        </div>
-                                                                    </div>
-                                                                </>
-                                                            )}
-                                                            {entityType === 'VENUE' && (
-                                                                <>
-                                                                    <div>
-                                                                        <label className="block text-[11px] font-medium text-muted-foreground mb-1">
-                                                                            {t('venue.officialName', '공연장 이름')}
-                                                                        </label>
-                                                                        <Input value={officialName} onChange={(e) => setOfficialName(e.target.value)} className="h-8 text-xs" />
-                                                                    </div>
-                                                                    <div className="grid grid-cols-2 gap-2">
-                                                                        <div>
-                                                                            <label className="block text-[11px] font-medium text-muted-foreground mb-1">
-                                                                                {t('venue.address', '주소')}
-                                                                            </label>
-                                                                            <Input value={address} onChange={(e) => setAddress(e.target.value)} className="h-8 text-xs" />
-                                                                        </div>
-                                                                        <div>
-                                                                            <label className="block text-[11px] font-medium text-muted-foreground mb-1">
-                                                                                {t('venue.capacity', '수용 인원')}
-                                                                            </label>
-                                                                            <Input type="number" value={capacity} onChange={(e) => setCapacity(e.target.value)} className="h-8 text-xs" />
-                                                                        </div>
-                                                                    </div>
-                                                                </>
-                                                            )}
-                                                            <div>
-                                                                <label className="block text-[11px] font-medium text-muted-foreground mb-1">
-                                                                    {t('modRequest.reason', '수정 사유')}
-                                                                </label>
-                                                                <Input
-                                                                    value={reason}
-                                                                    onChange={(e) => setReason(e.target.value)}
-                                                                    placeholder={t('modRequest.reasonPlaceholder', '변경이 필요한 이유를 입력하세요')}
-                                                                    className="h-8 text-xs"
-                                                                />
-                                                            </div>
-                                                                <div className="flex justify-end">
-                                                                    <Button type="submit" size="sm" className="h-7 text-xs" disabled={createMutation.isPending}>
-                                                                        {t('modRequest.submit', '요청 등록')}
-                                                                    </Button>
-                                                                </div>
-                                                        </form>
+                    {isExpanded && (
+                        <div className="space-y-2 pt-1 border-t border-border/50 animate-in fade-in duration-150">
+                            {isAuthenticated && (
+                                <div className="flex justify-end">
+                                    <Button
+                                        type="button"
+                                        size="sm"
+                                        variant="outline"
+                                        className="h-7 px-2 text-xs gap-1"
+                                        onClick={handleProposeClick}
+                                    >
+                                            {!onProposeEdit && showForm ? <X className="w-3 h-3" /> : <Plus className="w-3 h-3" />}
+                                            <span>
+                                                {!onProposeEdit && showForm
+                                                    ? t('common.cancel', '취소')
+                                                    : t('modRequest.propose', '수정 요청')}
+                                            </span>
+                            </Button>
+                        </div>
                     )}
 
-                                                                                    {isLoading ? (
-                                                                                        <p className="text-[11px] text-muted-foreground">{t('common.loading', '불러오는 중...')}</p>
-                                                                                    ) : requests.length === 0 ? (
-                                                                                        <p className="text-[11px] text-muted-foreground">
-                                                                                            {t('modRequest.empty', '진행 중인 수정 요청이 없습니다.')}
-                                                                                        </p>
-                                                                                    ) : (
+                    {!onProposeEdit && showForm && (
+                        <ModificationProposalForm
+                            entityType={entityType}
+                            entityId={entityId}
+                            initialValues={initialValues}
+                            onCreated={() => {
+                                invalidateAll();
+                                setShowForm(false);
+                            }}
+                            onError={onError}
+                        />
+                    )}
+
+                    {isLoading ? (
+                        <p className="text-[11px] text-muted-foreground">{t('common.loading', '불러오는 중...')}</p>
+                    ) : requests.length === 0 ? (
+                        <p className="text-[11px] text-muted-foreground">
+                            {t('modRequest.empty', '진행 중인 수정 요청이 없습니다.')}
+                        </p>
+                    ) : (
                         <div className="space-y-2">
                             {requests.map((req) => {
                                 const isMine = Boolean(user?.id && req.authorId === user.id);
@@ -617,8 +625,8 @@ export function ModificationRequestsSection({
                                                         req.trustScore > 0
                                                             ? 'text-emerald-600 dark:text-emerald-400'
                                                             : req.trustScore < 0
-                                                              ? 'text-destructive'
-                                                              : 'text-muted-foreground'
+                                                                ? 'text-destructive'
+                                                                : 'text-muted-foreground'
                                                     )}
                                                 >
                                                     {req.trustScore > 0 ? `+${req.trustScore}` : req.trustScore}
@@ -653,12 +661,22 @@ export function ModificationRequestsSection({
                                             </div>
                                         </div>
                                     </div>
-                                                                            );
+                                );
                             })}
-                                                                        </div>
+                        </div>
                     )}
-                                                                    </div>
-            )}
-                                                                </div>
-                                                                );
+                </div>
+    )
+}
+        </div >
+    );
+}
+
+export function ModificationRequestsSection(props: ModificationRequestsSectionProps) {
+    return (
+        <ModificationRequestsContent
+            key={`${props.entityType}:${props.entityId}`}
+            {...props}
+        />
+    );
 }

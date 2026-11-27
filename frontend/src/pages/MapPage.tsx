@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useSearchParams } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
@@ -32,6 +32,131 @@ import EventDetailPane from '../components/events/EventDetailPane';
 function isValidIsoTimestamp(raw: string | null): raw is string {
     if (!raw || raw.length > 64) return false;
     return isValid(parseISO(raw));
+}
+
+interface MapSidebarProps {
+    isAuthenticated: boolean;
+    personalFilterKey: string;
+    selectionSeq: number;
+    dismissSeq: number;
+    selectedEvent: EventSummary | null;
+    startDate: string | undefined;
+    today: string;
+    isDeleting: boolean;
+    onClearSelection: () => void;
+    onEventCreated: (info: { date: string; lat?: number; lng?: number }) => void;
+    onDeleteEvent: (eventId: string) => void;
+    onSearchByArtist: (artist: { id: string; name: string }) => void;
+    onSearchByVenue: (venue: { id: string; name: string; lat?: number; lng?: number }) => void;
+    renderDefaultContent: (handlers: {
+        onOpenForm: () => void;
+        onEditEvent: (event: EventSummary) => void;
+    }) => ReactNode;
+}
+
+/**
+ * 좌측 사이드바 폼 열림/편집 상태 컨트롤러.
+ * 외부 스토어(useSyncExternalStore) 훅을 호출하지 않는 순수 상태 컴포넌트로 분리하여
+ * 필터/선택/로그아웃 전환 시 폼 상태를 영구 초기화한다.
+ */
+function MapSidebar({
+    isAuthenticated,
+    personalFilterKey,
+    selectionSeq,
+    dismissSeq,
+    selectedEvent,
+    startDate,
+    today,
+    isDeleting,
+    onClearSelection,
+    onEventCreated,
+    onDeleteEvent,
+    onSearchByArtist,
+    onSearchByVenue,
+    renderDefaultContent,
+}: MapSidebarProps) {
+    const [isFormOpen, setIsFormOpen] = useState(false);
+    const [editingEvent, setEditingEvent] = useState<EventSummary | null>(null);
+    const [prevPersonalFilterKey, setPrevPersonalFilterKey] = useState(personalFilterKey);
+    const [prevSelectionSeq, setPrevSelectionSeq] = useState(selectionSeq);
+    const [prevDismissSeq, setPrevDismissSeq] = useState(dismissSeq);
+
+    const filterChanged = personalFilterKey !== prevPersonalFilterKey;
+    const selectionChanged = selectionSeq !== prevSelectionSeq;
+    const dismissChanged = dismissSeq !== prevDismissSeq;
+
+    if (filterChanged) {
+        setPrevPersonalFilterKey(personalFilterKey);
+    }
+    if (selectionChanged) {
+        setPrevSelectionSeq(selectionSeq);
+    }
+    if (dismissChanged) {
+        setPrevDismissSeq(dismissSeq);
+    }
+    if (
+        (!isAuthenticated || filterChanged || selectionChanged || dismissChanged) &&
+        (isFormOpen || editingEvent !== null)
+    ) {
+        setIsFormOpen(false);
+        setEditingEvent(null);
+    }
+
+    const handleOpenForm = () => {
+        if (!isAuthenticated) return;
+        onClearSelection();
+        setEditingEvent(null);
+        setIsFormOpen(true);
+    };
+
+    const handleEditEvent = (event: EventSummary) => {
+        if (!isAuthenticated) return;
+        onClearSelection();
+        setEditingEvent(event);
+        setIsFormOpen(true);
+    };
+
+    const handleCloseForm = () => {
+        setIsFormOpen(false);
+        setEditingEvent(null);
+    };
+
+    return (
+        <aside className="w-full flex md:w-[20%] md:min-h-0 shrink-0 bg-card/50 backdrop-blur-sm border border-border rounded-xl shadow-md flex-col transition-all duration-500 overflow-hidden">
+            {isFormOpen ? (
+                <EventFormPane
+                    key={editingEvent?.id ?? 'new'}
+                    editingEvent={editingEvent}
+                    initialDate={startDate ?? today}
+                    onCreated={onEventCreated}
+                    onDelete={
+                        isAuthenticated && editingEvent?.id
+                            ? () => onDeleteEvent(editingEvent.id!)
+                            : undefined
+                    }
+                    isDeleting={isDeleting}
+                    onClose={handleCloseForm}
+                />
+            ) : selectedEvent ? (
+                <EventDetailPane
+                    onEdit={isAuthenticated ? () => handleEditEvent(selectedEvent) : undefined}
+                    onDelete={
+                        isAuthenticated && selectedEvent?.id
+                            ? () => onDeleteEvent(selectedEvent.id!)
+                            : undefined
+                    }
+                    isDeleting={isDeleting}
+                    onArtistSelect={onSearchByArtist}
+                    onVenueSelect={onSearchByVenue}
+                />
+            ) : (
+                renderDefaultContent({
+                    onOpenForm: handleOpenForm,
+                    onEditEvent: handleEditEvent,
+                })
+            )}
+        </aside>
+    );
 }
 
 export default function MapPage() {
@@ -75,8 +200,7 @@ export default function MapPage() {
     const isFilteredByEntity = Boolean(artistId || venueId);
     const shouldBypassBounds = isFilteredByEntity || isPersonalFilterMode;
 
-    const [isFormOpen, setIsFormOpen] = useState(false);
-    const [editingEvent, setEditingEvent] = useState<EventSummary | null>(null);
+    const [dismissSeq, setDismissSeq] = useState(0);
 
     const mapBounds = useEventStore((state) => state.mapBounds);
     const viewportBounds = useEventStore((state) => state.viewportBounds);
@@ -87,6 +211,7 @@ export default function MapPage() {
     const setMapCenterTarget = useEventStore((state) => state.setMapCenterTarget);
     const clearSelection = useEventStore((state) => state.clearSelection);
     const selectedEvent = useEventStore((state) => state.selectedEvent);
+    const selectionSeq = useEventStore((state) => state.selectionSeq);
 
     const viewportFilterKey = `${startDate ?? ''}|${endDate ?? ''}`;
     useEffect(() => {
@@ -130,13 +255,9 @@ export default function MapPage() {
         setSearchParams,
     ]);
 
-    // 프로필 메뉴/알림 개인화 필터로 전환 시 작성 폼이 열려 있으면 닫기
-    useEffect(() => {
-        if (isPersonalFilterMode) {
-            setIsFormOpen(false);
-            setEditingEvent(null);
-        }
-    }, [isPersonalFilterMode, myAction, followingArtistsEnabled, newEventsSince]);
+    const personalFilterKey = isPersonalFilterMode
+        ? `${myAction ?? ''}|${followingArtistsEnabled}|${newEventsSince ?? ''}`
+        : '';
 
     // 지도 Bounding Box(좌표 범위) 및 날짜/액션/팔로우 출연자 필터를 백엔드로 전달
     const {
@@ -229,40 +350,13 @@ export default function MapPage() {
         },
     });
 
-    // 지도 등에서 이벤트가 선택되면 생성 폼을 닫고 상세 화면을 좌측 사이드바에 표시
-    useEffect(() => {
-        if (selectedEvent) {
-            setIsFormOpen(false);
-            setEditingEvent(null);
-        }
-    }, [selectedEvent]);
-
-    const handleOpenForm = () => {
-        clearSelection();
-        setEditingEvent(null);
-        setIsFormOpen(true);
-    };
-
-    const handleEditEvent = (event: EventSummary) => {
-        clearSelection();
-        setEditingEvent(event);
-        setIsFormOpen(true);
-    };
-
-    const handleCloseForm = () => {
-        setIsFormOpen(false);
-        setEditingEvent(null);
-    };
-
     const deleteEventMutation = useDeleteEventsEventId({
         mutation: {
             onSuccess: (_data, { eventId: targetEventId }) => {
                 if (useEventStore.getState().selectedEvent?.id === targetEventId) {
                     clearSelection();
                 }
-                if (editingEvent?.id === targetEventId) {
-                    handleCloseForm();
-                }
+                setDismissSeq((prev) => prev + 1);
                 clearViewportSuperset();
                 queryClient.removeQueries({ queryKey: getGetEventsEventIdQueryKey(targetEventId) });
                 queryClient.invalidateQueries({ queryKey: getGetEventsQueryKey() });
@@ -314,6 +408,7 @@ export default function MapPage() {
 
     const handleClearMyActionFilter = () => {
         updateQueryParams({ myAction: null, newEventsSince: null, start: null, end: null });
+        setDismissSeq((prev) => prev + 1);
         clearSelection();
     };
 
@@ -324,6 +419,7 @@ export default function MapPage() {
 
     const handleClearFollowingArtistsFilter = () => {
         updateQueryParams({ followingArtists: null, newEventsSince: null, start: null, end: null });
+        setDismissSeq((prev) => prev + 1);
         clearSelection();
     };
 
@@ -346,8 +442,7 @@ export default function MapPage() {
             followingArtists: null,
             newEventsSince: null,
         });
-        setIsFormOpen(false);
-        setEditingEvent(null);
+        setDismissSeq((prev) => prev + 1);
         clearSelection();
     };
 
@@ -368,8 +463,7 @@ export default function MapPage() {
         if (typeof venue.lat === 'number' && typeof venue.lng === 'number') {
             setMapCenterTarget({ lat: venue.lat, lng: venue.lng });
         }
-        setIsFormOpen(false);
-        setEditingEvent(null);
+        setDismissSeq((prev) => prev + 1);
         clearSelection();
     };
 
@@ -386,77 +480,64 @@ export default function MapPage() {
     return (
         <div className="flex-1 flex flex-col md:flex-row gap-4 p-4 md:p-6 w-full max-w-[2400px] mx-auto md:overflow-hidden md:min-h-0 relative overflow-x-hidden">
             {/* 좌측 사이드바 영역 (기본 목록 / 이벤트 상세 / 이벤트 생성 폼 전환) */}
-            <aside className="w-full flex md:w-[20%] md:min-h-0 shrink-0 bg-card/50 backdrop-blur-sm border border-border rounded-xl shadow-md flex-col transition-all duration-500 overflow-hidden">
-                {isFormOpen ? (
-                    <EventFormPane
-                        key={editingEvent?.id ?? 'new'}
-                        editingEvent={editingEvent}
-                        initialDate={startDate ?? today}
-                        onCreated={handleEventCreated}
-                        onDelete={
-                            isAuthenticated && editingEvent?.id
-                                ? () => handleDeleteEvent(editingEvent.id!)
-                                : undefined
-                        }
+                    <MapSidebar
+                        isAuthenticated={isAuthenticated}
+                        personalFilterKey={personalFilterKey}
+                        selectionSeq={selectionSeq}
+                        dismissSeq={dismissSeq}
+                        selectedEvent={selectedEvent}
+                        startDate={startDate}
+                        today={today}
                         isDeleting={deleteEventMutation.isPending}
-                        onClose={handleCloseForm}
-                    />
-                ) : selectedEvent ? (
-                    <EventDetailPane
-                        onEdit={isAuthenticated ? () => handleEditEvent(selectedEvent) : undefined}
-                        onDelete={
-                            isAuthenticated && selectedEvent?.id
-                                ? () => handleDeleteEvent(selectedEvent.id!)
-                                : undefined
-                        }
-                        isDeleting={deleteEventMutation.isPending}
-                        onArtistSelect={handleSearchByArtist}
-                        onVenueSelect={handleSearchByVenue}
-                    />
-                ) : (
-                    <>
-                        <div className="p-4 flex flex-col gap-4 border-b border-border/50 shrink-0">
-                            <DatePicker
-                                startDate={startDate ?? ''}
-                                endDate={endDate ?? ''}
-                                onDateChange={handleDateChange}
-                                onClearDate={
-                                    myActionEnabled
-                                        ? handleClearMyActionDates
-                                        : followingArtistsEnabled && endDate
-                                            ? handleClearFollowingArtistsEndDate
-                                            : undefined
-                                }
-                                allDatesLabel={t('datePicker.allDates', '전체 기간')}
-                                clearLabel={
-                                    followingArtistsEnabled
-                                        ? t('datePicker.clearEndDate', '이후 전체')
-                                        : t('datePicker.allDates', '전체 기간')
-                                }
-                            />
-                            <ArtistSearch
-                                selectedArtist={
-                                    artistId
-                                        ? {
-                                            id: artistId,
-                                            name: selectedArtistDetail?.officialName || artistName || t('eventDetail.loading', '불러오는 중...'),
+                        onClearSelection={clearSelection}
+                        onEventCreated={handleEventCreated}
+                        onDeleteEvent={handleDeleteEvent}
+                        onSearchByArtist={handleSearchByArtist}
+                        onSearchByVenue={handleSearchByVenue}
+                        renderDefaultContent={({ onOpenForm, onEditEvent }) => (
+                            <>
+                                <div className="p-4 flex flex-col gap-4 border-b border-border/50 shrink-0">
+                                    <DatePicker
+                                        startDate={startDate ?? ''}
+                                        endDate={endDate ?? ''}
+                                        onDateChange={handleDateChange}
+                                        onClearDate={
+                                            myActionEnabled
+                                                ? handleClearMyActionDates
+                                                : followingArtistsEnabled && endDate
+                                                    ? handleClearFollowingArtistsEndDate
+                                                    : undefined
                                         }
-                                        : null
-                                }
-                                selectedVenue={
-                                    venueId
-                                        ? {
-                                            id: venueId,
-                                            name: selectedVenueDetail?.officialName || venueName || t('eventDetail.loading', '불러오는 중...'),
+                                        allDatesLabel={t('datePicker.allDates', '전체 기간')}
+                                        clearLabel={
+                                            followingArtistsEnabled
+                                                ? t('datePicker.clearEndDate', '이후 전체')
+                                                : t('datePicker.allDates', '전체 기간')
                                         }
-                                        : null
-                                }
-                                onSelectArtist={handleSearchByArtist}
-                                onSelectVenue={handleSearchByVenue}
-                                onClearFilter={handleClearEntityFilter}
-                            />
-                            {isAuthenticated && (
-                                <Button className="w-full bg-gradient-to-r from-primary to-orange-500 hover:from-primary/90 hover:to-orange-500/90 text-white shadow-md transition-all hover:-translate-y-0.5" onClick={handleOpenForm}>
+                                    />
+                                    <ArtistSearch
+                                        selectedArtist={
+                                            artistId
+                                                ? {
+                                                    id: artistId,
+                                                    name: selectedArtistDetail?.officialName || artistName || t('eventDetail.loading', '불러오는 중...'),
+                                                }
+                                                : null
+                                        }
+                                        selectedVenue={
+                                            venueId
+                                                ? {
+                                                    id: venueId,
+                                                    name: selectedVenueDetail?.officialName || venueName || t('eventDetail.loading', '불러오는 중...'),
+                                                }
+                                                : null
+                                        }
+                                        onSelectArtist={handleSearchByArtist}
+                                        onSelectVenue={handleSearchByVenue}
+                                        onClearFilter={handleClearEntityFilter}
+                                    />
+                                    {isAuthenticated && (
+                                <Button className="w-full bg-gradient-to-r from-primary to-orange-500 hover:from-primary/90 hover:to-orange-500/90 text-white shadow-md transition-all hover:-translate-y-0.5" onClick={onOpenForm}>
                                     <Plus className="w-4 h-4 mr-2" /> {t('buttons.newEvent')}
                                 </Button>
                             )}
@@ -644,32 +725,32 @@ export default function MapPage() {
                                                     : t('filter.myEvents.emptyParticipatedDesc', '이벤트 상세 화면에서 참가 상태로 변경하면 여기에 표시됩니다.')
                                                 : undefined
                                 }
-                                onEventEdit={isAuthenticated ? handleEditEvent : undefined}
+                                onEventEdit={isAuthenticated ? onEditEvent : undefined}
                                 onEventDelete={isAuthenticated ? handleDeleteEvent : undefined}
                             />
                         </div>
                     </>
                 )}
-            </aside>
+            />
 
-            {/* 중앙 지도 영역 */}
-            <main className="flex-1 min-h-[400px] md:min-h-0 bg-card rounded-xl border border-border overflow-hidden shadow-md relative z-0 transition-all duration-500 w-full md:w-[80%]">
-                <EventMap
-                    events={isPersonalFilterMode && isEventsPlaceholderData ? [] : filteredEvents}
-                    activeFilterKey={
-                        followingArtistsEnabled
-                            ? newEventsSince
-                                ? `followingArtists:new:${newEventsSince}`
-                                : 'followingArtists'
-                            : myActionEnabled
-                                ? myAction
-                                : undefined
-                    }
-                    isFilterDataReady={isPersonalFilterMode && !isEventsLoading && !isEventsPlaceholderData}
-                    onArtistSelect={handleSearchByArtist}
-                    onVenueSelect={handleSearchByVenue}
-                />
-            </main>
-        </div>
-    );
+                        {/* 중앙 지도 영역 */}
+                        <main className="flex-1 min-h-[400px] md:min-h-0 bg-card rounded-xl border border-border overflow-hidden shadow-md relative z-0 transition-all duration-500 w-full md:w-[80%]">
+                            <EventMap
+                                events={isPersonalFilterMode && isEventsPlaceholderData ? [] : filteredEvents}
+                                activeFilterKey={
+                                    followingArtistsEnabled
+                                        ? newEventsSince
+                                            ? `followingArtists:new:${newEventsSince}`
+                                            : 'followingArtists'
+                                        : myActionEnabled
+                                            ? myAction
+                                            : undefined
+                                }
+                                isFilterDataReady={isPersonalFilterMode && !isEventsLoading && !isEventsPlaceholderData}
+                                onArtistSelect={handleSearchByArtist}
+                                onVenueSelect={handleSearchByVenue}
+                            />
+                        </main>
+                    </div>
+                );
 }
