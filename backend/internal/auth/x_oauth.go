@@ -27,6 +27,7 @@ var (
 	ErrXOAuthNotConfigured = errors.New("X OAuth is not configured")
 	ErrXOAuthTokenExchange = errors.New("failed to exchange X authorization code")
 	ErrXOAuthUserFetch     = errors.New("failed to fetch X user profile")
+	ErrXOAuthRateLimited   = errors.New("X API rate limit exceeded")
 )
 
 // XUser represents the verified X account profile returned by GET /2/users/me.
@@ -185,6 +186,10 @@ func (c *XOAuthClient) ExchangeCode(ctx context.Context, code, codeVerifier stri
 	if err != nil {
 		return "", ErrXOAuthTokenExchange
 	}
+	if resp.StatusCode == http.StatusTooManyRequests {
+		log.Printf("X token exchange rate limited")
+		return "", ErrXOAuthRateLimited
+	}
 	if resp.StatusCode != http.StatusOK {
 		log.Printf("X token exchange failed with status %d", resp.StatusCode)
 		return "", ErrXOAuthTokenExchange
@@ -234,6 +239,10 @@ func (c *XOAuthClient) FetchUser(ctx context.Context, accessToken string) (*XUse
 	body, err := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
 	if err != nil {
 		return nil, ErrXOAuthUserFetch
+	}
+	if resp.StatusCode == http.StatusTooManyRequests {
+		log.Printf("X user info request rate limited")
+		return nil, ErrXOAuthRateLimited
 	}
 	if resp.StatusCode != http.StatusOK {
 		log.Printf("X user info request failed with status %d", resp.StatusCode)

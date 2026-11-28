@@ -128,6 +128,8 @@ paths:
           description: 정지된 계정
         "409":
           description: 이미 가입된 이메일과 충돌
+        "429":
+          description: X API 호출 한도 초과 (X_OAUTH_RATE_LIMITED). Google 로그인 등 대체 수단 안내
   /auth/refresh:
     post:
       tags:
@@ -478,6 +480,8 @@ paths:
           description: 인증 실패 (유효하지 않은 JWT 또는 X 인증 실패)
         "409":
           description: 이미 다른 사용자에게 연동된 X 계정
+        "429":
+          description: X API 호출 한도 초과 (X_OAUTH_RATE_LIMITED). Google 로그인 등 대체 수단 안내
   /users/me/unlink-x:
     post:
       tags:
@@ -551,6 +555,8 @@ paths:
           description: 인증 실패
         "403":
           description: 연동된 X 계정과 일치하지 않음
+        "429":
+          description: X API 호출 한도 초과 (X_OAUTH_RATE_LIMITED). Google 로그인 등 대체 수단 안내
   /users/me/following-artists:
     get:
       tags:

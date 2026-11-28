@@ -133,6 +133,7 @@
             "X_OAUTH_NOT_CONFIGURED": "当前无法使用 X 登录，请联系管理员。",
             "X_OAUTH_STATE_INVALID": "X 验证会话无效或已过期，请重试。",
             "X_OAUTH_EXCHANGE_FAILED": "X 验证失败，请稍后重试。",
+            "X_OAUTH_RATE_LIMITED": "X 登录请求暂时过多，无法处理。请使用 Google 登录或稍后重试。",
             "ACCOUNT_BANNED": "该账号已被封禁。",
             "EMAIL_CONFLICT": "该邮箱已注册。请先使用现有账号登录，再在个人设置中关联 X。",
             "X_ACCOUNT_CONFLICT": "该 X 账号已被其他用户关联。",

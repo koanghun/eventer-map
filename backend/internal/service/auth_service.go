@@ -113,6 +113,7 @@ var (
 	ErrXOAuthNotConfigured  = errors.New("X OAuth is not configured")
 	ErrOAuthStateInvalid    = errors.New("invalid or expired OAuth state")
 	ErrXOAuthExchangeFailed = errors.New("failed to authenticate with X")
+	ErrXOAuthRateLimited    = errors.New("X API rate limit exceeded")
 	ErrXAccountConflict     = errors.New("this X account is already linked to another user")
 	ErrXAlreadyLinked       = errors.New("X account is already linked")
 	ErrXAccountMismatch     = errors.New("authenticated X account does not match linked account")

@@ -88,6 +88,7 @@
             "X_OAUTH_NOT_CONFIGURED": "X login is currently unavailable. Please contact the administrator.",
             "X_OAUTH_STATE_INVALID": "Your X authentication session is invalid or expired. Please try again.",
             "X_OAUTH_EXCHANGE_FAILED": "Failed to authenticate with X. Please try again.",
+            "X_OAUTH_RATE_LIMITED": "X login is temporarily unavailable due to high demand. Please sign in with Google or try again later.",
             "ACCOUNT_BANNED": "This account has been suspended.",
             "EMAIL_CONFLICT": "An account with this email already exists. Please log in and link X in profile settings.",
             "X_ACCOUNT_CONFLICT": "This X account is already linked to another user.",

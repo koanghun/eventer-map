@@ -244,6 +244,8 @@ func handleXOAuthError(w http.ResponseWriter, caller string, err error) {
 		RespondErrorCode(w, http.StatusBadRequest, "X_OAUTH_STATE_INVALID", "Invalid or expired X authentication session")
 	case errors.Is(err, service.ErrXOAuthExchangeFailed):
 		RespondErrorCode(w, http.StatusBadRequest, "X_OAUTH_EXCHANGE_FAILED", "Failed to authenticate with X")
+	case errors.Is(err, service.ErrXOAuthRateLimited):
+		RespondErrorCode(w, http.StatusTooManyRequests, "X_OAUTH_RATE_LIMITED", "X API rate limit exceeded")
 	case errors.Is(err, service.ErrUserBanned):
 		RespondErrorCode(w, http.StatusForbidden, "ACCOUNT_BANNED", "This account has been suspended")
 	case errors.Is(err, service.ErrEmailConflict):

@@ -118,12 +118,18 @@ func (s *AuthService) exchangeXOAuthState(ctx context.Context, expectedMode stri
 	accessToken, err := s.xClient.ExchangeCode(ctx, code, record.CodeVerifier)
 	if err != nil {
 		log.Printf("X OAuth code exchange failed (mode=%s): %v", expectedMode, err)
+		if errors.Is(err, auth.ErrXOAuthRateLimited) {
+			return nil, ErrXOAuthRateLimited
+		}
 		return nil, ErrXOAuthExchangeFailed
 	}
 
 	xUser, err := s.xClient.FetchUser(ctx, accessToken)
 	if err != nil || xUser == nil || strings.TrimSpace(xUser.ID) == "" {
 		log.Printf("X OAuth user fetch failed (mode=%s): %v", expectedMode, err)
+		if errors.Is(err, auth.ErrXOAuthRateLimited) {
+			return nil, ErrXOAuthRateLimited
+		}
 		return nil, ErrXOAuthExchangeFailed
 	}
 

@@ -112,6 +112,11 @@ Globals:
   Api:
     BinaryMediaTypes:
       - multipart~1form-data
+    MethodSettings:
+      - ResourcePath: "/*"
+        HttpMethod: "*"
+        ThrottlingRateLimit: 20
+        ThrottlingBurstLimit: 40
 
 Resources:
   # ============================================================================
@@ -122,6 +127,7 @@ Resources:
     Properties:
       CodeUri: .build
       Handler: bootstrap
+      ReservedConcurrentExecutions: 10
       Policies:
         - S3CrudPolicy:
             BucketName: !Ref MediaBucket
