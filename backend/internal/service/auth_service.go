@@ -17,7 +17,9 @@ import (
 	"eventer-map-backend/internal/mailer"
 	"eventer-map-backend/internal/repository"
 	"net/http"
+	"net/url"
 	"os"
+	"strings"
 
 	"github.com/golang-jwt/jwt/v5"
 	"github.com/google/uuid"
@@ -102,6 +104,9 @@ var (
 	ErrTooManyAttempts   = errors.New("too many failed attempts, please request a new code")
 
 	ErrInvalidGoogleToken           = errors.New("invalid google token")
+	ErrGoogleOAuthNotConfigured     = errors.New("Google OAuth is not configured")
+	ErrGoogleAudienceMismatch       = errors.New("google token was not issued for this application")
+	ErrGoogleUpstream               = errors.New("failed to reach google")
 	ErrGoogleAccountConflict        = errors.New("this google account is already linked to another user")
 	ErrGoogleEmailAlreadyRegistered = errors.New("this email is already registered. please login with your password and link your google account in settings")
 
@@ -366,16 +371,84 @@ func (s *AuthService) GetUserByID(ctx context.Context, id uuid.UUID) (*repositor
 	return &user, nil
 }
 
+var (
+	googleTokenInfoURL = "https://oauth2.googleapis.com/tokeninfo"
+	googleUserInfoURL  = "https://www.googleapis.com/oauth2/v3/userinfo"
+	googleHTTPClient   = &http.Client{Timeout: 10 * time.Second}
+)
+
+// googleClientID returns the configured Google OAuth client ID. skip is true only
+// for local development without a configured ID; non-local environments fail closed.
+func googleClientID() (clientID string, skip bool, err error) {
+	clientID = strings.TrimSpace(os.Getenv("GOOGLE_CLIENT_ID"))
+	if clientID != "" {
+		return clientID, false, nil
+	}
+	env := strings.TrimSpace(os.Getenv("ENV"))
+	if (env == "" || env == "local") && os.Getenv("AWS_LAMBDA_FUNCTION_NAME") == "" {
+		return "", true, nil
+	}
+	return "", false, ErrGoogleOAuthNotConfigured
+}
+
+func isGoogleOAuthSentinel(err error) bool {
+	return errors.Is(err, ErrGoogleOAuthNotConfigured) ||
+		errors.Is(err, ErrGoogleAudienceMismatch) ||
+		errors.Is(err, ErrGoogleUpstream)
+}
+
+// verifyGoogleAccessTokenAudience prevents confused-deputy attacks by ensuring the
+// access token was issued to our own OAuth client before it is used for login.
+func verifyGoogleAccessTokenAudience(ctx context.Context, accessToken string) error {
+	clientID, skip, err := googleClientID()
+	if err != nil || skip {
+		return err
+	}
+
+	form := url.Values{"access_token": {accessToken}}
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, googleTokenInfoURL, strings.NewReader(form.Encode()))
+	if err != nil {
+		return err
+	}
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	resp, err := googleHTTPClient.Do(req)
+	if err != nil {
+		return fmt.Errorf("%w: %v", ErrGoogleUpstream, err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode >= http.StatusInternalServerError {
+		return ErrGoogleUpstream
+	}
+	if resp.StatusCode != http.StatusOK {
+		return ErrInvalidGoogleToken
+	}
+
+	var info struct {
+		Aud string `json:"aud"`
+		Azp string `json:"azp"`
+	}
+	if err := json.NewDecoder(resp.Body).Decode(&info); err != nil {
+		return err
+	}
+	if info.Aud != clientID && info.Azp != clientID {
+		return ErrGoogleAudienceMismatch
+	}
+	return nil
+}
+
 func (s *AuthService) VerifyGoogleAccessToken(ctx context.Context, accessToken string) (string, string, error) {
-	req, err := http.NewRequestWithContext(ctx, "GET", "https://www.googleapis.com/oauth2/v3/userinfo", nil)
+	if err := verifyGoogleAccessTokenAudience(ctx, accessToken); err != nil {
+		return "", "", err
+	}
+	req, err := http.NewRequestWithContext(ctx, "GET", googleUserInfoURL, nil)
 	if err != nil {
 		return "", "", err
 	}
 	req.Header.Add("Authorization", "Bearer "+accessToken)
 
-	resp, err := http.DefaultClient.Do(req)
+	resp, err := googleHTTPClient.Do(req)
 	if err != nil {
-		return "", "", err
+		return "", "", fmt.Errorf("%w: %v", ErrGoogleUpstream, err)
 	}
 	defer resp.Body.Close()
 
@@ -399,8 +472,12 @@ func (s *AuthService) VerifyGoogleAccessToken(ctx context.Context, accessToken s
 }
 
 func (s *AuthService) VerifyGoogleIDToken(ctx context.Context, token string) (string, string, error) {
-	// Usually you pass the Google Client ID here, but if not provided, you can just validate the signature
-	payload, err := idtoken.Validate(ctx, token, "") // "" skips audience validation if you don't enforce a single client ID here
+	clientID, _, err := googleClientID()
+	if err != nil {
+		return "", "", err
+	}
+	// An empty clientID (local only) skips audience validation.
+	payload, err := idtoken.Validate(ctx, token, clientID)
 	if err != nil {
 		return "", "", err
 	}
@@ -428,6 +505,9 @@ func (s *AuthService) LinkGoogleAccount(ctx context.Context, userID uuid.UUID, t
 	}
 
 	if err != nil {
+		if isGoogleOAuthSentinel(err) {
+			return err
+		}
 		return ErrInvalidGoogleToken
 	}
 
@@ -473,6 +553,9 @@ func (s *AuthService) GoogleLogin(ctx context.Context, token string, isAccessTok
 	}
 
 	if err != nil {
+		if isGoogleOAuthSentinel(err) {
+			return nil, err
+		}
 		return nil, ErrInvalidGoogleToken
 	}
 

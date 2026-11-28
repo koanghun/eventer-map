@@ -83,6 +83,8 @@
             "RESEND_TOO_SOON": "Please wait a moment before requesting a new code.",
             "INVALID_VERIFY_CODE": "The verification code is invalid or has expired.",
             "TOO_MANY_ATTEMPTS": "Too many failed attempts. Please request a new code.",
+            "GOOGLE_OAUTH_NOT_CONFIGURED": "Google login is currently unavailable. Please contact the administrator.",
+            "GOOGLE_TOKEN_AUDIENCE_MISMATCH": "This Google sign-in was not issued for this app. Please try again.",
             "X_OAUTH_NOT_CONFIGURED": "X login is currently unavailable. Please contact the administrator.",
             "X_OAUTH_STATE_INVALID": "Your X authentication session is invalid or expired. Please try again.",
             "X_OAUTH_EXCHANGE_FAILED": "Failed to authenticate with X. Please try again.",

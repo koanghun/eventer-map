@@ -43,6 +43,11 @@ Parameters:
     Description: SameSite attribute for refreshToken cookie (use None when CloudFront and API Gateway use separate domains, Lax when sharing root domain)
 
   # TODO(security): migrate sensitive parameters (DatabaseUrl, JwtSecret, XClientSecret) to AWS Secrets Manager or SSM SecureString
+  GoogleClientId:
+    Type: String
+    Default: ""
+    Description: Google OAuth 2.0 Client ID (token audience check; must match REACT_APP_GOOGLE_CLIENT_ID)
+
   XClientId:
     Type: String
     Default: ""
@@ -139,6 +144,7 @@ Resources:
           COOKIE_SAMESITE: !Ref CookieSameSite
           S3_MEDIA_BUCKET: !Ref MediaBucket
           DYNAMODB_OAUTH_STATE_TABLE: !Ref OAuthStatesTable
+          GOOGLE_CLIENT_ID: !Ref GoogleClientId
           X_CLIENT_ID: !Ref XClientId
           X_CLIENT_SECRET: !Ref XClientSecret
           X_REDIRECT_URI: !If

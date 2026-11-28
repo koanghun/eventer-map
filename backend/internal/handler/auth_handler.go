@@ -179,6 +179,9 @@ func (s *Server) PostAuthGoogle(w http.ResponseWriter, r *http.Request) {
 			RespondErrorCode(w, http.StatusForbidden, "ACCOUNT_BANNED", "This account has been suspended")
 			return
 		}
+		if respondGoogleOAuthError(w, err) {
+			return
+		}
 		log.Printf("Google login error: %v", err)
 		RespondError(w, http.StatusUnauthorized, err.Error())
 		return
@@ -186,6 +189,20 @@ func (s *Server) PostAuthGoogle(w http.ResponseWriter, r *http.Request) {
 
 	setRefreshTokenCookie(w, tokenResp.RefreshToken)
 	RespondJSON(w, http.StatusOK, tokenResp)
+}
+
+func respondGoogleOAuthError(w http.ResponseWriter, err error) bool {
+	switch {
+	case errors.Is(err, service.ErrGoogleOAuthNotConfigured):
+		RespondErrorCode(w, http.StatusServiceUnavailable, "GOOGLE_OAUTH_NOT_CONFIGURED", "Google authentication is not configured")
+	case errors.Is(err, service.ErrGoogleUpstream):
+		RespondError(w, http.StatusBadGateway, "Failed to reach Google")
+	case errors.Is(err, service.ErrGoogleAudienceMismatch):
+		RespondErrorCode(w, http.StatusUnauthorized, "GOOGLE_TOKEN_AUDIENCE_MISMATCH", "Google token was not issued for this application")
+	default:
+		return false
+	}
+	return true
 }
 
 // PostAuthXAuthorize implements the POST /auth/x/authorize endpoint.

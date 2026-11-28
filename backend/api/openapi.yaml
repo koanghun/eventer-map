@@ -76,7 +76,9 @@ paths:
               schema:
                 $ref: "#/components/schemas/TokenResponse"
         "401":
-          description: 인증 실패 (유효하지 않은 구글 토큰)
+          description: 인증 실패 (유효하지 않은 구글 토큰, 또는 `GOOGLE_TOKEN_AUDIENCE_MISMATCH` — 토큰이 이 앱의 OAuth 클라이언트용으로 발급되지 않음)
+        "503":
+          description: Google OAuth 설정이 구성되지 않음 (`GOOGLE_OAUTH_NOT_CONFIGURED`)
   /auth/x/authorize:
     post:
       tags:
@@ -400,7 +402,9 @@ paths:
         "400":
           description: 잘못된 요청이거나 이미 연동됨
         "401":
-          description: 인증 실패 (유효하지 않은 JWT 또는 구글 토큰)
+          description: 인증 실패 (유효하지 않은 JWT 또는 구글 토큰, 또는 `GOOGLE_TOKEN_AUDIENCE_MISMATCH`)
+        "503":
+          description: Google OAuth 설정이 구성되지 않음 (`GOOGLE_OAUTH_NOT_CONFIGURED`)
   /users/me/unlink-google:
     post:
       tags:

@@ -128,6 +128,8 @@
             "RESEND_TOO_SOON": "请稍后再重新请求。",
             "INVALID_VERIFY_CODE": "验证码无效或已过期。",
             "TOO_MANY_ATTEMPTS": "失败次数过多，请重新获取验证码。",
+            "GOOGLE_OAUTH_NOT_CONFIGURED": "当前无法使用 Google 登录，请联系管理员。",
+            "GOOGLE_TOKEN_AUDIENCE_MISMATCH": "此 Google 授权并非为本应用签发，请重试。",
             "X_OAUTH_NOT_CONFIGURED": "当前无法使用 X 登录，请联系管理员。",
             "X_OAUTH_STATE_INVALID": "X 验证会话无效或已过期，请重试。",
             "X_OAUTH_EXCHANGE_FAILED": "X 验证失败，请稍后重试。",

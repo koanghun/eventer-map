@@ -115,6 +115,7 @@ deploy: build
 		"SmtpPort=$${SMTP_PORT:-587}"; \
 	if [ -n "$${CORS_ORIGINS}" ]; then set -- "$$@" "CorsOrigins=$${CORS_ORIGINS}"; fi; \
 	if [ -n "$${COOKIE_DOMAIN}" ]; then set -- "$$@" "CookieDomain=$${COOKIE_DOMAIN}"; fi; \
+	if [ -n "$${GOOGLE_CLIENT_ID}" ]; then set -- "$$@" "GoogleClientId=$${GOOGLE_CLIENT_ID}"; fi; \
 	if [ -n "$${X_CLIENT_ID}" ]; then set -- "$$@" "XClientId=$${X_CLIENT_ID}"; fi; \
 	if [ -n "$${X_CLIENT_SECRET}" ]; then set -- "$$@" "XClientSecret=$${X_CLIENT_SECRET}"; fi; \
 	if [ -n "$${X_REDIRECT_URI}" ]; then set -- "$$@" "XRedirectUri=$${X_REDIRECT_URI}"; fi; \

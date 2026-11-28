@@ -4,6 +4,8 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"net/http"
+	"net/http/httptest"
 	"net/url"
 	"strings"
 	"testing"
@@ -569,3 +571,111 @@ func TestCompleteXReauth_AndDeleteAccount_AndPasswordGuard(t *testing.T) {
 	}
 }
 
+func stubGoogle(t *testing.T, tokenInfoBody string) *int {
+	t.Helper()
+	userInfoCalls := 0
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/tokeninfo":
+			w.Write([]byte(tokenInfoBody))
+		case "/userinfo":
+			userInfoCalls++
+			w.Write([]byte(`{"sub":"g-1","email":"a@b.com"}`))
+		}
+	}))
+	t.Cleanup(srv.Close)
+	oldT, oldU := googleTokenInfoURL, googleUserInfoURL
+	googleTokenInfoURL, googleUserInfoURL = srv.URL+"/tokeninfo", srv.URL+"/userinfo"
+	t.Cleanup(func() { googleTokenInfoURL, googleUserInfoURL = oldT, oldU })
+	return &userInfoCalls
+}
+
+func TestVerifyGoogleAccessTokenAudience(t *testing.T) {
+	cases := []struct {
+		name, env, clientID, body string
+		wantErr                   error
+		wantUserInfo              int
+	}{
+		{"match aud", "production", "my-id", `{"aud":"my-id"}`, nil, 1},
+		{"match azp", "production", "my-id", `{"aud":"x","azp":"my-id"}`, nil, 1},
+		{"mismatch", "production", "my-id", `{"aud":"attacker","azp":"attacker"}`, ErrGoogleAudienceMismatch, 0},
+		{"unset non-local fails closed", "production", "", `{"aud":"my-id"}`, ErrGoogleOAuthNotConfigured, 0},
+		{"unset local skips", "local", "", `{"aud":"attacker"}`, nil, 1},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Setenv("ENV", tc.env)
+			t.Setenv("GOOGLE_CLIENT_ID", tc.clientID)
+			t.Setenv("AWS_LAMBDA_FUNCTION_NAME", "")
+			calls := stubGoogle(t, tc.body)
+			s := &AuthService{}
+			_, _, err := s.VerifyGoogleAccessToken(context.Background(), "tok")
+			if !errors.Is(err, tc.wantErr) {
+				t.Fatalf("err = %v, want %v", err, tc.wantErr)
+			}
+			if *calls != tc.wantUserInfo {
+				t.Fatalf("userinfo calls = %d, want %d", *calls, tc.wantUserInfo)
+			}
+		})
+	}
+}
+
+func TestGoogleTokenVerification_FailureModes(t *testing.T) {
+	t.Setenv("ENV", "production")
+	t.Setenv("AWS_LAMBDA_FUNCTION_NAME", "")
+
+	t.Run("id token path fails closed when unset", func(t *testing.T) {
+		t.Setenv("GOOGLE_CLIENT_ID", "")
+		_, _, err := (&AuthService{}).VerifyGoogleIDToken(context.Background(), "tok")
+		if !errors.Is(err, ErrGoogleOAuthNotConfigured) {
+			t.Fatalf("err = %v, want ErrGoogleOAuthNotConfigured", err)
+		}
+	})
+
+	t.Run("login surfaces sentinel errors instead of generic invalid token", func(t *testing.T) {
+		t.Setenv("GOOGLE_CLIENT_ID", "my-id")
+		stubGoogle(t, `{"aud":"attacker"}`)
+		_, err := (&AuthService{}).GoogleLogin(context.Background(), "tok", true)
+		if !errors.Is(err, ErrGoogleAudienceMismatch) {
+			t.Fatalf("GoogleLogin err = %v, want ErrGoogleAudienceMismatch", err)
+		}
+		err = (&AuthService{}).LinkGoogleAccount(context.Background(), uuid.New(), "tok", true)
+		if !errors.Is(err, ErrGoogleAudienceMismatch) {
+			t.Fatalf("LinkGoogleAccount err = %v, want ErrGoogleAudienceMismatch", err)
+		}
+	})
+
+	t.Run("token is sent in POST form body, not URL", func(t *testing.T) {
+		t.Setenv("GOOGLE_CLIENT_ID", "my-id")
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if r.Method != http.MethodPost || r.URL.RawQuery != "" {
+				t.Errorf("method=%s query=%q, want POST with empty query", r.Method, r.URL.RawQuery)
+			}
+			_ = r.ParseForm()
+			if r.PostForm.Get("access_token") != "secret-tok" {
+				t.Errorf("access_token form value missing")
+			}
+			w.Write([]byte(`{"aud":"my-id"}`))
+		}))
+		defer srv.Close()
+		old := googleTokenInfoURL
+		googleTokenInfoURL = srv.URL
+		defer func() { googleTokenInfoURL = old }()
+		if err := verifyGoogleAccessTokenAudience(context.Background(), "secret-tok"); err != nil {
+			t.Fatal(err)
+		}
+	})
+
+	t.Run("network failure maps to upstream error", func(t *testing.T) {
+		t.Setenv("GOOGLE_CLIENT_ID", "my-id")
+		srv := httptest.NewServer(http.NotFoundHandler())
+		old := googleTokenInfoURL
+		googleTokenInfoURL = srv.URL
+		srv.Close()
+		defer func() { googleTokenInfoURL = old }()
+		err := verifyGoogleAccessTokenAudience(context.Background(), "tok")
+		if !errors.Is(err, ErrGoogleUpstream) {
+			t.Fatalf("err = %v, want ErrGoogleUpstream", err)
+		}
+	})
+}

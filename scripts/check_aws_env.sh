@@ -166,6 +166,13 @@ else
     warn "SMTP_HOST is empty — verification codes will only be logged via MockMailer (CloudWatch Logs)"
   fi
 
+  BE_GOOGLE_CID="$(read_dotenv_var "$BACKEND_ENV" "GOOGLE_CLIENT_ID")"
+  if [[ -n "$BE_GOOGLE_CID" ]]; then
+    ok "GOOGLE_CLIENT_ID configured in backend/.env"
+  else
+    warn "GOOGLE_CLIENT_ID is empty in backend/.env — Google login/link is blocked (503) in deployed environments"
+  fi
+
   X_ID="$(read_dotenv_var "$BACKEND_ENV" "X_CLIENT_ID")"
   X_SEC="$(read_dotenv_var "$BACKEND_ENV" "X_CLIENT_SECRET")"
   if [[ -n "$X_ID" && -n "$X_SEC" ]]; then

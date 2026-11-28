@@ -80,6 +80,7 @@ JWT_SECRET_VAL="$(read_dotenv_var "$BACKEND_ENV" "JWT_SECRET")"
 CORS_ORIGINS_VAL="$(read_dotenv_var "$BACKEND_ENV" "CORS_ORIGINS")"
 COOKIE_DOMAIN_VAL="$(read_dotenv_var "$BACKEND_ENV" "COOKIE_DOMAIN")"
 COOKIE_SAMESITE_VAL="$(read_dotenv_var "$BACKEND_ENV" "COOKIE_SAMESITE")"
+GOOGLE_CLIENT_ID_BE_VAL="$(read_dotenv_var "$BACKEND_ENV" "GOOGLE_CLIENT_ID")"
 X_CLIENT_ID_VAL="$(read_dotenv_var "$BACKEND_ENV" "X_CLIENT_ID")"
 X_CLIENT_SECRET_VAL="$(read_dotenv_var "$BACKEND_ENV" "X_CLIENT_SECRET")"
 X_REDIRECT_URI_VAL="$(read_dotenv_var "$BACKEND_ENV" "X_REDIRECT_URI")"
@@ -113,6 +114,7 @@ declare -a OPTIONAL_KEYS=(
   "CORS_ORIGINS"
   "COOKIE_DOMAIN"
   "COOKIE_SAMESITE"
+  "GOOGLE_CLIENT_ID"
   "X_CLIENT_ID"
   "X_CLIENT_SECRET"
   "X_REDIRECT_URI"
@@ -137,6 +139,7 @@ get_secret_value() {
     CORS_ORIGINS) printf "%s" "$CORS_ORIGINS_VAL" ;;
     COOKIE_DOMAIN) printf "%s" "$COOKIE_DOMAIN_VAL" ;;
     COOKIE_SAMESITE) printf "%s" "$COOKIE_SAMESITE_VAL" ;;
+    GOOGLE_CLIENT_ID) printf "%s" "$GOOGLE_CLIENT_ID_BE_VAL" ;;
     X_CLIENT_ID) printf "%s" "$X_CLIENT_ID_VAL" ;;
     X_CLIENT_SECRET) printf "%s" "$X_CLIENT_SECRET_VAL" ;;
     X_REDIRECT_URI) printf "%s" "$X_REDIRECT_URI_VAL" ;;

@@ -83,6 +83,8 @@
             "RESEND_TOO_SOON": "しばらくしてから再度リクエストしてください。",
             "INVALID_VERIFY_CODE": "認証コードが正しくないか、有効期限が切れています。",
             "TOO_MANY_ATTEMPTS": "認証の試行回数を超えました。新しいコードをリクエストしてください。",
+            "GOOGLE_OAUTH_NOT_CONFIGURED": "現在Googleログインを利用できません。管理者にお問い合わせください。",
+            "GOOGLE_TOKEN_AUDIENCE_MISMATCH": "このGoogle認証はこのアプリ用に発行されたものではありません。もう一度お試しください。",
             "X_OAUTH_NOT_CONFIGURED": "現在Xログインを利用できません。管理者にお問い合わせください。",
             "X_OAUTH_STATE_INVALID": "X認証セッションが無効または期限切れです。もう一度お試しください。",
             "X_OAUTH_EXCHANGE_FAILED": "X認証の処理に失敗しました。しばらくしてから再度お試しください。",

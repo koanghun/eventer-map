@@ -412,6 +412,10 @@ func (s *Server) DeleteUsersMe(w http.ResponseWriter, r *http.Request) {
 	if req.GoogleAccessToken != nil && *req.GoogleAccessToken != "" {
 		id, _, err := s.services.Auth.VerifyGoogleAccessToken(r.Context(), *req.GoogleAccessToken)
 		if err != nil {
+			if errors.Is(err, service.ErrGoogleOAuthNotConfigured) || errors.Is(err, service.ErrGoogleUpstream) {
+				respondGoogleOAuthError(w, err)
+				return
+			}
 			RespondErrorCode(w, http.StatusForbidden, "REAUTH_REQUIRED", "Re-authentication required")
 			return
 		}
@@ -505,6 +509,9 @@ func (s *Server) PostUsersMeLinkGoogle(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		if errors.Is(err, service.ErrGoogleAccountConflict) {
 			RespondError(w, http.StatusConflict, err.Error())
+			return
+		}
+		if respondGoogleOAuthError(w, err) {
 			return
 		}
 		if errors.Is(err, service.ErrInvalidGoogleToken) {

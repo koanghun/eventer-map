@@ -168,6 +168,7 @@ jobs:
           CORS_ORIGINS: ${{ secrets.CORS_ORIGINS }}
           COOKIE_DOMAIN: ${{ secrets.COOKIE_DOMAIN }}
           COOKIE_SAMESITE: ${{ secrets.COOKIE_SAMESITE || 'None' }}
+          GOOGLE_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID || secrets.REACT_APP_GOOGLE_CLIENT_ID }}
           X_CLIENT_ID: ${{ secrets.X_CLIENT_ID }}
           X_CLIENT_SECRET: ${{ secrets.X_CLIENT_SECRET }}
           X_REDIRECT_URI: ${{ secrets.X_REDIRECT_URI }}
