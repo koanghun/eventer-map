@@ -268,7 +268,7 @@ function ModificationProposalForm({
     };
 
     return (
-        <form onSubmit={handleSubmit} className="space-y-2 rounded-md border border-border bg-background p-2.5">
+        <form onSubmit={handleSubmit} className="space-y-2 rounded-md border border-border bg-background p-2.5 min-w-0">
             {entityType === 'EVENT' && (
                 <div>
                     <label className="block text-[11px] font-medium text-muted-foreground mb-1">
@@ -286,14 +286,14 @@ function ModificationProposalForm({
                         <Input value={officialName} onChange={(e) => setOfficialName(e.target.value)} className="h-8 text-xs" />
                     </div>
                     <div className="grid grid-cols-2 gap-2">
-                        <div>
-                            <label className="block text-[11px] font-medium text-muted-foreground mb-1">
+                        <div className="min-w-0">
+                            <label className="block truncate text-[11px] font-medium text-muted-foreground mb-1">
                                 {t('artist.hiragana', '히라가나')}
                             </label>
                             <Input value={hiragana} onChange={(e) => setHiragana(e.target.value)} className="h-8 text-xs" />
                         </div>
-                        <div>
-                            <label className="block text-[11px] font-medium text-muted-foreground mb-1">
+                        <div className="min-w-0">
+                            <label className="block truncate text-[11px] font-medium text-muted-foreground mb-1">
                                 {t('artist.disambiguation', '식별 설명')}
                             </label>
                             <Input value={disambiguation} onChange={(e) => setDisambiguation(e.target.value)} className="h-8 text-xs" />
@@ -310,7 +310,7 @@ function ModificationProposalForm({
                                     type="button"
                                     size="sm"
                                     variant={gender === g ? 'default' : 'outline'}
-                                    className="h-7 text-xs"
+                                    className="h-7 text-xs min-w-0"
                                     onClick={() => setGender(g)}
                                 >
                                     {t(`artistForm.fields.genderOptions.${g}`, g)}
@@ -329,14 +329,14 @@ function ModificationProposalForm({
                         <Input value={officialName} onChange={(e) => setOfficialName(e.target.value)} className="h-8 text-xs" />
                     </div>
                     <div className="grid grid-cols-2 gap-2">
-                        <div>
-                            <label className="block text-[11px] font-medium text-muted-foreground mb-1">
+                        <div className="min-w-0">
+                            <label className="block truncate text-[11px] font-medium text-muted-foreground mb-1">
                                 {t('venue.address', '주소')}
                             </label>
                             <Input value={address} onChange={(e) => setAddress(e.target.value)} className="h-8 text-xs" />
                         </div>
-                        <div>
-                            <label className="block text-[11px] font-medium text-muted-foreground mb-1">
+                        <div className="min-w-0">
+                            <label className="block truncate text-[11px] font-medium text-muted-foreground mb-1">
                                 {t('venue.capacity', '수용 인원')}
                             </label>
                             <Input type="number" value={capacity} onChange={(e) => setCapacity(e.target.value)} className="h-8 text-xs" />
@@ -568,7 +568,7 @@ function ModificationRequestsContent({
                                             <div className="min-w-0 flex-1 space-y-1">
                                                 <div className="space-y-0.5 text-xs">
                                                     {displayEntries.map((entry) => (
-                                                        <div key={entry.key} className="break-words">
+                                                        <div key={entry.key} className="min-w-0 break-words">
                                                             <span className="font-semibold text-muted-foreground">
                                                                 {entry.label}:
                                                             </span>{' '}
@@ -583,7 +583,7 @@ function ModificationRequestsContent({
                                                         {req.reason}
                                                     </p>
                                                 )}
-                                                <div className="text-[10px] text-muted-foreground/80">
+                                                <div className="text-[10px] text-muted-foreground/80 truncate">
                                                     {req.authorDisplayName || t('common.anonymous', '익명')}
                                                 </div>
                                             </div>
@@ -616,8 +616,8 @@ function ModificationRequestsContent({
                                             </div>
                                         </div>
 
-                                        <div className="flex items-center justify-between gap-2 pt-1 border-t border-border/50">
-                                            <div className="flex items-center gap-1.5 text-[11px]">
+                                        <div className="flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-border/50">
+                                            <div className="flex items-center gap-1.5 text-[11px] min-w-0">
                                                 <span className="text-muted-foreground">{t('modRequest.trustScore', '신뢰 점수')}:</span>
                                                 <span
                                                     className={cn(
@@ -633,7 +633,7 @@ function ModificationRequestsContent({
                                                 </span>
                                                 <span className="text-muted-foreground">({req.trustCount})</span>
                                             </div>
-                                            <div className="flex items-center gap-1">
+                                            <div className="flex items-center gap-1 shrink-0">
                                                 <Button
                                                     type="button"
                                                     size="sm"

@@ -209,7 +209,7 @@ export default function ProfileSettingsModal({ isOpen, onClose }: ProfileSetting
             <DialogContent className="sm:max-w-[425px] bg-background text-foreground max-h-[90vh] overflow-y-auto">
                 <DialogHeader>
                     <DialogTitle className="text-xl font-bold flex items-center gap-2">
-                        <User className="w-5 h-5" />
+                        <User className="w-5 h-5 shrink-0" />
                         {t('profile.editTitle', '회원정보 수정')}
                     </DialogTitle>
                     <DialogDescription>
@@ -217,7 +217,7 @@ export default function ProfileSettingsModal({ isOpen, onClose }: ProfileSetting
                     </DialogDescription>
                 </DialogHeader>
 
-                <div className="grid gap-6 py-4">
+                <div className="grid grid-cols-1 gap-6 py-4">
                     {/* Basic Info Section */}
                     <div className="space-y-4">
                         <h4 className="text-sm font-semibold border-b pb-2">{t('profile.basicInfo', '기본 정보')}</h4>
@@ -241,15 +241,17 @@ export default function ProfileSettingsModal({ isOpen, onClose }: ProfileSetting
                                 <User className="w-4 h-4" />
                                 {t('auth.nickname', 'Nickname')}
                             </Label>
-                            <div className="flex gap-2">
+                            <div className="flex gap-2 min-w-0">
                                 <Input
                                     id="nickname"
                                     value={nickname}
                                     onChange={(e) => setNickname(e.target.value)}
+                                    className="flex-1"
                                 />
                                 <Button 
                                     onClick={handleSaveProfile} 
                                     disabled={isSubmitting || nickname === user.displayName}
+                                    className="shrink-0"
                                 >
                                     {t('common.save', '저장')}
                                 </Button>
@@ -315,9 +317,9 @@ export default function ProfileSettingsModal({ isOpen, onClose }: ProfileSetting
                     <div className="space-y-4">
                         <h4 className="text-sm font-semibold border-b pb-2">{t('profile.linkedAccounts', '연동된 계정')}</h4>
                         
-                        <div className="flex items-center justify-between p-3 border rounded-lg bg-card">
-                            <div className="flex items-center gap-3">
-                                <div className="w-8 h-8 bg-white rounded-full flex items-center justify-center p-1 border">
+                        <div className="flex items-center justify-between gap-2 p-3 border rounded-lg bg-card min-w-0">
+                            <div className="flex items-center gap-3 min-w-0 flex-1">
+                                <div className="w-8 h-8 bg-white rounded-full flex items-center justify-center p-1 border shrink-0">
                                     <svg viewBox="0 0 24 24" className="w-full h-full">
                                         <path d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z" fill="#4285F4"/>
                                         <path d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z" fill="#34A853"/>
@@ -325,13 +327,13 @@ export default function ProfileSettingsModal({ isOpen, onClose }: ProfileSetting
                                         <path d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z" fill="#EA4335"/>
                                     </svg>
                                 </div>
-                                <div className="flex flex-col">
-                                    <span className="font-medium text-sm">Google</span>
-                                    <span className="text-xs text-muted-foreground flex items-center gap-1">
+                                <div className="flex flex-col min-w-0 flex-1">
+                                    <span className="font-medium text-sm truncate">Google</span>
+                                    <span className="text-xs text-muted-foreground flex items-center gap-1 min-w-0">
                                         {isGoogleLinked ? (
-                                            <><CheckCircle className="w-3 h-3 text-green-500" /> {t('profile.connected', '연동됨')}</>
+                                            <><CheckCircle className="w-3 h-3 text-green-500 shrink-0" /> <span className="truncate">{t('profile.connected', '연동됨')}</span></>
                                         ) : (
-                                            <><AlertCircle className="w-3 h-3 text-yellow-500" /> {t('profile.notConnected', '연동 안됨')}</>
+                                            <><AlertCircle className="w-3 h-3 text-yellow-500 shrink-0" /> <span className="truncate">{t('profile.notConnected', '연동 안됨')}</span></>
                                         )}
                                     </span>
                                 </div>
@@ -341,29 +343,35 @@ export default function ProfileSettingsModal({ isOpen, onClose }: ProfileSetting
                                 size="sm"
                                 onClick={handleGoogleLink}
                                 disabled={isSubmitting}
+                                className="shrink-0"
                             >
                                 {isGoogleLinked ? t('profile.disconnect', '해제') : t('profile.connect', '연동하기')}
                             </Button>
                         </div>
 
-                        <div className="flex items-center justify-between p-3 border rounded-lg bg-card">
-                            <div className="flex items-center gap-3">
-                                <div className="w-8 h-8 bg-black text-white rounded-full flex items-center justify-center p-1.5 border border-border">
+                        <div className="flex items-center justify-between gap-2 p-3 border rounded-lg bg-card min-w-0">
+                            <div className="flex items-center gap-3 min-w-0 flex-1">
+                                <div className="w-8 h-8 bg-black text-white rounded-full flex items-center justify-center p-1.5 border border-border shrink-0">
                                     <svg viewBox="0 0 24 24" className="w-full h-full fill-current" aria-hidden="true">
                                         <path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z" />
                                     </svg>
                                 </div>
-                                <div className="flex flex-col">
-                                    <span className="font-medium text-sm">X (Twitter)</span>
-                                    <span className="text-xs text-muted-foreground flex items-center gap-1">
+                                <div className="flex flex-col min-w-0 flex-1">
+                                    <span className="font-medium text-sm truncate">X (Twitter)</span>
+                                    <span className="text-xs text-muted-foreground flex items-center gap-1 min-w-0">
                                         {isXLinked ? (
                                             <>
-                                                <CheckCircle className="w-3 h-3 text-green-500" />
-                                                {t('profile.connected', '연동됨')}
-                                                {user.xUsername ? ` (@${user.xUsername})` : ''}
+                                                <CheckCircle className="w-3 h-3 text-green-500 shrink-0" />
+                                                <span
+                                                    className="truncate"
+                                                    title={user.xUsername ? `@${user.xUsername}` : undefined}
+                                                >
+                                                    {t('profile.connected', '연동됨')}
+                                                    {user.xUsername ? ` (@${user.xUsername})` : ''}
+                                                </span>
                                             </>
                                         ) : (
-                                            <><AlertCircle className="w-3 h-3 text-yellow-500" /> {t('profile.notConnected', '연동 안됨')}</>
+                                            <><AlertCircle className="w-3 h-3 text-yellow-500 shrink-0" /> <span className="truncate">{t('profile.notConnected', '연동 안됨')}</span></>
                                         )}
                                     </span>
                                 </div>
@@ -373,6 +381,7 @@ export default function ProfileSettingsModal({ isOpen, onClose }: ProfileSetting
                                 size="sm"
                                 onClick={handleXLink}
                                 disabled={isSubmitting}
+                                className="shrink-0"
                             >
                                 {isXLinked ? t('profile.disconnect', '해제') : t('profile.connect', '연동하기')}
                             </Button>

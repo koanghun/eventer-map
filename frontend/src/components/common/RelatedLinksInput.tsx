@@ -31,13 +31,13 @@ export function RelatedLinksInput({ label, links, onChange, disabled = false }: 
     };
 
     return (
-        <div className="space-y-1.5">
+        <div className="space-y-1.5 min-w-0">
             <Label className="text-xs font-bold text-muted-foreground">{label}</Label>
             {links.map((link, index) => {
                 const hasKnownProvider = Boolean(parseRelatedLink(link)?.isKnownProvider);
                 return (
-                    <div key={index} className="flex items-center gap-2">
-                        <div className="relative flex-1 flex items-center">
+                    <div key={index} className="flex items-center gap-2 min-w-0">
+                        <div className="relative flex-1 min-w-0 flex items-center">
                             <Input
                                 placeholder="https://..."
                                 value={link}

@@ -214,7 +214,7 @@ function EntityInfoShell({
                                 </div>
                             )}
                             <div className="flex items-center justify-between gap-2 text-xs text-destructive bg-destructive/5 border border-destructive/20 rounded-lg px-2.5 py-2">
-                                <span className="break-words">{errorMessage}</span>
+                                <span className="min-w-0 break-words">{errorMessage}</span>
                                 {onRetry && (
                                     <button
                                         type="button"
@@ -414,7 +414,7 @@ function ArtistInfoCardContent({
                             </p>
                         )}
                         {artist?.disambiguation && (
-                            <span className="inline-block mt-0.5 text-[11px] px-1.5 py-0.5 rounded bg-muted text-muted-foreground break-words">
+                            <span className="inline-block max-w-full mt-0.5 text-[11px] px-1.5 py-0.5 rounded bg-muted text-muted-foreground break-words">
                                 {artist.disambiguation}
                             </span>
                         )}
@@ -552,9 +552,9 @@ export function VenueInfoCard({
                 </h4>
 
                 <div className="space-y-1.5 text-xs text-muted-foreground">
-                    <div className="flex items-start gap-2">
+                    <div className="flex items-start gap-2 min-w-0">
                         <MapPin className="w-3.5 h-3.5 text-primary/70 shrink-0 mt-0.5" />
-                        <span className="break-words text-foreground/90">
+                        <span className="min-w-0 break-words text-foreground/90">
                             {venue?.address || t('entityInfo.addressUnknown', '주소 정보 없음')}
                         </span>
                     </div>

@@ -109,10 +109,20 @@ export default function UserProfile() {
                     </button>
                 </PopoverTrigger>
                 <PopoverContent className="w-64 p-2 bg-popover text-popover-foreground border border-border shadow-xl rounded-2xl mt-2" align="end">
-                    <div className="flex flex-col gap-3 p-2">
-                        <div className="flex flex-col space-y-1 pb-3 border-b border-border">
-                            <p className="font-semibold text-sm leading-none">{user.displayName || user.email || (user.xUsername ? `@${user.xUsername}` : '')}</p>
-                            <p className="text-xs text-muted-foreground">{user?.email || (user?.xUsername ? `@${user.xUsername}` : '')}</p>
+                    <div className="flex flex-col gap-3 p-2 min-w-0">
+                        <div className="flex flex-col space-y-1 pb-3 border-b border-border min-w-0">
+                            <p
+                                className="font-semibold text-sm leading-snug truncate"
+                                title={user.displayName || user.email || (user.xUsername ? `@${user.xUsername}` : '')}
+                            >
+                                {user.displayName || user.email || (user.xUsername ? `@${user.xUsername}` : '')}
+                            </p>
+                            <p
+                                className="text-xs text-muted-foreground truncate"
+                                title={user?.email || (user?.xUsername ? `@${user.xUsername}` : '')}
+                            >
+                                {user?.email || (user?.xUsername ? `@${user.xUsername}` : '')}
+                            </p>
                         </div>
 
 

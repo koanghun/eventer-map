@@ -172,7 +172,7 @@ export default function ArtistSearch({
                     onKeyDown={handleKeyDown}
                     placeholder={t('performerFilter.placeholder', '출연자 또는 공연장 검색...')}
                     autoComplete="off"
-                    className="w-full pl-9 pr-9 py-2 bg-background border border-input rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-primary/50 transition-all"
+                    className="w-full min-w-0 pl-9 pr-9 py-2 bg-background border border-input rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-primary/50 transition-all"
                 />
                 {isLoading ? (
                     <div className="absolute right-3 top-1/2 -translate-y-1/2">

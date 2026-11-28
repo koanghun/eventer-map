@@ -33,10 +33,10 @@ export default function ToastContainer() {
                     <div
                         key={item.id}
                         role="status"
-                        className={`flex items-center gap-2.5 px-4 py-3 rounded-xl shadow-lg backdrop-blur-sm text-sm font-medium animate-in slide-in-from-right duration-300 ${colorMap[item.type]}`}
+                        className={`flex items-center gap-2.5 px-4 py-3 rounded-xl shadow-lg backdrop-blur-sm text-sm font-medium min-w-0 animate-in slide-in-from-right duration-300 ${colorMap[item.type]}`}
                     >
                         <Icon className="w-4 h-4 shrink-0" />
-                        <span className="flex-1 break-words">{item.message}</span>
+                        <span className="flex-1 min-w-0 break-words">{item.message}</span>
                         <button
                             type="button"
                             onClick={() => removeToast(item.id)}

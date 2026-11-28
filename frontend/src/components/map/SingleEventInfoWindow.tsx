@@ -57,7 +57,7 @@ export default function SingleEventInfoWindow({
 
                     {/* Header */}
                     <div className="bg-muted/30 p-3.5 border-b border-border rounded-t-2xl flex justify-between items-start gap-3">
-                        <h3 className="font-bold text-base text-primary break-words leading-snug">
+                        <h3 className="font-bold text-base text-primary min-w-0 flex-1 break-words leading-snug">
                             {event.title}
                         </h3>
                         <button
@@ -75,7 +75,7 @@ export default function SingleEventInfoWindow({
                     <div className="p-3.5 space-y-2.5 text-sm">
                         <div className="flex items-start gap-2.5">
                             <MapPin className="w-4 h-4 text-primary/70 mt-0.5 shrink-0" />
-                            <div className="flex items-center gap-1.5 flex-wrap min-w-0">
+                            <div className="flex items-center gap-1.5 flex-wrap min-w-0 flex-1">
                                 {venueId && rawVenueName && onVenueSelect ? (
                                     <button
                                         type="button"
@@ -87,13 +87,13 @@ export default function SingleEventInfoWindow({
                                                 lng: position.lng,
                                             })
                                         }
-                                        className="text-left text-foreground hover:text-primary hover:underline underline-offset-2 transition-colors break-words font-medium cursor-pointer"
+                                        className="text-left text-foreground hover:text-primary hover:underline underline-offset-2 transition-colors min-w-0 max-w-full break-words font-medium cursor-pointer"
                                         title={t('eventDetail.searchByVenue', '이 공연장으로 검색 (6개월)')}
                                     >
                                         {venueName}
                                     </button>
                                 ) : (
-                                    <span className="text-foreground break-words font-medium">
+                                    <span className="text-foreground min-w-0 max-w-full break-words font-medium">
                                         {venueName}
                                     </span>
                                 )}
@@ -115,13 +115,13 @@ export default function SingleEventInfoWindow({
                         {artists.length > 0 && (
                             <div className="flex items-start gap-2.5">
                                 <Mic2 className="w-4 h-4 text-primary/70 mt-0.5 shrink-0" />
-                                <div className="flex flex-wrap items-center gap-x-1.5 gap-y-1">
+                                <div className="flex flex-wrap items-center gap-x-1.5 gap-y-1 min-w-0 flex-1">
                                     {artists.map((a, idx) => {
                                         const label = a.disambiguation
                                             ? `${a.officialName} (${a.disambiguation})`
                                             : a.officialName!;
                                         return (
-                                            <span key={a.id || idx} className="inline-flex items-center">
+                                            <span key={a.id || idx} className="inline-flex items-center max-w-full min-w-0">
                                                 {a.id && onArtistSelect ? (
                                                     <button
                                                         type="button"
@@ -131,16 +131,16 @@ export default function SingleEventInfoWindow({
                                                                 name: a.officialName!,
                                                             })
                                                         }
-                                                        className="text-left text-foreground hover:text-primary hover:underline underline-offset-2 transition-colors font-medium break-words cursor-pointer"
+                                                        className="text-left text-foreground hover:text-primary hover:underline underline-offset-2 transition-colors font-medium min-w-0 break-words cursor-pointer"
                                                         title={t('eventDetail.searchByArtist', '이 출연자로 검색 (6개월)')}
                                                     >
                                                         {label}
                                                     </button>
                                                 ) : (
-                                                    <span className="text-foreground font-medium">{label}</span>
+                                                    <span className="text-foreground font-medium min-w-0 break-words">{label}</span>
                                                 )}
                                                 {idx < artists.length - 1 && (
-                                                    <span className="text-muted-foreground">,</span>
+                                                    <span className="text-muted-foreground shrink-0">,</span>
                                                 )}
                                             </span>
                                         );
@@ -151,7 +151,7 @@ export default function SingleEventInfoWindow({
 
                         <div className="flex items-start gap-2.5">
                             <Calendar className="w-4 h-4 text-primary/70 mt-0.5 shrink-0" />
-                            <div className="text-foreground flex flex-wrap items-center gap-x-1.5 gap-y-1">
+                            <div className="text-foreground flex flex-wrap items-center gap-x-1.5 gap-y-1 min-w-0 flex-1">
                                 {formattedStart && (
                                     <span>
                                         <span className="text-[10px] font-semibold uppercase tracking-wider opacity-70 border border-border rounded px-1 mr-1">

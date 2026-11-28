@@ -230,7 +230,7 @@ export default function AuthPanel({ onClose }: AuthPanelProps) {
     const renderVerifyEmailForm = () => (
         <form className="flex flex-col gap-4" onSubmit={handleVerifyEmail}>
             <h3 className="font-bold text-lg text-primary text-center mb-2">{t('auth.verifyEmailTitle', 'Verify Email')}</h3>
-            <p className="text-xs text-muted-foreground text-center mb-2">
+            <p className="text-xs text-muted-foreground text-center mb-2 break-words">
                 {t('auth.verifyEmailDesc1', 'Sent to', { email: signupEmail })}<br />{t('auth.verifyEmailDesc2', 'Please enter the 6-digit code.')}
             </p>
             <div className="space-y-1.5">

@@ -413,7 +413,7 @@ export default function EventDetailPane({
                 >
                     <ArrowLeft className="w-4 h-4 text-foreground" />
                 </Button>
-                <h2 className="text-sm font-bold text-foreground truncate flex-1">
+                <h2 className="text-sm font-bold text-foreground truncate flex-1 min-w-0">
                     {t('eventDetail.title', '이벤트 상세')}
                 </h2>
                 {canEdit && onEdit && (
@@ -453,18 +453,18 @@ export default function EventDetailPane({
 
                 {/* Title & Metadata */}
                 <div>
-                    <h1 className="text-lg font-bold tracking-tight text-primary mb-2 line-clamp-2">
+                    <h1 className="text-lg font-bold tracking-tight text-primary mb-2 line-clamp-2 break-words">
                         {displayEvent.title || 'Untitled Event'}
                     </h1>
 
                     <div className="space-y-1.5 text-xs text-muted-foreground">
-                        <div className="flex items-start gap-2">
+                        <div className="flex items-start gap-2 min-w-0">
                             <Calendar className="w-4 h-4 text-primary shrink-0 mt-0.5" />
-                            <span className="truncate">{formattedDate || t('eventDetail.dateUnknown', 'Date TBD')}</span>
+                            <span className="truncate min-w-0">{formattedDate || t('eventDetail.dateUnknown', 'Date TBD')}</span>
                         </div>
-                        <div className="flex items-start gap-2">
+                        <div className="flex items-start gap-2 min-w-0">
                             <Clock className="w-4 h-4 text-primary shrink-0 mt-0.5" />
-                            <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-foreground">
+                            <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-foreground min-w-0">
                                 <span>
                                     <span className="text-[10px] font-semibold uppercase tracking-wider opacity-70 border border-border rounded px-1 mr-1">
                                         {t('eventList.timePrefix.door')}
@@ -487,10 +487,10 @@ export default function EventDetailPane({
                                 </span>
                             </div>
                         </div>
-                        <div className="flex items-start gap-2">
+                        <div className="flex items-start gap-2 min-w-0">
                             <MapPin className="w-4 h-4 text-primary shrink-0 mt-0.5" />
                             {isLoading && !venueName ? (
-                                <span className="truncate">{t('eventDetail.loading', 'Loading...')}</span>
+                                <span className="truncate min-w-0">{t('eventDetail.loading', 'Loading...')}</span>
                             ) : venueId && venueName && onVenueSelect ? (
                                 <button
                                     type="button"
@@ -502,13 +502,13 @@ export default function EventDetailPane({
                                             lng: venueLng,
                                         })
                                     }
-                                    className="text-left text-foreground hover:text-primary hover:underline underline-offset-2 transition-colors font-medium break-words cursor-pointer"
+                                    className="text-left text-foreground hover:text-primary hover:underline underline-offset-2 transition-colors font-medium min-w-0 break-words cursor-pointer"
                                     title={t('eventDetail.searchByVenue', '이 공연장으로 검색 (6개월)')}
                                 >
                                     {venueName}
                                 </button>
                             ) : (
-                                <span className="truncate">
+                                <span className="truncate min-w-0">
                                     {venueName || t('eventDetail.venueUnknown', 'Venue TBD')}
                                 </span>
                             )}
@@ -533,9 +533,9 @@ export default function EventDetailPane({
                             </div>
                         )}
                         {('artists' in displayEvent) && displayEvent.artists && displayEvent.artists.length > 0 && (
-                            <div className="flex items-start gap-2">
+                            <div className="flex items-start gap-2 min-w-0">
                                 <Mic2 className="w-4 h-4 text-primary shrink-0 mt-0.5" />
-                                <div className="flex flex-wrap items-center gap-x-1.5 gap-y-1">
+                                <div className="flex flex-wrap items-center gap-x-1.5 gap-y-1 min-w-0 flex-1">
                                     {displayEvent.artists
                                         .filter((a) => Boolean(a.officialName))
                                         .map((a, idx, arr) => {
@@ -543,7 +543,7 @@ export default function EventDetailPane({
                                                 ? `${a.officialName} (${a.disambiguation})`
                                                 : a.officialName!;
                                             return (
-                                                <span key={a.id || idx} className="inline-flex items-center">
+                                                <span key={a.id || idx} className="inline-flex items-center max-w-full min-w-0">
                                                     {a.id && onArtistSelect ? (
                                                         <button
                                                             type="button"
@@ -553,16 +553,16 @@ export default function EventDetailPane({
                                                                     name: a.officialName!,
                                                                 })
                                                             }
-                                                            className="text-left text-foreground hover:text-primary hover:underline underline-offset-2 transition-colors font-medium break-words cursor-pointer"
+                                                            className="text-left text-foreground hover:text-primary hover:underline underline-offset-2 transition-colors font-medium min-w-0 break-words cursor-pointer"
                                                             title={t('eventDetail.searchByArtist', '이 출연자로 검색 (6개월)')}
                                                         >
                                                             {label}
                                                         </button>
                                                     ) : (
-                                                        <span className="text-foreground">{label}</span>
+                                                        <span className="text-foreground min-w-0 break-words">{label}</span>
                                                     )}
                                                     {idx < arr.length - 1 && (
-                                                        <span className="text-muted-foreground">,</span>
+                                                        <span className="text-muted-foreground shrink-0">,</span>
                                                     )}
                                                 </span>
                                             );
@@ -649,7 +649,7 @@ export default function EventDetailPane({
 
                     {/* Rating Section (평점 등록 영역 — 참가중일 때만 노출) */}
                     {isAttending && (
-                        <div className="mt-2 px-2.5 py-1.5 bg-muted/40 rounded-lg border border-border/50 flex items-center justify-between animate-in fade-in slide-in-from-top-1 duration-200">
+                        <div className="mt-2 px-2.5 py-1.5 bg-muted/40 rounded-lg border border-border/50 flex flex-wrap items-center justify-between gap-2 animate-in fade-in slide-in-from-top-1 duration-200">
                             <div className="flex items-center gap-2">
                                 <span className="text-[11px] font-bold text-foreground flex items-center gap-1 shrink-0">
                                     <Star className="w-3 h-3 fill-amber-400 text-amber-400" />

@@ -144,7 +144,7 @@ const handleQuickPresetClick = (preset: QuickPresetConfig) => {
 
 return (
     <div className="flex flex-col gap-2">
-        <div className="flex items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center justify-between gap-2">
             <Label htmlFor="date" className="text-primary font-bold text-base">
                 📅 {t('datePicker.label', '날짜 선택')}
             </Label>
@@ -152,7 +152,7 @@ return (
                 <button
                     type="button"
                     onClick={onClearDate}
-                    className="inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline"
+                    className="inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline shrink-0"
                 >
                     <X className="w-3 h-3" />
                     {clearLabel || allDatesLabel || t('datePicker.allDates', '전체 기간')}
@@ -165,12 +165,12 @@ return (
                 <Button
                     variant={"outline"}
                     className={cn(
-                        "w-full justify-start text-left font-normal border-input bg-background shadow-sm hover:bg-accent hover:text-accent-foreground",
+                        "w-full min-w-0 justify-start text-left font-normal border-input bg-background shadow-sm hover:bg-accent hover:text-accent-foreground",
                         !startDate && "text-muted-foreground"
                     )}
                 >
-                    <CalendarIcon className="mr-2 h-4 w-4" />
-                    {buttonText}
+                    <CalendarIcon className="mr-2 h-4 w-4 shrink-0" />
+                    <span className="truncate">{buttonText}</span>
                 </Button>
             </PopoverTrigger>
             <PopoverContent className="w-auto p-0 bg-card border-border" align="start">

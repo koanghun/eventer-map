@@ -537,15 +537,15 @@ export default function MapPage() {
                                             <X className="w-3.5 h-3.5" />
                                         </button>
                                     </div>
-                                    <div className="flex items-center justify-between text-xs text-muted-foreground">
-                                        <span>
+                                    <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
+                                        <span className="truncate">
                                             {startDate && endDate
                                                 ? startDate === endDate
                                                     ? startDate
                                                     : `${startDate} ~ ${endDate}`
                                                 : t('datePicker.allDates', '전체 기간')}
                                         </span>
-                                        <span className="font-semibold text-primary">
+                                        <span className="font-semibold text-primary shrink-0">
                                             {t('filter.myEvents.count', {
                                                 count: filteredEvents.length,
                                                 defaultValue: `${filteredEvents.length}건`,

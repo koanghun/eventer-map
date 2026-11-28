@@ -71,13 +71,13 @@ function EventList({ events, loading, emptyTitle, emptyDescription, onEventEdit,
                                     }`}
                                 onClick={() => selectEvent(event)}
                             >
-                                <div className="flex justify-between items-start gap-4 mb-2">
-                                    <h4 className={`font-bold leading-tight ${isSelected ? 'text-primary' : 'text-foreground group-hover:text-primary transition-colors'}`}>
+                                <div className="flex justify-between items-start gap-4 mb-2 min-w-0">
+                                    <h4 className={`font-bold leading-tight min-w-0 flex-1 break-words ${isSelected ? 'text-primary' : 'text-foreground group-hover:text-primary transition-colors'}`}>
                                         {event.title}
                                     </h4>
 
                                         {((canEdit && onEventEdit) || (canDelete && onEventDelete)) && (
-                                            <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
+                                            <div className="flex items-center gap-1 shrink-0 opacity-0 group-hover:opacity-100 transition-opacity">
                                                     { canEdit && onEventEdit && (
                                                         <Button
                                                             variant="ghost"
@@ -126,9 +126,9 @@ function EventList({ events, loading, emptyTitle, emptyDescription, onEventEdit,
                                         )}
                                     </div>
 
-                                    <div className="flex items-start gap-2 text-muted-foreground">
+                                    <div className="flex items-start gap-2 text-muted-foreground min-w-0">
                                         <Clock className="h-4 w-4 shrink-0 mt-0.5 text-primary/70" />
-                                        <span>
+                                        <span className="min-w-0 break-words">
                                             {formattedStart && (
                                                 <span className="mr-1">
                                                     <span className="text-[10px] font-semibold uppercase tracking-wider opacity-70 border border-border rounded px-1">

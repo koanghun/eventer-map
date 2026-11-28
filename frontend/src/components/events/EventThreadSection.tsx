@@ -330,18 +330,18 @@ function ThreadItem({ thread, isBest, isAuthenticated, threadsQueryKey, dateLoca
                 isBest ? 'border-primary/40 bg-primary/5' : 'border-border/60 bg-card',
             )}
         >
-            <div className="flex items-center gap-2 text-xs text-muted-foreground mb-1.5">
+            <div className="flex items-center gap-2 text-xs text-muted-foreground mb-1.5 min-w-0">
                 {isBest && (
-                    <span className="inline-flex items-center gap-0.5 rounded-full bg-primary/15 px-2 py-0.5 font-bold text-primary">
+                    <span className="inline-flex items-center gap-0.5 rounded-full bg-primary/15 px-2 py-0.5 font-bold text-primary shrink-0">
                         <Award className="w-3 h-3" />
                         BEST
                     </span>
                 )}
-                <span className={cn('font-semibold truncate', thread.author ? 'text-foreground' : 'italic')}>
+                <span className={cn('font-semibold truncate min-w-0', thread.author ? 'text-foreground' : 'italic')}>
                     {authorName}
                 </span>
                 {thread.isMine && (
-                    <span className="rounded-full bg-secondary px-1.5 py-0.5 text-[10px] text-secondary-foreground">
+                    <span className="rounded-full bg-secondary px-1.5 py-0.5 text-[10px] text-secondary-foreground shrink-0">
                         {t('eventDetail.thread.mine', '내 글')}
                     </span>
                 )}
@@ -353,9 +353,9 @@ function ThreadItem({ thread, isBest, isAuthenticated, threadsQueryKey, dateLoca
             </div>
 
             {/* React JSX 자동 이스케이프로 렌더링 (HTML 해석 없음) */}
-            <p className="text-sm text-foreground whitespace-pre-wrap break-words">{thread.content}</p>
+            <p className="text-sm text-foreground whitespace-pre-wrap min-w-0 break-words">{thread.content}</p>
 
-            <div className="mt-2 flex items-center justify-between">
+            <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
                 <button
                     type="button"
                     onClick={handleRecommend}

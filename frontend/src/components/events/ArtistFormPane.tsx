@@ -109,14 +109,14 @@ export default function ArtistFormPane({ initialName, onBack, onCreated }: Artis
                 >
                     <ArrowLeft className="w-4 h-4 text-foreground" />
                 </Button>
-                <h2 className="font-bold text-lg text-primary truncate flex items-center gap-1.5">
+                <h2 className="font-bold text-lg text-primary flex items-center gap-1.5 min-w-0">
                     <Mic2 className="w-4 h-4 shrink-0" />
-                    {t('artistForm.title', '신규 출연자 등록')}
+                    <span className="truncate">{t('artistForm.title', '신규 출연자 등록')}</span>
                 </h2>
             </div>
 
-            <ScrollArea className="flex-1">
-                <form onSubmit={handleSubmit} className="flex flex-col gap-4 p-3 px-4">
+            <ScrollArea className="flex-1 min-h-0">
+                <form onSubmit={handleSubmit} className="flex flex-col gap-4 p-3 px-4 w-full min-w-0">
                     <div className="flex flex-col gap-3">
                         <div className="space-y-1">
                             <Label htmlFor="artist-official-name" className="text-xs font-bold text-muted-foreground">
@@ -176,7 +176,7 @@ export default function ArtistFormPane({ initialName, onBack, onCreated }: Artis
                                         onClick={() => setGender(option)}
                                         disabled={isPending}
                                         className={cn(
-                                            'h-8 text-xs px-2 font-medium',
+                                            'h-8 text-xs px-2 font-medium min-w-0',
                                             gender === option
                                                 ? 'bg-primary text-primary-foreground'
                                                 : 'bg-background text-muted-foreground hover:text-foreground'
@@ -189,8 +189,8 @@ export default function ArtistFormPane({ initialName, onBack, onCreated }: Artis
                         </div>
 
                         {/* 프로필 이미지 업로드 (최대 5MB, JPG/PNG) */}
-                        <div className="space-y-1.5">
-                            <div className="flex items-center justify-between">
+                        <div className="space-y-1.5 min-w-0">
+                            <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5">
                                 <Label htmlFor="artist-profile-image" className="text-xs font-bold text-muted-foreground">
                                     {t('artistForm.fields.profileImage', '프로필 이미지 (선택)')}
                                 </Label>
@@ -208,14 +208,17 @@ export default function ArtistFormPane({ initialName, onBack, onCreated }: Artis
                                 disabled={isPending}
                             />
                             {profileImage && previewUrl ? (
-                                <div className="flex items-center justify-between gap-2 p-2 rounded-md border border-border bg-muted/30">
-                                    <div className="flex items-center gap-2 min-w-0">
+                                <div className="flex items-center justify-between gap-2 p-2 rounded-md border border-border bg-muted/30 min-w-0">
+                                    <div className="flex items-center gap-2 min-w-0 flex-1">
                                         <img
                                             src={previewUrl}
                                             alt={officialName || 'Preview'}
                                             className="w-9 h-9 rounded-full object-cover border border-border shrink-0"
                                         />
-                                        <span className="text-xs truncate text-foreground">
+                                        <span
+                                            className="text-xs truncate text-foreground"
+                                            title={profileImage.name}
+                                        >
                                             {profileImage.name}
                                         </span>
                                     </div>

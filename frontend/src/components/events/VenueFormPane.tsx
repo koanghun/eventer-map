@@ -458,22 +458,22 @@ function VenueFormPaneContent({
                 >
                     <ArrowLeft className="w-4 h-4 text-foreground" />
                 </Button>
-                <h2 className="font-bold text-lg text-primary truncate flex items-center gap-1.5">
+                <h2 className="font-bold text-lg text-primary flex items-center gap-1.5 min-w-0">
                     <MapPin className="w-4 h-4 shrink-0" />
-                    {t('venueForm.title', '신규 회장 등록')}
+                    <span className="truncate">{t('venueForm.title', '신규 회장 등록')}</span>
                 </h2>
             </div>
 
-            <ScrollArea className="flex-1">
-                <form onSubmit={handleSubmit} className="flex flex-col gap-4 p-3 px-4">
+            <ScrollArea className="flex-1 min-h-0">
+                <form onSubmit={handleSubmit} className="flex flex-col gap-4 p-3 px-4 w-full min-w-0">
                     <div className="flex flex-col gap-3">
                         {/* 장소 검색으로 공식 이름/주소/좌표 자동 완성 */}
                         <div className="space-y-1 relative" ref={placeContainerRef}>
                             <Label htmlFor="venue-place-search" className="text-xs font-bold text-muted-foreground">
                                 {t('venueForm.fields.placeSearch', 'Google 지도 장소 검색 (자동 입력)')}
                             </Label>
-                            <div className="relative flex items-center gap-1.5">
-                                <div className="relative flex-1">
+                            <div className="relative flex items-center gap-1.5 min-w-0">
+                                <div className="relative flex-1 min-w-0">
                                     <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-muted-foreground pointer-events-none" />
                                     <Input
                                         id="venue-place-search"
@@ -581,7 +581,7 @@ function VenueFormPaneContent({
                         </div>
 
                         <div className="space-y-1.5">
-                            <div className="flex items-center justify-between">
+                            <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5">
                                 <Label className="text-xs font-bold text-muted-foreground">
                                     {t('venueForm.fields.coordinates', '좌표 (위도 / 경도)')} <span className="text-destructive">*</span>
                                 </Label>
@@ -590,7 +590,7 @@ function VenueFormPaneContent({
                                 </span>
                             </div>
                             <div className="grid grid-cols-2 gap-2">
-                                <div className="space-y-1">
+                                <div className="space-y-1 min-w-0">
                                     <Input
                                         id="venue-latitude"
                                         type="number"
@@ -602,7 +602,7 @@ function VenueFormPaneContent({
                                         disabled={isPending}
                                     />
                                 </div>
-                                <div className="space-y-1">
+                                <div className="space-y-1 min-w-0">
                                     <Input
                                         id="venue-longitude"
                                         type="number"

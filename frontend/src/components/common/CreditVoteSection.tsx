@@ -103,9 +103,9 @@ export function CreditVoteSection({
 
     return (
         <div className="rounded-lg border border-border/70 bg-muted/20 p-2.5 space-y-2">
-            <div className="flex items-center justify-between gap-2">
-                <div className="flex items-center gap-2 min-w-0">
-                    <span className="text-xs font-semibold text-foreground">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex flex-wrap items-center gap-x-2 gap-y-1 min-w-0">
+                    <span className="text-xs font-semibold text-foreground min-w-0">
                         {t('credit.title', '데이터 신용 점수')}
                     </span>
                     <span
@@ -156,14 +156,14 @@ export function CreditVoteSection({
             {status === 'PENDING' && highCreditSince && (
                 <div className="flex items-center gap-1.5 text-[11px] text-emerald-700 dark:text-emerald-300">
                     <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
-                    <span>{t('credit.promotePending', '높은 신용 점수가 24시간 유지되면 자동으로 공인 데이터로 승격됩니다.')}</span>
+                    <span className="min-w-0 break-words">{t('credit.promotePending', '높은 신용 점수가 24시간 유지되면 자동으로 공인 데이터로 승격됩니다.')}</span>
                 </div>
             )}
 
             {status === 'PENDING' && lowCreditSince && (
                 <div className="flex items-center gap-1.5 text-[11px] text-destructive">
                     <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
-                    <span>{t('credit.deletePending', '낮은 신용 점수가 24시간 유지되면 자동으로 삭제됩니다.')}</span>
+                    <span className="min-w-0 break-words">{t('credit.deletePending', '낮은 신용 점수가 24시간 유지되면 자동으로 삭제됩니다.')}</span>
                 </div>
             )}
         </div>

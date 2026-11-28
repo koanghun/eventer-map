@@ -197,5 +197,26 @@ describe('ArtistNotificationBell', () => {
             { replace: true }
         );
     });
+
+    it('overrides ScrollArea Viewport display:table and wraps long unbroken notification titles', () => {
+        const longUnbrokenTitle = 'UnbrokenNotificationEventTitle'.repeat(4);
+        mockFeedData = {
+            ...mockFeedData!,
+            events: [
+                {
+                    ...mockFeedData!.events[0],
+                    title: longUnbrokenTitle,
+                    venueName: 'UnbrokenVenueName'.repeat(4),
+                },
+            ],
+        };
+        renderBell();
+
+        fireEvent.click(screen.getByRole('button', { name: '신규 이벤트 알림' }));
+
+        expect(screen.getByTestId('scroll-area-viewport')).toHaveClass('[&>div]:!block');
+        const titleEl = screen.getByText(longUnbrokenTitle);
+        expect(titleEl).toHaveClass('min-w-0', 'break-words');
+    });
 });
 

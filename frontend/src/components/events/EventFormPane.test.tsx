@@ -198,4 +198,38 @@ describe('EventFormPane', () => {
             expect(stored.title).toBe('Updated Draft Concert');
         });
     });
+
+    it('overrides ScrollArea Viewport display:table and constrains long artist chips and grid time inputs', () => {
+        const longArtistName = 'VeryLongUnbrokenArtistGroupName1234567890ABCDEFGHIJKLMNOPQRSTUVWXYZ';
+        sessionStorage.setItem(
+            EVENT_FORM_DRAFT_KEY,
+            JSON.stringify({
+                title: 'LongUnbrokenTitle'.repeat(6),
+                date: '2026-12-20',
+                doorsOpen: '17:00',
+                startTime: '18:00',
+                endTime: '20:30',
+                venueId: 'v-1',
+                venueQuery: 'Budokan',
+                selectedVenue: { id: 'v-1', officialName: 'Budokan' },
+                selectedArtists: [{ id: 'a-long', officialName: longArtistName }],
+                links: ['https://example.com/' + 'x'.repeat(80)],
+            })
+        );
+
+        renderPane({ editingEvent: null, initialDate: '2026-11-27' });
+
+        expect(screen.getByTestId('scroll-area-viewport')).toHaveClass('[&>div]:!block');
+        expect(screen.getByRole('heading', { level: 2 })).toHaveClass('min-w-0');
+
+        const artistLabel = screen.getByText(longArtistName);
+        expect(artistLabel).toHaveClass('truncate', 'min-w-0');
+
+        const removeArtistBtn = screen.getByRole('button', { name: '삭제' });
+        expect(removeArtistBtn).toHaveClass('shrink-0');
+
+        expect(screen.getByLabelText('개장 시간')).toHaveClass('min-w-0');
+        expect(screen.getByLabelText('개연 시간')).toHaveClass('min-w-0');
+        expect(screen.getByLabelText('종연 시간')).toHaveClass('min-w-0');
+    });
 });

@@ -237,7 +237,7 @@ export function ArtistNotificationBell() {
                             {t('notifications.title', '신규 이벤트 알림')}
                         </h3>
                         {unreadCount > 0 && (
-                            <Badge variant="secondary" className="h-5 px-1.5 text-[11px] font-semibold">
+                            <Badge variant="secondary" className="h-5 px-1.5 text-[11px] font-semibold shrink-0">
                                 {unreadCount}
                             </Badge>
                         )}
@@ -304,7 +304,7 @@ export function ArtistNotificationBell() {
                     </div>
                 ) : (
                     <ScrollArea className="max-h-[360px]">
-                        <div className="divide-y divide-border/70">
+                        <div className="divide-y divide-border/70 w-full min-w-0">
                             {events.map((item) => {
                                 const artistText = formatMatchedArtists(item);
                                 const startLabel = formatEventStartTime(item, locale);
@@ -317,11 +317,11 @@ export function ArtistNotificationBell() {
                                         onClick={() => handleSelectNotificationEvent(item)}
                                         className="w-full px-4 py-3 text-left hover:bg-muted/60 transition-colors focus:outline-none focus-visible:bg-muted/80"
                                     >
-                                        <div className="flex items-start gap-2.5">
+                                        <div className="flex items-start gap-2.5 min-w-0">
                                             <span className="mt-1.5 w-2 h-2 rounded-full bg-primary shrink-0" />
                                             <div className="min-w-0 flex-1 space-y-1">
-                                                <div className="flex items-start justify-between gap-2">
-                                                    <p className="text-sm font-semibold text-foreground leading-snug line-clamp-2">
+                                                <div className="flex items-start justify-between gap-2 min-w-0">
+                                                    <p className="text-sm font-semibold text-foreground leading-snug line-clamp-2 min-w-0 break-words">
                                                         {item.title}
                                                     </p>
                                                     {createdLabel && (
@@ -332,7 +332,7 @@ export function ArtistNotificationBell() {
                                                 </div>
 
                                                 {artistText && (
-                                                    <div className="flex items-center gap-1.5 text-xs font-medium text-primary">
+                                                    <div className="flex items-center gap-1.5 text-xs font-medium text-primary min-w-0">
                                                         <Users className="w-3.5 h-3.5 shrink-0" />
                                                         <span className="truncate">{artistText}</span>
                                                     </div>

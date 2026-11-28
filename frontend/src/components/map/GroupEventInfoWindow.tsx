@@ -38,12 +38,12 @@ export default function GroupEventInfoWindow({
 
                     {/* Header */}
                     <div className="bg-muted/30 p-3.5 border-b border-border rounded-t-2xl flex justify-between items-start gap-3">
-                        <div className="min-w-0">
+                        <div className="min-w-0 flex-1">
                             <h3 className="font-bold text-base text-primary mb-1 leading-snug">
                                 {t('eventMap.groupModal.title', { count: events.length })}
                             </h3>
                             {locationName && (
-                                <div className="flex items-start gap-1 text-xs text-muted-foreground">
+                                <div className="flex items-start gap-1 text-xs text-muted-foreground min-w-0">
                                     <MapPin className="w-3.5 h-3.5 mt-0.5 shrink-0" />
                                     {venueId && onVenueSelect ? (
                                         <button
@@ -56,13 +56,13 @@ export default function GroupEventInfoWindow({
                                                     lng: location.lng,
                                                 })
                                             }
-                                            className="text-left hover:text-primary hover:underline underline-offset-2 transition-colors break-words font-medium cursor-pointer"
+                                            className="text-left hover:text-primary hover:underline underline-offset-2 transition-colors min-w-0 break-words font-medium cursor-pointer"
                                             title={t('eventDetail.searchByVenue', '이 공연장으로 검색 (6개월)')}
                                         >
                                             {locationName}
                                         </button>
                                     ) : (
-                                        <span className="break-words">{locationName}</span>
+                                        <span className="min-w-0 break-words">{locationName}</span>
                                     )}
                                 </div>
                             )}
@@ -92,14 +92,14 @@ export default function GroupEventInfoWindow({
                                     className="group p-3 rounded-xl border border-border bg-card hover:border-primary hover:bg-primary/5 cursor-pointer transition-all flex items-center justify-between"
                                     onClick={() => onEventSelect(event)}
                                 >
-                                    <div className="min-w-0 pr-2">
+                                    <div className="min-w-0 flex-1 pr-2">
                                         <h4 className="font-bold text-foreground text-sm truncate group-hover:text-primary transition-colors">
                                             {event.title}
                                         </h4>
                                         {(formattedStart || formattedEnd || formattedDate) && (
                                             <div className="flex items-start gap-1.5 mt-1 text-xs text-muted-foreground">
                                                 <Calendar className="w-3 h-3 shrink-0 mt-0.5" />
-                                                <span className="flex flex-wrap items-center gap-x-1 gap-y-0.5">
+                                                <span className="flex flex-wrap items-center gap-x-1 gap-y-0.5 min-w-0 flex-1">
                                                     {formattedStart && (
                                                         <span>
                                                             <span className="text-[10px] font-semibold uppercase tracking-wider opacity-70 border border-border rounded px-1 mr-1">

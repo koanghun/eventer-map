@@ -269,4 +269,18 @@ describe('VenueFormPane', () => {
             }),
         });
     });
+
+    it('overrides ScrollArea Viewport display:table and applies min-w-0 across venue inputs on long strings', () => {
+        const longUnbrokenName = 'SuperLongUnbrokenVenueOfficialName'.repeat(4);
+        renderPane(longUnbrokenName);
+
+        expect(screen.getByTestId('scroll-area-viewport')).toHaveClass('[&>div]:!block');
+        expect(screen.getByRole('heading', { level: 2 })).toHaveClass('min-w-0');
+
+        expect(screen.getByLabelText(/Google 지도 장소 검색/)).toHaveClass('min-w-0');
+        expect(screen.getByLabelText(/공식 이름/)).toHaveClass('min-w-0');
+        expect(screen.getByLabelText('주소')).toHaveClass('min-w-0');
+        expect(screen.getByPlaceholderText(/위도/)).toHaveClass('min-w-0');
+        expect(screen.getByPlaceholderText(/경도/)).toHaveClass('min-w-0');
+    });
 });
