@@ -7,10 +7,13 @@ import {
 } from '../api/generated/system/system';
 import type { PostVisits200 } from '../api/generated/model';
 
-        function getTodaySessionKey(): string {
-        const today = new Date().toISOString().split('T')[0];
-        return `hasVisited_${today}`;
-    }
+// Must match the date of the database's CURRENT_DATE (GMT+09:00).
+const DB_UTC_OFFSET_MS = 9 * 60 * 60 * 1000;
+
+function getTodaySessionKey(): string {
+    const today = new Date(Date.now() + DB_UTC_OFFSET_MS).toISOString().slice(0, 10);
+    return `hasVisited_${today}`;
+}
 
 function readVisitedToday(sessionKey: string): boolean {
             try {

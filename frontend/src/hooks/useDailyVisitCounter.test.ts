@@ -19,7 +19,15 @@ function CounterConsumer() {
     return React.createElement('span', { 'data-testid': 'visit-count' }, String(count));
 }
 
+function kstToday(): string {
+    return new Date(Date.now() + 9 * 60 * 60 * 1000).toISOString().slice(0, 10);
+}
+
 describe('useDailyVisitCounter', () => {
+    afterEach(() => {
+        jest.useRealTimers();
+    });
+
     beforeEach(() => {
         jest.clearAllMocks();
         sessionStorage.clear();
@@ -54,13 +62,11 @@ describe('useDailyVisitCounter', () => {
             undefined
         );
 
-        const today = new Date().toISOString().split('T')[0];
-        expect(sessionStorage.getItem(`hasVisited_${today}`)).toBe('true');
+        expect(sessionStorage.getItem(`hasVisited_${kstToday()}`)).toBe('true');
     });
 
     it('uses GET /visits without POST /visits for returning visitors today', async () => {
-        const today = new Date().toISOString().split('T')[0];
-        sessionStorage.setItem(`hasVisited_${today}`, 'true');
+        sessionStorage.setItem(`hasVisited_${kstToday()}`, 'true');
         mockedCustomInstance.mockResolvedValue({ count: 42 });
 
         const queryClient = new QueryClient({
@@ -84,6 +90,38 @@ describe('useDailyVisitCounter', () => {
             expect.objectContaining({ url: '/visits', method: 'GET' }),
             undefined
         );
+    });
+
+    it.each([
+        ['00:00:00 KST', '2026-11-28T15:00:00Z'],
+        ['08:59:59 KST', '2026-11-28T23:59:59Z'],
+        ['09:00:00 KST', '2026-11-29T00:00:00Z'],
+        ['23:59:59 KST', '2026-11-29T14:59:59Z'],
+    ])('keys the visit by the KST date at %s', async (_label, instant) => {
+        jest.useFakeTimers().setSystemTime(new Date(instant));
+        sessionStorage.setItem('hasVisited_2026-11-28', 'true');
+        mockedCustomInstance.mockResolvedValue({ count: 3 });
+        const queryClient = new QueryClient({
+            defaultOptions: { queries: { retry: false } },
+        });
+
+        render(
+            React.createElement(
+                QueryClientProvider,
+                { client: queryClient },
+                React.createElement(CounterConsumer)
+            )
+        );
+
+        await waitFor(() => {
+            expect(screen.getByTestId('visit-count')).toHaveTextContent('3');
+        });
+
+        expect(mockedCustomInstance).toHaveBeenCalledWith(
+            expect.objectContaining({ url: '/visits', method: 'POST' }),
+            undefined
+        );
+        expect(sessionStorage.getItem('hasVisited_2026-11-29')).toBe('true');
     });
 
     it('clears the in-flight guard on POST error so a subsequent mount can retry', async () => {
