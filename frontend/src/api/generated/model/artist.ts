@@ -18,7 +18,7 @@ export interface Artist {
    * @maxLength 100
    */
   disambiguation?: string;
-  /** 성별 */
+  /** 성별 (MIXED: 혼성 그룹·프로젝트) */
   gender?: ArtistGender;
   /** @nullable */
   highCreditSince?: string | null;

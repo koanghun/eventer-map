@@ -6,7 +6,7 @@
  */
 
 /**
- * 성별
+ * 성별 (MIXED: 혼성 그룹·프로젝트)
  */
 export type ArtistGender = typeof ArtistGender[keyof typeof ArtistGender];
 
@@ -15,4 +15,5 @@ export type ArtistGender = typeof ArtistGender[keyof typeof ArtistGender];
 export const ArtistGender = {
   MALE: 'MALE',
   FEMALE: 'FEMALE',
+  MIXED: 'MIXED',
 } as const;

@@ -2,7 +2,7 @@
 
 [⬅️ 홈으로 돌아가기](./Home.md) | [관련 문서: DB 마이그레이션 가이드](./DATABASE_MIGRATION_GUIDE.md) | [관련 문서: sqlc 가이드](./SQLC_GUIDE.md)
 
-이 문서는 `backend/db/migration/`(`000001` ~ `000021`)과 `backend/db/query/*.sql`을 기반으로 Eventer Map의 **PostgreSQL 전체 테이블 스키마(18개 테이블)**를 정의하고, 정리된 요소 및 인덱스 최적화 내역을 정리한 기술 위키입니다.
+이 문서는 `backend/db/migration/`(`000001` ~ `000024`)과 `backend/db/query/*.sql`을 기반으로 Eventer Map의 **PostgreSQL 전체 테이블 스키마(18개 테이블)**를 정의하고, 정리된 요소 및 인덱스 최적화 내역을 정리한 기술 위키입니다.
 
 ---
 
@@ -168,7 +168,7 @@ erDiagram
 | `official_name` | `VARCHAR` | `NOT NULL` | - | 공식 표기명 |
 | `hiragana` | `VARCHAR` | `NULL` | - | 히라가나 읽는 법 (자동완성 검색 지원) |
 | `disambiguation` | `VARCHAR(100)` | `NULL` (`000014`) | - | 동명이인 구분용 한 줄 설명 (소속, 분야 등) |
-| `gender` | `VARCHAR` | `NOT NULL`, `CHECK IN ('MALE', 'FEMALE')` (`000013`) | - | 성별 (`MALE`, `FEMALE`) |
+| `gender` | `VARCHAR` | `NOT NULL`, `CHECK IN ('MALE', 'FEMALE', 'MIXED')` (`000013`, `000024`) | - | 성별 (`MALE`, `FEMALE`, `MIXED`: 혼성) |
 | `profile_image_url` | `VARCHAR` | `NULL` | - | S3 프로필 이미지 URL |
 | `rating_sum` | `DOUBLE PRECISION` | `NOT NULL` | `0` | 참가 이벤트 평균 평점의 합계 (이벤트 평점/수정 시 동기화) |
 | `rating_count` | `INTEGER` | `NOT NULL` | `0` | 평점이 매겨진 참가 이벤트 수 (이벤트 평점/수정 시 동기화) |

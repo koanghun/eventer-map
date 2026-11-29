@@ -32,7 +32,7 @@ make migrateversion
 DB의 스키마 변경 사항은 `backend/db/migration/` 폴더 안의 `.sql` 파일들로 관리됩니다.
 새로운 테이블이나 컬럼, 인덱스를 추가할 때는 **이미 적용된 기존 파일을 절대 수정하지 않고** 새로운 시퀀스 번호의 마이그레이션 파일(`.up.sql`, `.down.sql`)을 생성합니다.
 
-### 현재 마이그레이션 버전 이력 (`000001` ~ `000023`)
+### 현재 마이그레이션 버전 이력 (`000001` ~ `000024`)
 
 | 버전 | 파일명 | 주요 변경 내용 |
 | :---: | :--- | :--- |
@@ -58,6 +58,7 @@ DB의 스키마 변경 사항은 `backend/db/migration/` 폴더 안의 `.sql` �
 | `000020` | `000020_add_artist_notification_indexes_and_default` | `users.last_artist_feed_checked_at` 기본값 `NOW()` 변경 및 기존 `'1970-01-01'` 행 보정, 신규 이벤트 알림 조회용 부분 인덱스(`idx_events_active_created_at`) 추가 |
 | `000021` | `000021_add_credit_scores_and_modification_requests` | `events`·`artists`·`venues` 신용 점수·지속 타이머 컬럼 및 `PENDING` 부분 인덱스 3종 추가, 엔티티 신용 투표 테이블 3종(`event_credit_votes`, `artist_credit_votes`, `venue_credit_votes`)과 수정 요청·신뢰 투표 테이블 2종(`modification_requests`, `modification_request_votes`) 생성 |
 | `000023` | `000023_add_user_points` | 유저 포인트: `users.experience`·`users.tokens` (`INTEGER ≥ 0`) 추가, 지급 원장 `user_point_ledger` (`PK(user_id, action, target_id)`, `idx_user_point_ledger_action_target`) 생성. 소급 지급 없음 |
+| `000024` | `000024_add_mixed_artist_gender` | `artists.gender` 제약조건에 `MIXED`(혼성) 추가. `MIXED` 행이 있으면 롤백(down)은 의도적으로 실패 |
 
 ### 새 마이그레이션 파일 생성 명령어
 ```bash

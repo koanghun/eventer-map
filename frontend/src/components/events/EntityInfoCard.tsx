@@ -56,6 +56,7 @@ const ALLOWED_IMAGE_TYPES = ['image/jpeg', 'image/png'];
 const ARTIST_GENDER_OPTIONS: ArtistInputGender[] = [
     ArtistInputGender.FEMALE,
     ArtistInputGender.MALE,
+    ArtistInputGender.MIXED,
 ];
 
 function invalidateFollowCaches(queryClient: QueryClient, artistId?: string) {
@@ -301,7 +302,7 @@ interface ArtistDirectEditFormProps {
         const [hiragana, setHiragana] = useState(artist.hiragana ?? '');
         const [disambiguation, setDisambiguation] = useState(artist.disambiguation ?? '');
         const [gender, setGender] = useState<ArtistInputGender>(
-            artist.gender === ArtistInputGender.MALE ? ArtistInputGender.MALE : ArtistInputGender.FEMALE
+            artist.gender ?? ArtistInputGender.FEMALE
         );
         const [profileImage, setProfileImage] = useState<File | undefined>(undefined);
         const previewUrl = useObjectUrl(profileImage);
@@ -435,7 +436,7 @@ interface ArtistDirectEditFormProps {
                     <Label className="text-[11px] font-semibold text-muted-foreground">
                         {t('artistForm.fields.gender', 'Gender')} <span className="text-destructive">*</span>
                     </Label>
-                    <div className="grid grid-cols-2 gap-1.5">
+                    <div className="grid grid-cols-3 gap-1.5">
                         {ARTIST_GENDER_OPTIONS.map((option) => (
                             <Button
                                 key={option}

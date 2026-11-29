@@ -385,8 +385,8 @@ function ModificationProposalForm({
                                 <label className="block text-[11px] font-medium text-muted-foreground mb-1">
                                     {t('artistForm.fields.gender', 'Gender')}
                                 </label>
-                                <div className="grid grid-cols-2 gap-1.5">
-                                    {(['FEMALE', 'MALE'] as const).map((g) => (
+                                <div className="grid grid-cols-3 gap-1.5">
+                                    {(['FEMALE', 'MALE', 'MIXED'] as const).map((g) => (
                                         <Button
                                             key={g}
                                             type="button"

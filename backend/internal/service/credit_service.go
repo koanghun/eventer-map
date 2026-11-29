@@ -456,6 +456,10 @@ func toPositiveInt32(raw interface{}) (int32, bool) {
 	return int32(f), true
 }
 
+func isValidArtistGender(v string) bool {
+	return v == "MALE" || v == "FEMALE" || v == "MIXED"
+}
+
 // splitProposedDataFields splits a modification payload into independent field-level modification payloads.
 func splitProposedDataFields(entityType string, data map[string]interface{}) []map[string]interface{} {
 	if len(data) == 0 {
@@ -511,7 +515,7 @@ func splitProposedDataFields(entityType string, data map[string]interface{}) []m
 		if v, ok := data["disambiguation"].(string); ok {
 			items = append(items, map[string]interface{}{"disambiguation": strings.TrimSpace(v)})
 		}
-		if v, ok := data["gender"].(string); ok && (v == "MALE" || v == "FEMALE") {
+		if v, ok := data["gender"].(string); ok && isValidArtistGender(v) {
 			items = append(items, map[string]interface{}{"gender": v})
 		}
 	case "VENUE":
@@ -1297,7 +1301,7 @@ func applyArtistModification(ctx context.Context, q *repository.Queries, artistI
 	if v, ok := data["disambiguation"].(string); ok {
 		params.Disambiguation = sql.NullString{String: strings.TrimSpace(v), Valid: true}
 	}
-	if v, ok := data["gender"].(string); ok && (v == "MALE" || v == "FEMALE") {
+	if v, ok := data["gender"].(string); ok && isValidArtistGender(v) {
 		params.Gender = sql.NullString{String: v, Valid: true}
 	}
 	var replacedImageURL string

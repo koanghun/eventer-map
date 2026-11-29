@@ -282,6 +282,30 @@ describe('EntityInfoCard collapse behavior for single vs multiple artists', () =
         });
     });
 
+    it('keeps the MIXED gender when saving the artist edit form', async () => {
+        mockAuthState = { isAuthenticated: true, user: { id: 'admin-1', role: 'ADMIN' } };
+
+        renderWithProviders(
+            <ArtistInfoCard
+                artistId="artist-1"
+                artist={{ id: 'artist-1', officialName: 'YOASOBI', gender: 'MIXED', status: 'APPROVED' }}
+                isLoading={false}
+                isError={false}
+            />
+        );
+
+        fireEvent.click(screen.getByRole('button', { name: '수정' }));
+        expect(screen.getByRole('button', { name: '혼성' })).toBeInTheDocument();
+        fireEvent.click(screen.getByRole('button', { name: '저장' }));
+
+        await waitFor(() => {
+            expect(mockUpdateArtistMutateAsync).toHaveBeenCalledWith({
+                artistId: 'artist-1',
+                data: expect.objectContaining({ gender: 'MIXED' }),
+            });
+        });
+    });
+
     it('opens ADMIN direct edit form with profile image upload when clicking propose edit in ModificationRequestsSection', () => {
         mockAuthState = { isAuthenticated: true, user: { id: 'admin-1', role: 'ADMIN' } };
 

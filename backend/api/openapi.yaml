@@ -2596,8 +2596,8 @@ components:
           description: "동명이인 구분을 위한 한 줄 식별 설명 (소속 그룹, 분야 등)"
         gender:
           type: string
-          enum: [MALE, FEMALE]
-          description: 성별
+          enum: [MALE, FEMALE, MIXED]
+          description: "성별 (MIXED: 혼성 그룹·프로젝트)"
         profileImageUrl:
           type: string
           format: uri
@@ -2650,8 +2650,8 @@ components:
           description: "동명이인 구분을 위한 한 줄 식별 설명 (소속 그룹, 분야 등)"
         gender:
           type: string
-          enum: [MALE, FEMALE]
-          description: 성별
+          enum: [MALE, FEMALE, MIXED]
+          description: "성별 (MIXED: 혼성 그룹·프로젝트)"
         profileImage:
           type: string
           format: binary

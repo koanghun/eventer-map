@@ -484,3 +484,15 @@ func TestCreditServiceAdminImmediateApplyAndMediaCleanup(t *testing.T) {
 		}
 	})
 }
+
+func TestSplitProposedDataFieldsArtistGender(t *testing.T) {
+	for _, gender := range []string{"MALE", "FEMALE", "MIXED"} {
+		items := splitProposedDataFields("ARTIST", map[string]interface{}{"gender": gender})
+		if len(items) != 1 || items[0]["gender"] != gender {
+			t.Fatalf("expected gender %q to be kept, got %v", gender, items)
+		}
+	}
+	if items := splitProposedDataFields("ARTIST", map[string]interface{}{"gender": "OTHER"}); len(items) != 0 {
+		t.Fatalf("expected unknown gender to be dropped, got %v", items)
+	}
+}

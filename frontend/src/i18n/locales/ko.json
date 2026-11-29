@@ -350,7 +350,8 @@
             "gender": "성별",
             "genderOptions": {
                 "FEMALE": "여성",
-                "MALE": "남성"
+                "MALE": "남성",
+                "MIXED": "혼성"
             },
             "profileImage": "프로필 이미지 (선택)",
             "profileImageHint": "JPG, PNG 형식 / 최대 5MB",

@@ -350,7 +350,8 @@
             "gender": "性別",
             "genderOptions": {
                 "FEMALE": "女性",
-                "MALE": "男性"
+                "MALE": "男性",
+                "MIXED": "混合"
             },
             "profileImage": "プロフィール画像（任意）",
             "profileImageHint": "JPG、PNG形式 / 最大5MB",

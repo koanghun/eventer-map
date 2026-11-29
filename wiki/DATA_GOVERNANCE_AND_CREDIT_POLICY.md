@@ -216,7 +216,7 @@ flowchart TD
 | **`ARTIST`** | `applyArtistModification` | `officialName` | 공백 제외 후 빈 문자열이 아니면 갱신 |
 | | | `hiragana` | 문자열(빈 문자열 포함 트리밍) 전달 시 갱신 |
 | | | `disambiguation` | 문자열(빈 문자열 포함 트리밍) 전달 시 갱신 |
-| | | `gender` | `"MALE"` 또는 `"FEMALE"`일 때만 갱신 |
+| | | `gender` | `"MALE"`, `"FEMALE"`, `"MIXED"` 중 하나일 때만 갱신 |
 | **`VENUE`** | `applyVenueModification` | `officialName` | 공백 제외 후 빈 문자열이 아니면 갱신 |
 | | | `address` | 문자열(트리밍) 전달 시 갱신 |
 | | | `capacity` | `> 0` 양수일 때 `int32`로 변환해 갱신 |

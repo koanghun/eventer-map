@@ -24,6 +24,7 @@ interface ArtistFormPaneProps {
 const GENDER_OPTIONS: ArtistInputGender[] = [
     ArtistInputGender.FEMALE,
     ArtistInputGender.MALE,
+    ArtistInputGender.MIXED,
 ];
 
 export default function ArtistFormPane({ initialName, onBack, onCreated }: ArtistFormPaneProps) {
@@ -166,7 +167,7 @@ export default function ArtistFormPane({ initialName, onBack, onCreated }: Artis
                             <Label className="text-xs font-bold text-muted-foreground">
                                 {t('artistForm.fields.gender', 'Gender')} <span className="text-destructive">*</span>
                             </Label>
-                            <div className="grid grid-cols-2 gap-1.5">
+                            <div className="grid grid-cols-3 gap-1.5">
                                 {GENDER_OPTIONS.map((option) => (
                                     <Button
                                         key={option}

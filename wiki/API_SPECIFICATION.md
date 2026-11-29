@@ -68,7 +68,7 @@
 | Method | Endpoint | Description | Auth Required |
 | :--- | :--- | :--- | :---: |
 | `GET` | `/artists` | **아티스트 목록/자동완성 조회**: `query`(공식 이름 대소문자 무시 전방 일치, 히라가나 전방 일치), `limit`(기본 15, 최대 50, 자동완성 시 10), `status`, `cursor` 기반 조회를 지원합니다. | ❌ |
-| `POST` | `/artists` | **신규 아티스트 등록 (`multipart/form-data`)**: `officialName`(필수), `gender`(`MALE` \| `FEMALE`, 필수), `hiragana`(선택), `disambiguation`(동명이인 구분용 한 줄 식별 설명, 최대 100자, 선택), `profileImage`(최대 5MB, JPG/PNG, 선택)를 받아 등록합니다. (유저 등록 시 `PENDING`, 관리자 등록 시 `APPROVED`) | 🟢 |
+| `POST` | `/artists` | **신규 아티스트 등록 (`multipart/form-data`)**: `officialName`(필수), `gender`(`MALE` \| `FEMALE` \| `MIXED`, 필수), `hiragana`(선택), `disambiguation`(동명이인 구분용 한 줄 식별 설명, 최대 100자, 선택), `profileImage`(최대 5MB, JPG/PNG, 선택)를 받아 등록합니다. (유저 등록 시 `PENDING`, 관리자 등록 시 `APPROVED`) | 🟢 |
 | `GET` | `/artists/{artistId}` | **아티스트 단건 상세 조회**: 특정 아티스트의 상세 정보를 조회합니다. | ❌ |
 | `PUT` | `/artists/{artistId}` | **아티스트 정보 수정 (`multipart/form-data`)**: 작성자(`PENDING` 상태일 때) 또는 관리자가 아티스트 정보(선택적 `profileImage` 포함)를 수정합니다. | 🟢 |
 | `DELETE` | `/artists/{artistId}` | **아티스트 삭제**: 이벤트에 연결되지 않은 아티스트를 삭제합니다. | 🟢 |
@@ -78,7 +78,7 @@
 | `GET` | `/artists/{artistId}/followers` | **아티스트 팔로워 목록 조회** | ❌ |
 
 ### 💡 아티스트 스키마 핵심 포인트 (`Artist` / `ArtistSummary` / `ArtistInput`)
-- **성별 (`gender`)**: `MALE`(남성) / `FEMALE`(여성) 2종으로만 분류합니다.
+- **성별 (`gender`)**: `MALE`(남성) / `FEMALE`(여성) / `MIXED`(혼성, 그룹·프로젝트용) 3종으로만 분류합니다.
 - **동명이인 구분 (`disambiguation`)**: 생년월일/데뷔일 대신 소속 그룹·분야 등 한 줄 식별 설명(`VARCHAR(100)`, 예: `"솔로 가수"`, `"LE SSERAFIM"`, `"성우"`)을 통해 자동완성 드롭다운, 선택 칩, 이벤트 상세 화면에서 동명이인을 명확히 구분합니다.
 - **평점 (`rating`, `ratingCount`)**: 참가한 이벤트들의 평균 평점 합계(`rating_sum`)와 평점 부여 이벤트 수(`rating_count`)로 일원화되어 관리됩니다.
 

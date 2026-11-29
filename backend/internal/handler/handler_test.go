@@ -263,6 +263,23 @@ func TestPutArtistsArtistIdProfileImage(t *testing.T) {
 		}
 	})
 
+	t.Run("accepts MIXED gender and rejects unknown gender", func(t *testing.T) {
+		h := newHandler(&handlerStubUploader{})
+		for gender, want := range map[string]int{"MIXED": http.StatusOK, "OTHER": http.StatusBadRequest} {
+			req := newMultipartRequestWithFile(t, http.MethodPut, "/artists/"+artistID.String(), map[string]string{
+				"officialName": "Perfume",
+				"gender":       gender,
+			}, "", "", nil)
+			req.Header.Set("Authorization", "Bearer "+adminToken)
+			rec := httptest.NewRecorder()
+			h.ServeHTTP(rec, req)
+
+			if rec.Code != want {
+				t.Fatalf("gender %q: expected %d, got %d (%s)", gender, want, rec.Code, rec.Body.String())
+			}
+		}
+	})
+
 	t.Run("rejects invalid image content with 400", func(t *testing.T) {
 		uploader := &handlerStubUploader{returnURL: "https://cdn.example.com/unused.png"}
 		h := newHandler(uploader)
