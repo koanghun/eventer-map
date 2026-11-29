@@ -124,7 +124,7 @@ function EntityRating({ rating, ratingCount }: { rating?: number; ratingCount?: 
     return (
         <span className="inline-flex items-center gap-1 text-[11px] text-muted-foreground">
             <Star className="w-3.5 h-3.5 text-muted-foreground/40 shrink-0" />
-            <span>{t('entityInfo.noRatings', '아직 평점이 없습니다.')}</span>
+            <span>{t('entityInfo.noRatings', 'No ratings')}</span>
         </span>
     );
 }
@@ -177,8 +177,8 @@ function EntityInfoShell({
                         aria-controls={panelId}
                         title={
                             isCollapsed
-                                ? t('entityInfo.expand', '펼치기')
-                                : t('entityInfo.collapse', '접기')
+                                ? t('entityInfo.expand', 'Expand')
+                                : t('entityInfo.collapse', 'Collapse')
                         }
                         className="flex items-center justify-between gap-2 flex-1 min-w-0 text-left group hover:opacity-85 transition-opacity"
                     >
@@ -186,8 +186,8 @@ function EntityInfoShell({
                         <span className="inline-flex items-center gap-1 text-[11px] font-medium text-muted-foreground group-hover:text-foreground shrink-0">
                             <span>
                                 {isCollapsed
-                                    ? t('entityInfo.collapsedHint', '접힘')
-                                    : t('entityInfo.collapse', '접기')}
+                                    ? t('entityInfo.collapsedHint', 'Collapsed')
+                                    : t('entityInfo.collapse', 'Collapse')}
                             </span>
                             {isCollapsed ? (
                                 <ChevronDown className="w-3.5 h-3.5" />
@@ -204,8 +204,8 @@ function EntityInfoShell({
                         type="button"
                         onClick={onClear}
                         className="p-1 rounded-full text-muted-foreground hover:bg-muted hover:text-foreground transition-colors shrink-0"
-                        title={t('performerFilter.clearFilter', '필터 해제')}
-                        aria-label={t('performerFilter.clearFilter', '필터 해제')}
+                        title={t('performerFilter.clearFilter', 'Clear filter')}
+                        aria-label={t('performerFilter.clearFilter', 'Clear filter')}
                     >
                         <X className="w-3.5 h-3.5" />
                     </button>
@@ -223,7 +223,7 @@ function EntityInfoShell({
                             )}
                             <div className="flex items-center gap-2 text-xs text-muted-foreground">
                                 <Loader2 className="w-3.5 h-3.5 animate-spin text-primary shrink-0" />
-                                <span>{t('eventDetail.loading', '불러오는 중...')}</span>
+                                <span>{t('eventDetail.loading', 'Loading...')}</span>
                             </div>
                         </div>
                     ) : isError ? (
@@ -242,7 +242,7 @@ function EntityInfoShell({
                                         className="inline-flex items-center gap-1 font-semibold underline shrink-0 hover:opacity-80"
                                     >
                                         <RotateCcw className="w-3 h-3" />
-                                        {t('buttons.retry', '다시 시도')}
+                                        {t('buttons.retry', 'Retry')}
                                     </button>
                                 )}
                             </div>
@@ -314,13 +314,13 @@ interface ArtistDirectEditFormProps {
             if (!file) return;
 
             if (!ALLOWED_IMAGE_TYPES.includes(file.type)) {
-                toast.error(t('artistForm.invalidImageType', 'JPG 또는 PNG 형식의 이미지만 업로드할 수 있습니다.'));
+                toast.error(t('artistForm.invalidImageType', 'Only JPG or PNG images are allowed.'));
                 e.target.value = '';
                 return;
             }
 
             if (file.size > MAX_PROFILE_IMAGE_SIZE) {
-                toast.error(t('artistForm.imageTooLarge', '프로필 이미지는 최대 5MB까지 업로드할 수 있습니다.'));
+                toast.error(t('artistForm.imageTooLarge', 'Profile image must be 5MB or smaller.'));
                 e.target.value = '';
                 return;
             }
@@ -341,7 +341,7 @@ interface ArtistDirectEditFormProps {
 
             const trimmedName = officialName.trim();
             if (!trimmedName || !gender) {
-                toast.error(t('artistForm.missingFields', '출연자 공식 이름과 성별은 필수입니다.'));
+                toast.error(t('artistForm.missingFields', 'Official name and gender are required.'));
                 return;
             }
 
@@ -360,10 +360,10 @@ interface ArtistDirectEditFormProps {
                 queryClient.invalidateQueries({ queryKey: getGetUsersMeFollowingArtistsQueryKey() });
                 queryClient.invalidateQueries({ queryKey: getGetUsersMeFollowingArtistsEventsQueryKey() });
                 queryClient.invalidateQueries({ queryKey: getGetEventsQueryKey() });
-                toast.success(t('artistForm.updateSuccess', '출연자 정보가 수정되었습니다.'));
+                toast.success(t('artistForm.updateSuccess', 'Performer information updated.'));
                 onUpdated();
             } catch (error) {
-                toast.apiError(error, t('artistForm.updateFail', '출연자 정보 수정에 실패했습니다.'));
+                toast.apiError(error, t('artistForm.updateFail', 'Failed to update performer information.'));
             }
         };
 
@@ -371,7 +371,7 @@ interface ArtistDirectEditFormProps {
             <form onSubmit={handleSubmit} className="space-y-2.5 rounded-lg border border-border bg-background/80 p-2.5 min-w-0">
                 <div className="flex items-center justify-between gap-2">
                     <span className="text-xs font-bold text-primary truncate">
-                        {t('artistForm.editTitle', '출연자 정보 수정')}
+                        {t('artistForm.editTitle', 'Edit Performer Info')}
                     </span>
                     <Button
                         type="button"
@@ -380,8 +380,8 @@ interface ArtistDirectEditFormProps {
                         onClick={onCancel}
                         disabled={isPending}
                         className="h-6 w-6 shrink-0 text-muted-foreground hover:text-foreground"
-                        title={t('common.cancel', '취소')}
-                        aria-label={t('common.cancel', '취소')}
+                        title={t('common.cancel', 'Cancel')}
+                        aria-label={t('common.cancel', 'Cancel')}
                     >
                         <X className="w-3.5 h-3.5" />
                     </Button>
@@ -389,13 +389,13 @@ interface ArtistDirectEditFormProps {
 
                 <div className="space-y-1 min-w-0">
                     <Label htmlFor="artist-edit-official-name" className="text-[11px] font-semibold text-muted-foreground">
-                        {t('artistForm.fields.officialName', '공식 이름')} <span className="text-destructive">*</span>
+                        {t('artistForm.fields.officialName', 'Official Name')} <span className="text-destructive">*</span>
                     </Label>
                     <Input
                         id="artist-edit-official-name"
                         value={officialName}
                         onChange={(e) => setOfficialName(e.target.value)}
-                        placeholder={t('artistForm.fields.officialNamePlaceholder', '출연자 공식 표기명')}
+                        placeholder={t('artistForm.fields.officialNamePlaceholder', 'Official performer name')}
                         className="h-8 text-xs bg-background min-w-0"
                         disabled={isPending}
                     />
@@ -404,27 +404,27 @@ interface ArtistDirectEditFormProps {
                 <div className="grid grid-cols-2 gap-2">
                     <div className="space-y-1 min-w-0">
                         <Label htmlFor="artist-edit-hiragana" className="block truncate text-[11px] font-semibold text-muted-foreground">
-                            {t('artistForm.fields.hiragana', '히라가나 (읽는 법)')}
+                            {t('artistForm.fields.hiragana', 'Hiragana (Reading)')}
                         </Label>
                         <Input
                             id="artist-edit-hiragana"
                             value={hiragana}
                             onChange={(e) => setHiragana(e.target.value)}
-                            placeholder={t('artistForm.fields.hiraganaPlaceholder', '예: ぱふゅーむ (선택)')}
+                            placeholder={t('artistForm.fields.hiraganaPlaceholder', 'e.g., ぱふゅーむ (optional)')}
                             className="h-8 text-xs bg-background min-w-0"
                             disabled={isPending}
                         />
                     </div>
                     <div className="space-y-1 min-w-0">
                         <Label htmlFor="artist-edit-disambiguation" className="block truncate text-[11px] font-semibold text-muted-foreground">
-                            {t('artistForm.fields.disambiguation', '소속 / 식별 설명 (동명이인 구분, 선택)')}
+                            {t('artistForm.fields.disambiguation', 'Affiliation / Disambiguation (Optional)')}
                         </Label>
                         <Input
                             id="artist-edit-disambiguation"
                             value={disambiguation}
                             maxLength={100}
                             onChange={(e) => setDisambiguation(e.target.value)}
-                            placeholder={t('artistForm.fields.disambiguationPlaceholder', '예: 솔로 가수, LE SSERAFIM, 성우 등')}
+                            placeholder={t('artistForm.fields.disambiguationPlaceholder', 'e.g., Solo singer, LE SSERAFIM, Voice actor')}
                             className="h-8 text-xs bg-background min-w-0"
                             disabled={isPending}
                         />
@@ -433,7 +433,7 @@ interface ArtistDirectEditFormProps {
 
                 <div className="space-y-1">
                     <Label className="text-[11px] font-semibold text-muted-foreground">
-                        {t('artistForm.fields.gender', '성별')} <span className="text-destructive">*</span>
+                        {t('artistForm.fields.gender', 'Gender')} <span className="text-destructive">*</span>
                     </Label>
                     <div className="grid grid-cols-2 gap-1.5">
                         {ARTIST_GENDER_OPTIONS.map((option) => (
@@ -460,10 +460,10 @@ interface ArtistDirectEditFormProps {
             <div className="space-y-1.5 min-w-0">
                 <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5">
                     <Label htmlFor="artist-edit-profile-image" className="text-[11px] font-semibold text-muted-foreground">
-                        {t('artistForm.fields.profileImage', '프로필 이미지 (선택)')}
+                        {t('artistForm.fields.profileImage', 'Profile Image (Optional)')}
                     </Label>
                     <span className="text-[10px] text-muted-foreground">
-                        {t('artistForm.fields.profileImageHint', 'JPG, PNG 형식 / 최대 5MB')}
+                        {t('artistForm.fields.profileImageHint', 'JPG, PNG only / Max 5MB')}
                     </span>
                 </div>
                 <input
@@ -494,8 +494,8 @@ interface ArtistDirectEditFormProps {
                             onClick={handleClearSelectedImage}
                             disabled={isPending}
                             className="h-7 w-7 shrink-0 text-muted-foreground hover:text-destructive"
-                            title={t('common.cancel', '취소')}
-                            aria-label={t('common.cancel', '취소')}
+                            title={t('common.cancel', 'Cancel')}
+                            aria-label={t('common.cancel', 'Cancel')}
                         >
                             <X className="w-3.5 h-3.5" />
                         </Button>
@@ -512,7 +512,7 @@ interface ArtistDirectEditFormProps {
                             className="h-7 px-2.5 text-xs text-muted-foreground hover:text-primary shrink-0"
                         >
                             <ImagePlus className="w-3.5 h-3.5 mr-1" />
-                            {t('artistForm.fields.changeImage', '이미지 변경')}
+                            {t('artistForm.fields.changeImage', 'Change Image')}
                         </Button>
                     </div>
                 ) : (
@@ -525,7 +525,7 @@ interface ArtistDirectEditFormProps {
                         className="h-8 w-full border-dashed text-xs text-muted-foreground hover:text-primary"
                     >
                         <ImagePlus className="w-3.5 h-3.5 mr-1.5" />
-                        {t('artistForm.fields.selectImage', '이미지 선택')}
+                        {t('artistForm.fields.selectImage', 'Select Image')}
                     </Button>
                 )}
             </div>
@@ -539,7 +539,7 @@ interface ArtistDirectEditFormProps {
                     disabled={isPending}
                     className="h-7 px-2.5 text-xs"
                 >
-                    {t('common.cancel', '취소')}
+                    {t('common.cancel', 'Cancel')}
                 </Button>
                 <Button
                     type="submit"
@@ -548,7 +548,7 @@ interface ArtistDirectEditFormProps {
                     className="h-7 px-3 text-xs font-semibold"
                 >
                     {isPending ? <Loader2 className="w-3.5 h-3.5 mr-1 animate-spin" /> : <Save className="w-3.5 h-3.5 mr-1" />}
-                    {t('common.save', '저장')}
+                    {t('common.save', 'Save')}
                 </Button>
             </div>
         </form>
@@ -626,10 +626,10 @@ interface ArtistDirectEditFormProps {
                     mutation: {
                     onSuccess: () => {
                     invalidateFollowQueries();
-                toast.success(t('entityInfo.followSuccess', '출연자를 팔로우했습니다.'));
+                toast.success(t('entityInfo.followSuccess', 'Followed performer.'));
             },
             onError: (err) => {
-                    toast.apiError(err, t('entityInfo.followFailed', '팔로우 처리에 실패했습니다.'));
+                    toast.apiError(err, t('entityInfo.followFailed', 'Failed to update follow status.'));
             },
         },
     });
@@ -638,10 +638,10 @@ interface ArtistDirectEditFormProps {
                     mutation: {
                     onSuccess: () => {
                     invalidateFollowQueries();
-                toast.success(t('entityInfo.unfollowSuccess', '팔로우를 취소했습니다.'));
+                toast.success(t('entityInfo.unfollowSuccess', 'Unfollowed performer.'));
             },
             onError: (err) => {
-                    toast.apiError(err, t('entityInfo.followFailed', '팔로우 처리에 실패했습니다.'));
+                    toast.apiError(err, t('entityInfo.followFailed', 'Failed to update follow status.'));
             },
         },
     });
@@ -650,7 +650,7 @@ interface ArtistDirectEditFormProps {
 
     const handleToggleFollow = () => {
         if (!isAuthenticated) {
-                    toast.info(t('auth.loginRequired', '로그인이 필요합니다'));
+                    toast.info(t('auth.loginRequired', 'Login is required'));
                 return;
         }
                 if (!artistId || isFollowPending) return;
@@ -670,21 +670,21 @@ interface ArtistDirectEditFormProps {
             : followerCount >= FOLLOWERS_FETCH_LIMIT
                 ? t('entityInfo.followersCountPlus', {
                     count: FOLLOWERS_FETCH_LIMIT,
-                defaultValue: `팔로워 ${FOLLOWERS_FETCH_LIMIT}+명`,
+                defaultValue: '{{count}}+ followers',
                 })
                 : t('entityInfo.followersCount', {
                     count: followerCount,
-                defaultValue: `팔로워 ${followerCount}명`,
+                defaultValue: '{{count}} followers',
                 });
 
                 return (
                 <EntityInfoShell
                     icon={<Mic2 className="w-4 h-4" />}
-                    title={t('entityInfo.artistTitle', '출연자 정보')}
+                    title={t('entityInfo.artistTitle', 'Performer Info')}
                     status={artist?.status}
                     isLoading={isLoading && !artist}
                     isError={isError && !artist}
-                    errorMessage={t('entityInfo.loadArtistError', '출연자 정보를 불러오지 못했습니다.')}
+                    errorMessage={t('entityInfo.loadArtistError', 'Failed to load performer information.')}
                     initialName={initialName}
                     collapsible={true}
                     isCollapsed={isCollapsed}
@@ -733,8 +733,8 @@ interface ArtistDirectEditFormProps {
                                             size="icon"
                                             onClick={() => setIsEditing(true)}
                                             className="h-7 w-7 shrink-0 text-muted-foreground hover:text-foreground"
-                                            title={t('buttons.edit', '수정')}
-                                            aria-label={t('buttons.edit', '수정')}
+                                            title={t('buttons.edit', 'Edit')}
+                                            aria-label={t('buttons.edit', 'Edit')}
                                         >
                                             <Edit2 className="w-3.5 h-3.5" />
                                         </Button>
@@ -775,8 +775,8 @@ interface ArtistDirectEditFormProps {
                                             <Heart className={cn('w-3 h-3 mr-1', isFollowing && 'fill-current')} />
                                         )}
                                         {isFollowing
-                                            ? t('entityInfo.following', '팔로잉')
-                                            : t('entityInfo.follow', '팔로우')}
+                                            ? t('entityInfo.following', 'Following')
+                                            : t('entityInfo.follow', 'Follow')}
                                     </Button>
                                 </div>
 
@@ -860,11 +860,11 @@ interface ArtistDirectEditFormProps {
                 return (
                 <EntityInfoShell
                     icon={<MapPin className="w-4 h-4" />}
-                    title={t('entityInfo.venueTitle', '공연장 정보')}
+                    title={t('entityInfo.venueTitle', 'Venue Info')}
                     status={venue?.status}
                     isLoading={isLoading && !venue}
                     isError={isError && !venue}
-                    errorMessage={t('entityInfo.loadVenueError', '공연장 정보를 불러오지 못했습니다.')}
+                    errorMessage={t('entityInfo.loadVenueError', 'Failed to load venue information.')}
                     initialName={initialName}
                     onRetry={onRetry}
                     onClear={onClear}
@@ -878,7 +878,7 @@ interface ArtistDirectEditFormProps {
                             <div className="flex items-start gap-2 min-w-0">
                                 <MapPin className="w-3.5 h-3.5 text-primary/70 shrink-0 mt-0.5" />
                                 <span className="min-w-0 break-words text-foreground/90">
-                                    {venue?.address || t('entityInfo.addressUnknown', '주소 정보 없음')}
+                                    {venue?.address || t('entityInfo.addressUnknown', 'No address available')}
                                 </span>
                             </div>
 
@@ -888,7 +888,7 @@ interface ArtistDirectEditFormProps {
                                         <Users className="w-3.5 h-3.5 text-primary/70 shrink-0" />
                                         {t('entityInfo.capacity', {
                                             capacity: venue.capacity.toLocaleString(),
-                                            defaultValue: `수용 인원 ${venue.capacity.toLocaleString()}명`,
+                                            defaultValue: 'Capacity: {{capacity}}',
                                         })}
                                     </span>
                                 )}
@@ -923,7 +923,7 @@ interface ArtistDirectEditFormProps {
                                         className="h-7 px-2.5 text-xs font-medium"
                                     >
                                         <LocateFixed className="w-3 h-3 mr-1" />
-                                        {t('entityInfo.centerOnMap', '지도에서 위치 보기')}
+                                        {t('entityInfo.centerOnMap', 'Center on map')}
                                     </Button>
                                 )}
                                 {googleMapsUrl && (
@@ -1019,10 +1019,10 @@ interface ArtistDirectEditFormProps {
                     mutation: {
                     onSuccess: (_data, variables) => {
                     invalidateFollowCaches(queryClient, variables.artistId);
-                toast.success(t('entityInfo.unfollowSuccess', '팔로우를 취소했습니다.'));
+                toast.success(t('entityInfo.unfollowSuccess', 'Unfollowed performer.'));
             },
             onError: (err) => {
-                    toast.apiError(err, t('entityInfo.followFailed', '팔로우 처리에 실패했습니다.'));
+                    toast.apiError(err, t('entityInfo.followFailed', 'Failed to update follow status.'));
             },
             onSettled: () => {
                     setUnfollowingId(null);
@@ -1040,7 +1040,7 @@ interface ArtistDirectEditFormProps {
                 <span className="inline-flex items-center px-1.5 py-0.5 rounded-full bg-primary/10 text-primary text-[10px] font-semibold shrink-0">
                     {t('entityInfo.followingArtistsCountBadge', {
                         count: artists.length,
-                        defaultValue: `${artists.length}명`,
+                        defaultValue: '{{count}}',
                     })}
                 </span>
                 ) : null;
@@ -1048,11 +1048,11 @@ interface ArtistDirectEditFormProps {
                 return (
                 <EntityInfoShell
                     icon={<Mic2 className="w-4 h-4" />}
-                    title={t('entityInfo.artistTitle', '출연자 정보')}
+                    title={t('entityInfo.artistTitle', 'Performer Info')}
                     headerBadge={headerBadge}
                     isLoading={isLoading}
                     isError={isError}
-                    errorMessage={t('entityInfo.loadArtistError', '출연자 정보를 불러오지 못했습니다.')}
+                    errorMessage={t('entityInfo.loadArtistError', 'Failed to load performer information.')}
                     collapsible={true}
                     isCollapsed={isCollapsed}
                     onToggleCollapse={() => setIsCollapsed((prev) => !prev)}
@@ -1063,7 +1063,7 @@ interface ArtistDirectEditFormProps {
                 >
                     {artists.length === 0 ? (
                         <p className="text-xs text-muted-foreground py-1">
-                            {t('entityInfo.noFollowingArtists', '팔로우 중인 출연자가 없습니다.')}
+                            {t('entityInfo.noFollowingArtists', 'You are not following any performers yet.')}
                         </p>
                     ) : (
                         <ul className="max-h-56 overflow-y-auto space-y-1.5 pr-0.5">
@@ -1115,8 +1115,8 @@ interface ArtistDirectEditFormProps {
                                             variant="ghost"
                                             disabled={isPendingThis || unfollowMutation.isPending}
                                             onClick={() => handleUnfollow(artist.id)}
-                                            title={t('entityInfo.unfollowButton', '팔로우 취소')}
-                                            aria-label={t('entityInfo.unfollowButton', '팔로우 취소')}
+                                            title={t('entityInfo.unfollowButton', 'Unfollow')}
+                                            aria-label={t('entityInfo.unfollowButton', 'Unfollow')}
                                             className="h-7 px-2 text-xs text-primary hover:bg-primary/10 shrink-0"
                                         >
                                             {isPendingThis ? (

@@ -79,7 +79,7 @@ function formatProposedEntries(
         entriesSeen.add('longitude');
         entries.push({
             key: 'coordinates',
-            label: t('venueForm.fields.coordinates', '좌표 (위도 / 경도)'),
+            label: t('venueForm.fields.coordinates', 'Coordinates (Lat / Lng)'),
             value: `${proposedData.latitude ?? '-'}, ${proposedData.longitude ?? '-'}`,
         });
     }
@@ -96,34 +96,34 @@ function formatProposedEntries(
         if (entityType === 'EVENT') {
             switch (k) {
                 case 'title':
-                    label = t('event.fields.title', '타이틀');
+                    label = t('event.fields.title', 'Title');
                     value = String(v ?? '');
                     break;
                 case 'date':
-                    label = t('event.fields.date', '개최일');
+                    label = t('event.fields.date', 'Date');
                     value = String(v ?? '');
                     break;
                 case 'openingTime':
-                    label = t('event.fields.doorsOpen', '개장 시간');
+                    label = t('event.fields.doorsOpen', 'Doors Open');
                     value = formatProposedTimeValue(v, language);
                     break;
                 case 'startTime':
-                    label = t('event.fields.startTime', '개연 시간');
+                    label = t('event.fields.startTime', 'Start Time');
                     value = formatProposedTimeValue(v, language);
                     break;
                 case 'endTime':
-                    label = t('event.fields.endTime', '종료 시간');
+                    label = t('event.fields.endTime', 'End Time');
                     value = formatProposedTimeValue(v, language);
                     break;
                 case 'venueId':
-                    label = t('event.fields.venue', '회장');
+                    label = t('event.fields.venue', 'Venue');
                     value =
                         typeof proposedData.venueName === 'string' && proposedData.venueName.trim()
                             ? proposedData.venueName.trim()
                             : String(v ?? '');
                     break;
                 case 'artistIds': {
-                    label = t('event.fields.artists', '출연자');
+                    label = t('event.fields.artists', 'Performers');
                     if (Array.isArray(proposedData.artistNames) && proposedData.artistNames.length > 0) {
                         value = proposedData.artistNames.map(String).join(', ');
                     } else if (Array.isArray(v)) {
@@ -132,7 +132,7 @@ function formatProposedEntries(
                     break;
                 }
                 case 'relatedLinks':
-                    label = t('event.fields.relatedLinks', '관련 링크');
+                    label = t('event.fields.relatedLinks', 'Related Links');
                     value = Array.isArray(v) ? (v.length > 0 ? v.map(String).join(', ') : '-') : String(v ?? '');
                     break;
                 default:
@@ -141,23 +141,23 @@ function formatProposedEntries(
         } else if (entityType === 'ARTIST') {
             switch (k) {
                 case 'officialName':
-                    label = t('artist.officialName', '공식 이름');
+                    label = t('artist.officialName', 'Official Name');
                     value = String(v ?? '');
                     break;
                 case 'hiragana':
-                    label = t('artist.hiragana', '히라가나');
+                    label = t('artist.hiragana', 'Hiragana');
                     value = String(v ?? '') || '-';
                     break;
                 case 'disambiguation':
-                    label = t('artist.disambiguation', '식별 설명');
+                    label = t('artist.disambiguation', 'Disambiguation');
                     value = String(v ?? '') || '-';
                     break;
                 case 'gender':
-                    label = t('artistForm.fields.gender', '성별');
+                    label = t('artistForm.fields.gender', 'Gender');
                     value = t(`artistForm.fields.genderOptions.${String(v)}`, String(v));
                     break;
                 case 'profileImageUrl':
-                    label = t('artist.profileImage', '프로필 이미지');
+                    label = t('artist.profileImage', 'Profile Image');
                     value = '';
                     imageUrl = getSafeExternalUrl(typeof v === 'string' ? v : undefined);
                     break;
@@ -167,19 +167,19 @@ function formatProposedEntries(
         } else {
             switch (k) {
                 case 'officialName':
-                    label = t('venue.officialName', '공연장 이름');
+                    label = t('venue.officialName', 'Venue Name');
                     value = String(v ?? '');
                     break;
                 case 'address':
-                    label = t('venue.address', '주소');
+                    label = t('venue.address', 'Address');
                     value = String(v ?? '') || '-';
                     break;
                 case 'capacity':
-                    label = t('venue.capacity', '수용 인원');
+                    label = t('venue.capacity', 'Capacity');
                     value = String(v ?? '');
                     break;
                 case 'relatedLinks':
-                    label = t('event.fields.relatedLinks', '관련 링크');
+                    label = t('event.fields.relatedLinks', 'Related Links');
                     value = Array.isArray(v) ? (v.length > 0 ? v.map(String).join(', ') : '-') : String(v ?? '');
                     break;
                 default:
@@ -234,13 +234,13 @@ function ModificationProposalForm({
             if (!file) return;
 
             if (!ALLOWED_IMAGE_TYPES.includes(file.type)) {
-                toast.error(t('artistForm.invalidImageType', 'JPG 또는 PNG 형식의 이미지만 업로드할 수 있습니다.'));
+                toast.error(t('artistForm.invalidImageType', 'Only JPG or PNG images are allowed.'));
                 e.target.value = '';
                 return;
             }
 
             if (file.size > MAX_PROFILE_IMAGE_SIZE) {
-                toast.error(t('artistForm.imageTooLarge', '프로필 이미지는 최대 5MB까지 업로드할 수 있습니다.'));
+                toast.error(t('artistForm.imageTooLarge', 'Profile image must be 5MB or smaller.'));
                 e.target.value = '';
                 return;
             }
@@ -258,7 +258,7 @@ function ModificationProposalForm({
         const handleSubmit = async (e: FormEvent) => {
             e.preventDefault();
             if (!isAuthenticated) {
-                toast.info(t('common.loginRequired', '로그인이 필요합니다.'));
+                toast.info(t('common.loginRequired', 'Login is required.'));
                 return;
             }
             const proposedData: Record<string, unknown> = {};
@@ -296,7 +296,7 @@ function ModificationProposalForm({
                 const hasImageChange = entityType === 'ARTIST' && Boolean(profileImage);
 
                 if (!hasTextChanges && !hasImageChange) {
-                    toast.info(t('modRequest.noChanges', '변경된 내용이 없습니다.'));
+                    toast.info(t('modRequest.noChanges', 'No changes detected.'));
                     return;
                 }
 
@@ -337,8 +337,8 @@ function ModificationProposalForm({
                     onCreated();
                     toast.success(
                         anyApplied
-                            ? t('modRequest.applied', '수정 요청이 반영되었습니다.')
-                            : t('modRequest.created', '수정 요청이 등록되었습니다.')
+                            ? t('modRequest.applied', 'Modification request applied.')
+                            : t('modRequest.created', 'Modification request submitted.')
                     );
                 } catch (err) {
                     if (anySucceeded) {
@@ -353,7 +353,7 @@ function ModificationProposalForm({
                     {entityType === 'EVENT' && (
                         <div>
                             <label className="block text-[11px] font-medium text-muted-foreground mb-1">
-                                {t('event.title', '이벤트 제목')}
+                                {t('event.title', 'Event Title')}
                             </label>
                             <Input value={title} onChange={(e) => setTitle(e.target.value)} className="h-8 text-xs" />
                         </div>
@@ -362,27 +362,27 @@ function ModificationProposalForm({
                         <>
                             <div>
                                 <label className="block text-[11px] font-medium text-muted-foreground mb-1">
-                                    {t('artist.officialName', '공식 이름')}
+                                    {t('artist.officialName', 'Official Name')}
                                 </label>
                                 <Input value={officialName} onChange={(e) => setOfficialName(e.target.value)} className="h-8 text-xs" />
                             </div>
                             <div className="grid grid-cols-2 gap-2">
                                 <div className="min-w-0">
                                     <label className="block truncate text-[11px] font-medium text-muted-foreground mb-1">
-                                        {t('artist.hiragana', '히라가나')}
+                                        {t('artist.hiragana', 'Hiragana')}
                                     </label>
                                     <Input value={hiragana} onChange={(e) => setHiragana(e.target.value)} className="h-8 text-xs" />
                                 </div>
                                 <div className="min-w-0">
                                     <label className="block truncate text-[11px] font-medium text-muted-foreground mb-1">
-                                        {t('artist.disambiguation', '식별 설명')}
+                                        {t('artist.disambiguation', 'Disambiguation')}
                                     </label>
                                     <Input value={disambiguation} onChange={(e) => setDisambiguation(e.target.value)} className="h-8 text-xs" />
                                 </div>
                             </div>
                             <div>
                                 <label className="block text-[11px] font-medium text-muted-foreground mb-1">
-                                    {t('artistForm.fields.gender', '성별')}
+                                    {t('artistForm.fields.gender', 'Gender')}
                                 </label>
                                 <div className="grid grid-cols-2 gap-1.5">
                                     {(['FEMALE', 'MALE'] as const).map((g) => (
@@ -406,10 +406,10 @@ function ModificationProposalForm({
                                         htmlFor="mod-request-artist-profile-image"
                                         className="text-[11px] font-medium text-muted-foreground"
                                     >
-                                        {t('artistForm.fields.profileImage', '프로필 이미지 (선택)')}
+                                        {t('artistForm.fields.profileImage', 'Profile Image (Optional)')}
                                     </label>
                                     <span className="text-[10px] text-muted-foreground">
-                                        {t('artistForm.fields.profileImageHint', 'JPG, PNG 형식 / 최대 5MB')}
+                                        {t('artistForm.fields.profileImageHint', 'JPG, PNG only / Max 5MB')}
                                     </span>
                                 </div>
                                 <input
@@ -440,8 +440,8 @@ function ModificationProposalForm({
                                             onClick={handleClearImage}
                                             disabled={isSubmitting}
                                             className="h-6 w-6 shrink-0 text-muted-foreground hover:text-destructive"
-                                            title={t('common.cancel', '취소')}
-                                            aria-label={t('common.cancel', '취소')}
+                                            title={t('common.cancel', 'Cancel')}
+                                            aria-label={t('common.cancel', 'Cancel')}
                                         >
                                             <X className="w-3.5 h-3.5" />
                                         </Button>
@@ -456,7 +456,7 @@ function ModificationProposalForm({
                                         className="h-7 w-full border-dashed text-xs text-muted-foreground hover:text-primary"
                                     >
                                         <ImagePlus className="w-3.5 h-3.5 mr-1.5" />
-                                        {t('artistForm.fields.selectImage', '이미지 선택')}
+                                        {t('artistForm.fields.selectImage', 'Select Image')}
                                     </Button>
                                 )}
                             </div>
@@ -466,20 +466,20 @@ function ModificationProposalForm({
                         <>
                             <div>
                                 <label className="block text-[11px] font-medium text-muted-foreground mb-1">
-                                    {t('venue.officialName', '공연장 이름')}
+                                    {t('venue.officialName', 'Venue Name')}
                                 </label>
                                 <Input value={officialName} onChange={(e) => setOfficialName(e.target.value)} className="h-8 text-xs" />
                             </div>
                             <div className="grid grid-cols-2 gap-2">
                                 <div className="min-w-0">
                                     <label className="block truncate text-[11px] font-medium text-muted-foreground mb-1">
-                                        {t('venue.address', '주소')}
+                                        {t('venue.address', 'Address')}
                                     </label>
                                     <Input value={address} onChange={(e) => setAddress(e.target.value)} className="h-8 text-xs" />
                                 </div>
                                 <div className="min-w-0">
                                     <label className="block truncate text-[11px] font-medium text-muted-foreground mb-1">
-                                        {t('venue.capacity', '수용 인원')}
+                                        {t('venue.capacity', 'Capacity')}
                                     </label>
                                     <Input type="number" value={capacity} onChange={(e) => setCapacity(e.target.value)} className="h-8 text-xs" />
                                 </div>
@@ -488,18 +488,18 @@ function ModificationProposalForm({
                     )}
                     <div>
                         <label className="block text-[11px] font-medium text-muted-foreground mb-1">
-                            {t('modRequest.reason', '수정 사유')}
+                            {t('modRequest.reason', 'Reason')}
                         </label>
                         <Input
                             value={reason}
                             onChange={(e) => setReason(e.target.value)}
-                            placeholder={t('modRequest.reasonPlaceholder', '변경이 필요한 이유를 입력하세요')}
+                            placeholder={t('modRequest.reasonPlaceholder', 'Explain why this change is needed')}
                             className="h-8 text-xs"
                         />
                     </div>
                     <div className="flex justify-end">
                             <Button type="submit" size="sm" className="h-7 text-xs" disabled={isSubmitting}>
-                                {t('modRequest.submit', '요청 등록')}
+                                {t('modRequest.submit', 'Submit Request')}
                             </Button>
                     </div>
                 </form>
@@ -554,7 +554,7 @@ function ModificationProposalForm({
             };
 
             const onError = (err: unknown) => {
-                toast.apiError(err, t('modRequest.actionFailed', '요청 처리에 실패했습니다.'));
+                toast.apiError(err, t('modRequest.actionFailed', 'Failed to process request.'));
             };
 
             const voteMutation = useVoteModificationRequestTrust({
@@ -562,9 +562,9 @@ function ModificationProposalForm({
                     onSuccess: (updatedReq) => {
                         invalidateAll();
                         if (updatedReq.status === 'APPLIED') {
-                            toast.success(t('modRequest.appliedByCredit', '신용 점수가 기준에 도달하여 데이터가 수정되었습니다.'));
+                            toast.success(t('modRequest.appliedByCredit', 'Credit threshold reached. Data has been updated.'));
                         } else if (updatedReq.trustCount >= 5 && updatedReq.trustScore <= -5) {
-                            toast.info(t('modRequest.rejectedByCredit', '신용 점수가 낮아 수정 요청이 삭제되었습니다.'));
+                            toast.info(t('modRequest.rejectedByCredit', 'Modification request was removed due to low credit score.'));
                         }
                     },
                     onError,
@@ -575,7 +575,7 @@ function ModificationProposalForm({
                 mutation: {
                     onSuccess: () => {
                         invalidateAll();
-                        toast.success(t('modRequest.deleted', '수정 요청이 삭제되었습니다.'));
+                        toast.success(t('modRequest.deleted', 'Modification request deleted.'));
                     },
                     onError,
                 },
@@ -585,7 +585,7 @@ function ModificationProposalForm({
                 mutation: {
                     onSuccess: () => {
                         invalidateAll();
-                        toast.success(t('modRequest.applied', '수정 요청이 반영되었습니다.'));
+                        toast.success(t('modRequest.applied', 'Modification request applied.'));
                     },
                     onError,
                 },
@@ -593,11 +593,11 @@ function ModificationProposalForm({
 
             const handleVote = (req: ModificationRequest, targetScore: 1 | -1) => {
                 if (!isAuthenticated) {
-                    toast.info(t('common.loginRequired', '로그인이 필요합니다.'));
+                    toast.info(t('common.loginRequired', 'Login is required.'));
                     return;
                 }
                 if (user?.id && req.authorId === user.id) {
-                    toast.info(t('credit.selfVoteNotAllowed', '작성자는 본인의 데이터에 투표할 수 없습니다.'));
+                    toast.info(t('credit.selfVoteNotAllowed', 'Authors cannot vote on their own submission.'));
                     return;
                 }
                 const nextScore = req.myTrustScore === targetScore ? 0 : targetScore;
@@ -622,12 +622,12 @@ function ModificationProposalForm({
                             onClick={() => setIsExpanded((v) => !v)}
                             aria-expanded={isExpanded}
                             className="flex items-center justify-between gap-2 flex-1 min-w-0 text-left group hover:opacity-85 transition-opacity cursor-pointer"
-                            title={isExpanded ? t('entityInfo.collapse', '접기') : t('entityInfo.expand', '펼치기')}
+                            title={isExpanded ? t('entityInfo.collapse', 'Collapse') : t('entityInfo.expand', 'Expand')}
                         >
                             <div className="flex items-center gap-1.5 min-w-0">
                                 <FileEdit className="w-3.5 h-3.5 text-primary shrink-0" />
                                 <span className="text-xs font-semibold text-foreground truncate">
-                                    {t('modRequest.title', '공인 데이터 수정 요청')}
+                                    {t('modRequest.title', 'Official Data Modification Requests')}
                                 </span>
                                 <span
                                     className={cn(
@@ -643,8 +643,8 @@ function ModificationProposalForm({
                             <span className="inline-flex items-center gap-1 text-[11px] font-medium text-muted-foreground group-hover:text-foreground shrink-0">
                                 <span>
                                     {isExpanded
-                                        ? t('entityInfo.collapse', '접기')
-                                        : t('modRequest.collapsedHint', '펼치기')}
+                                        ? t('entityInfo.collapse', 'Collapse')
+                                        : t('modRequest.collapsedHint', 'Expand')}
                                 </span>
                                 {isExpanded ? (
                                     <ChevronUp className="w-3.5 h-3.5" />
@@ -669,8 +669,8 @@ function ModificationProposalForm({
                                         {!onProposeEdit && showForm ? <X className="w-3 h-3" /> : <Plus className="w-3 h-3" />}
                                         <span>
                                             {!onProposeEdit && showForm
-                                                ? t('common.cancel', '취소')
-                                                : t('modRequest.propose', '수정 요청')}
+                                                ? t('common.cancel', 'Cancel')
+                                                : t('modRequest.propose', 'Request Edit')}
                                         </span>
                                     </Button>
                                 </div>
@@ -691,10 +691,10 @@ function ModificationProposalForm({
                             )}
 
                             {isLoading ? (
-                                <p className="text-[11px] text-muted-foreground">{t('common.loading', '불러오는 중...')}</p>
+                                <p className="text-[11px] text-muted-foreground">{t('common.loading', 'Loading...')}</p>
                             ) : requests.length === 0 ? (
                                 <p className="text-[11px] text-muted-foreground">
-                                    {t('modRequest.empty', '진행 중인 수정 요청이 없습니다.')}
+                                    {t('modRequest.empty', 'No pending modification requests.')}
                                 </p>
                             ) : (
                                 <div className="space-y-2">
@@ -738,7 +738,7 @@ function ModificationProposalForm({
                                                             </p>
                                                         )}
                                                         <div className="text-[10px] text-muted-foreground/80 truncate">
-                                                            {req.authorDisplayName || t('common.anonymous', '익명')}
+                                                            {req.authorDisplayName || t('common.anonymous', 'Anonymous')}
                                                         </div>
                                                     </div>
                                                     <div className="flex items-center gap-1 shrink-0">
@@ -750,7 +750,7 @@ function ModificationProposalForm({
                                                                 className="h-6 px-1.5 text-[11px] gap-0.5"
                                                                 disabled={applyMutation.isPending}
                                                                 onClick={() => applyMutation.mutate({ requestId: req.id })}
-                                                                title={t('modRequest.applyNow', '관리자 즉시 반영')}
+                                                                title={t('modRequest.applyNow', 'Apply Immediately (Admin)')}
                                                             >
                                                                 <Check className="w-3 h-3" />
                                                             </Button>
@@ -772,7 +772,7 @@ function ModificationProposalForm({
 
                                                 <div className="flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-border/50">
                                                     <div className="flex items-center gap-1.5 text-[11px] min-w-0">
-                                                        <span className="text-muted-foreground">{t('modRequest.trustScore', '신뢰 점수')}:</span>
+                                                        <span className="text-muted-foreground">{t('modRequest.trustScore', 'Trust Score')}:</span>
                                                         <span
                                                             className={cn(
                                                                 'font-bold tabular-nums',
@@ -795,7 +795,7 @@ function ModificationProposalForm({
                                                             disabled={voteMutation.isPending || isMine}
                                                             onClick={() => handleVote(req, 1)}
                                                             className="h-6 px-2 text-[11px] gap-1"
-                                                            title={isMine ? t('credit.selfVoteNotAllowed', '작성자는 본인의 데이터에 투표할 수 없습니다.') : undefined}
+                                                            title={isMine ? t('credit.selfVoteNotAllowed', 'Authors cannot vote on their own submission.') : undefined}
                                                         >
                                                             <ThumbsUp className="w-3 h-3" />
                                                             <span>+1</span>
@@ -807,7 +807,7 @@ function ModificationProposalForm({
                                                             disabled={voteMutation.isPending || isMine}
                                                             onClick={() => handleVote(req, -1)}
                                                             className="h-6 px-2 text-[11px] gap-1"
-                                                            title={isMine ? t('credit.selfVoteNotAllowed', '작성자는 본인의 데이터에 투표할 수 없습니다.') : undefined}
+                                                            title={isMine ? t('credit.selfVoteNotAllowed', 'Authors cannot vote on their own submission.') : undefined}
                                                         >
                                                             <ThumbsDown className="w-3 h-3" />
                                                             <span>-1</span>

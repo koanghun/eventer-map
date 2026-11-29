@@ -66,7 +66,7 @@ export default function AppContent() {
                                 className="rounded-full h-8 px-4"
                             >
                                 <MapIcon className="w-4 h-4 mr-2" />
-                                {t('nav.map', '지도')}
+                                {t('nav.map', 'Map')}
                             </Button>
                         </div>
                     </div>

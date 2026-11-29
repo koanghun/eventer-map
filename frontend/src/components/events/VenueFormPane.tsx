@@ -446,7 +446,7 @@ function VenueFormPaneContent({
             toast.error(
                 t(
                     'venueForm.missingFields',
-                    '회장 공식 이름과 유효한 위도/경도는 필수입니다. (지도를 클릭하거나 장소를 검색해주세요)'
+                    'Official venue name and valid latitude/longitude are required. (Click on the map or search a place)'
                 )
             );
             return;
@@ -454,7 +454,7 @@ function VenueFormPaneContent({
 
         const parsedCapacity = capacity.trim() ? Number.parseInt(capacity.trim(), 10) : undefined;
         if (parsedCapacity !== undefined && (Number.isNaN(parsedCapacity) || parsedCapacity <= 0)) {
-            toast.error(t('venueForm.invalidCapacity', '수용 인원은 1 이상의 숫자여야 합니다.'));
+            toast.error(t('venueForm.invalidCapacity', 'Capacity must be a positive number.'));
             return;
         }
 
@@ -474,7 +474,7 @@ function VenueFormPaneContent({
             const created = await createVenue({ data: payload });
             queryClient.invalidateQueries({ queryKey: VENUE_SEARCH_QUERY_KEY_PREFIX });
             queryClient.invalidateQueries({ queryKey: ['/venues'] });
-            toast.success(t('venueForm.createSuccess', '신규 회장이 등록되어 선택되었습니다.'));
+            toast.success(t('venueForm.createSuccess', 'New venue registered and selected.'));
             onCreated(created);
         } catch (error: any) {
             const conflictData = error?.response?.data;
@@ -486,11 +486,11 @@ function VenueFormPaneContent({
                 }
                 toast.apiError(
                     error,
-                    t('venueForm.duplicateExists', '이미 등록된 회장입니다. 기존 회장을 선택해주세요.')
+                    t('venueForm.duplicateExists', 'This venue is already registered. Please select the existing venue.')
                 );
                 return;
             }
-            toast.apiError(error, t('venueForm.createFail', '회장 등록에 실패했습니다.'));
+            toast.apiError(error, t('venueForm.createFail', 'Failed to register venue.'));
         }
     };
 
@@ -505,14 +505,14 @@ function VenueFormPaneContent({
                     onClick={onBack}
                     className="rounded-full w-8 h-8 hover:bg-muted shrink-0"
                     disabled={isPending}
-                    title={t('buttons.back', '뒤로가기')}
-                    aria-label={t('buttons.back', '뒤로가기')}
+                    title={t('buttons.back', 'Back')}
+                    aria-label={t('buttons.back', 'Back')}
                 >
                     <ArrowLeft className="w-4 h-4 text-foreground" />
                 </Button>
                 <h2 className="font-bold text-lg text-primary flex items-center gap-1.5 min-w-0">
                     <MapPin className="w-4 h-4 shrink-0" />
-                    <span className="truncate">{t('venueForm.title', '신규 회장 등록')}</span>
+                    <span className="truncate">{t('venueForm.title', 'Register New Venue')}</span>
                 </h2>
             </div>
 
@@ -522,7 +522,7 @@ function VenueFormPaneContent({
                         {/* 장소 검색으로 공식 이름/주소/좌표 자동 완성 */}
                         <div className="space-y-1 relative" ref={placeContainerRef}>
                             <Label htmlFor="venue-place-search" className="text-xs font-bold text-muted-foreground">
-                                {t('venueForm.fields.placeSearch', 'Google 지도 장소 검색 (자동 입력)')}
+                                {t('venueForm.fields.placeSearch', 'Google Maps Place Search (Auto-fill)')}
                             </Label>
                             <div className="relative flex items-center gap-1.5 min-w-0">
                                 <div className="relative flex-1 min-w-0">
@@ -551,7 +551,7 @@ function VenueFormPaneContent({
                                         onKeyDown={handlePlaceKeyDown}
                                         placeholder={t(
                                             'venueForm.fields.placeSearchPlaceholder',
-                                            '장소 검색 시 주소·좌표가 자동 입력됩니다...'
+                                            'Search a place to auto-fill address and coordinates...'
                                         )}
                                         autoComplete="off"
                                         className="h-8 text-xs pl-8 pr-8 bg-background border-input"
@@ -595,14 +595,14 @@ function VenueFormPaneContent({
                                         <div className="px-3 py-2 text-xs text-destructive text-center">
                                             {t(
                                                 'venueForm.fields.placeSearchError',
-                                                '장소 검색 중 오류가 발생했습니다. 좌표를 직접 입력하거나 지도를 클릭해 선택해주세요.'
+                                                'An error occurred while searching for places. Please enter coordinates manually or click on the map.'
                                             )}
                                         </div>
                                     ) : !isSearchingPlaces ? (
                                         <div className="px-3 py-2 text-xs text-muted-foreground text-center">
                                             {t(
                                                 'venueForm.fields.placeNoResults',
-                                                '일치하는 장소를 찾을 수 없습니다. 공식 이름을 직접 입력하고 지도를 클릭해 위치를 선택해주세요.'
+                                                'No matching places found. Please enter the official name manually and click on the map to pick a location.'
                                             )}
                                         </div>
                                     ) : null}
@@ -612,7 +612,7 @@ function VenueFormPaneContent({
 
                         <div className="space-y-1">
                             <Label htmlFor="venue-official-name" className="text-xs font-bold text-muted-foreground">
-                                {t('venueForm.fields.officialName', '공식 이름')} <span className="text-destructive">*</span>
+                                {t('venueForm.fields.officialName', 'Official Name')} <span className="text-destructive">*</span>
                             </Label>
                             <Input
                                 id="venue-official-name"
@@ -621,14 +621,14 @@ function VenueFormPaneContent({
                                     setOfficialName(e.target.value);
                                     setConflictVenue(null);
                                 }}
-                                placeholder={t('venueForm.fields.officialNamePlaceholder', '회장 공식 표기명')}
+                                placeholder={t('venueForm.fields.officialNamePlaceholder', 'Official venue name')}
                                 className="h-8 text-xs bg-background border-input"
                                 disabled={isPending}
                             />
                             {duplicateVenue && (
                                 <div className="mt-1.5 rounded-md border border-amber-500/40 bg-amber-500/10 p-2 text-xs space-y-1.5">
                                     <div className="font-medium text-foreground">
-                                        {t('venueForm.duplicateExists', '이미 등록된 회장입니다. 기존 회장을 선택해주세요.')}
+                                        {t('venueForm.duplicateExists', 'This venue is already registered. Please select the existing venue.')}
                                     </div>
                                     <div className="flex items-center justify-between gap-2">
                                         <div className="min-w-0 flex-1">
@@ -646,7 +646,7 @@ function VenueFormPaneContent({
                                             className="h-7 px-2 text-xs shrink-0"
                                             onClick={() => onCreated(duplicateVenue)}
                                         >
-                                            {t('venueForm.useExisting', '기존 회장 선택')}
+                                            {t('venueForm.useExisting', 'Use existing venue')}
                                         </Button>
                                     </div>
                                 </div>
@@ -655,13 +655,13 @@ function VenueFormPaneContent({
 
                         <div className="space-y-1">
                             <Label htmlFor="venue-address" className="text-xs font-bold text-muted-foreground">
-                                {t('venueForm.fields.address', '주소')}
+                                {t('venueForm.fields.address', 'Address')}
                             </Label>
                             <Input
                                 id="venue-address"
                                 value={address}
                                 onChange={(e) => onAddressChange(e.target.value)}
-                                placeholder={t('venueForm.fields.addressPlaceholder', '예: 東京都千代田区北の丸公園2-3')}
+                                placeholder={t('venueForm.fields.addressPlaceholder', 'e.g., 2-3 Kitanomarukoen, Chiyoda City, Tokyo')}
                                 className="h-8 text-xs bg-background border-input"
                                 disabled={isPending}
                             />
@@ -670,10 +670,10 @@ function VenueFormPaneContent({
                         <div className="space-y-1.5">
                             <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5">
                                 <Label className="text-xs font-bold text-muted-foreground">
-                                    {t('venueForm.fields.coordinates', '좌표 (위도 / 경도)')} <span className="text-destructive">*</span>
+                                    {t('venueForm.fields.coordinates', 'Coordinates (Lat / Lng)')} <span className="text-destructive">*</span>
                                 </Label>
                                 <span className="text-[10px] text-primary font-medium">
-                                    {t('venueForm.fields.mapClickHint', '지도 클릭으로 선택 가능')}
+                                    {t('venueForm.fields.mapClickHint', 'Click on the map to pick')}
                                 </span>
                             </div>
                             <div className="grid grid-cols-2 gap-2">
@@ -684,7 +684,7 @@ function VenueFormPaneContent({
                                         step="any"
                                         value={latitude}
                                         onChange={(e) => onLatitudeChange(e.target.value)}
-                                        placeholder={t('venueForm.fields.latitudePlaceholder', '위도 (예: 35.6933)')}
+                                        placeholder={t('venueForm.fields.latitudePlaceholder', 'Latitude (e.g., 35.6933)')}
                                         className="h-8 text-xs bg-background border-input"
                                         disabled={isPending}
                                     />
@@ -696,7 +696,7 @@ function VenueFormPaneContent({
                                         step="any"
                                         value={longitude}
                                         onChange={(e) => onLongitudeChange(e.target.value)}
-                                        placeholder={t('venueForm.fields.longitudePlaceholder', '경도 (예: 139.7498)')}
+                                        placeholder={t('venueForm.fields.longitudePlaceholder', 'Longitude (e.g., 139.7498)')}
                                         className="h-8 text-xs bg-background border-input"
                                         disabled={isPending}
                                     />
@@ -706,7 +706,7 @@ function VenueFormPaneContent({
 
                         <div className="space-y-1">
                             <Label htmlFor="venue-capacity" className="text-xs font-bold text-muted-foreground">
-                                {t('venueForm.fields.capacity', '수용 인원 (선택)')}
+                                {t('venueForm.fields.capacity', 'Capacity (Optional)')}
                             </Label>
                             <Input
                                 id="venue-capacity"
@@ -714,14 +714,14 @@ function VenueFormPaneContent({
                                 min="1"
                                 value={capacity}
                                 onChange={(e) => setCapacity(e.target.value)}
-                                placeholder={t('venueForm.fields.capacityPlaceholder', '예: 2000')}
+                                placeholder={t('venueForm.fields.capacityPlaceholder', 'e.g., 2000')}
                                 className="h-8 text-xs bg-background border-input"
                                 disabled={isPending}
                             />
                         </div>
 
                         <RelatedLinksInput
-                            label={t('venueForm.fields.relatedLinks', '관련 링크 (선택)')}
+                            label={t('venueForm.fields.relatedLinks', 'Related Links (Optional)')}
                             links={links}
                             onChange={setLinks}
                             disabled={isPending}
@@ -734,7 +734,7 @@ function VenueFormPaneContent({
                         className="w-full font-bold shadow-sm h-9 bg-primary text-primary-foreground hover:bg-primary/90 mt-2"
                     >
                         {isPending ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : <Save className="w-4 h-4 mr-2" />}
-                        {t('buttons.register', '등록하기')}
+                        {t('buttons.register', 'Register')}
                     </Button>
                 </form>
             </ScrollArea>

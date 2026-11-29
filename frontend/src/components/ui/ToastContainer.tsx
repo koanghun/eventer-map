@@ -41,8 +41,8 @@ export default function ToastContainer() {
                             type="button"
                             onClick={() => removeToast(item.id)}
                             className="shrink-0 p-0.5 rounded-md hover:bg-white/20 transition-colors"
-                            title={t('buttons.close', '닫기')}
-                            aria-label={t('buttons.close', '닫기')}
+                            title={t('buttons.close', 'Close')}
+                            aria-label={t('buttons.close', 'Close')}
                         >
                             <X className="w-3.5 h-3.5" />
                         </button>

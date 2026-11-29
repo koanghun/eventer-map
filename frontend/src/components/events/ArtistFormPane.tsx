@@ -45,13 +45,13 @@ export default function ArtistFormPane({ initialName, onBack, onCreated }: Artis
         if (!file) return;
 
         if (!ALLOWED_IMAGE_TYPES.includes(file.type)) {
-            toast.error(t('artistForm.invalidImageType', 'JPG 또는 PNG 형식의 이미지만 업로드할 수 있습니다.'));
+            toast.error(t('artistForm.invalidImageType', 'Only JPG or PNG images are allowed.'));
             e.target.value = '';
             return;
         }
 
         if (file.size > MAX_PROFILE_IMAGE_SIZE) {
-            toast.error(t('artistForm.imageTooLarge', '프로필 이미지는 최대 5MB까지 업로드할 수 있습니다.'));
+            toast.error(t('artistForm.imageTooLarge', 'Profile image must be 5MB or smaller.'));
             e.target.value = '';
             return;
         }
@@ -71,7 +71,7 @@ export default function ArtistFormPane({ initialName, onBack, onCreated }: Artis
 
         const trimmedName = officialName.trim();
         if (!trimmedName || !gender) {
-            toast.error(t('artistForm.missingFields', '출연자 공식 이름과 성별은 필수입니다.'));
+            toast.error(t('artistForm.missingFields', 'Official name and gender are required.'));
             return;
         }
 
@@ -86,10 +86,10 @@ export default function ArtistFormPane({ initialName, onBack, onCreated }: Artis
         try {
             const created = await createArtist({ data: payload });
             queryClient.invalidateQueries({ queryKey: getGetArtistsQueryKey() });
-            toast.success(t('artistForm.createSuccess', '신규 출연자가 등록되어 목록에 추가되었습니다.'));
+            toast.success(t('artistForm.createSuccess', 'New performer registered and added to the list.'));
             onCreated(created);
         } catch (error: any) {
-            toast.apiError(error, t('artistForm.createFail', '출연자 등록에 실패했습니다.'));
+            toast.apiError(error, t('artistForm.createFail', 'Failed to register performer.'));
         }
     };
 
@@ -104,14 +104,14 @@ export default function ArtistFormPane({ initialName, onBack, onCreated }: Artis
                     onClick={onBack}
                     className="rounded-full w-8 h-8 hover:bg-muted shrink-0"
                     disabled={isPending}
-                    title={t('buttons.back', '뒤로가기')}
-                    aria-label={t('buttons.back', '뒤로가기')}
+                    title={t('buttons.back', 'Back')}
+                    aria-label={t('buttons.back', 'Back')}
                 >
                     <ArrowLeft className="w-4 h-4 text-foreground" />
                 </Button>
                 <h2 className="font-bold text-lg text-primary flex items-center gap-1.5 min-w-0">
                     <Mic2 className="w-4 h-4 shrink-0" />
-                    <span className="truncate">{t('artistForm.title', '신규 출연자 등록')}</span>
+                    <span className="truncate">{t('artistForm.title', 'Register New Performer')}</span>
                 </h2>
             </div>
 
@@ -120,13 +120,13 @@ export default function ArtistFormPane({ initialName, onBack, onCreated }: Artis
                     <div className="flex flex-col gap-3">
                         <div className="space-y-1">
                             <Label htmlFor="artist-official-name" className="text-xs font-bold text-muted-foreground">
-                                {t('artistForm.fields.officialName', '공식 이름')} <span className="text-destructive">*</span>
+                                {t('artistForm.fields.officialName', 'Official Name')} <span className="text-destructive">*</span>
                             </Label>
                             <Input
                                 id="artist-official-name"
                                 value={officialName}
                                 onChange={(e) => setOfficialName(e.target.value)}
-                                placeholder={t('artistForm.fields.officialNamePlaceholder', '출연자 공식 표기명')}
+                                placeholder={t('artistForm.fields.officialNamePlaceholder', 'Official performer name')}
                                 className="h-8 text-xs bg-background border-input"
                                 disabled={isPending}
                                 autoFocus
@@ -135,13 +135,13 @@ export default function ArtistFormPane({ initialName, onBack, onCreated }: Artis
 
                         <div className="space-y-1">
                             <Label htmlFor="artist-hiragana" className="text-xs font-bold text-muted-foreground">
-                                {t('artistForm.fields.hiragana', '히라가나 (읽는 법)')}
+                                {t('artistForm.fields.hiragana', 'Hiragana (Reading)')}
                             </Label>
                             <Input
                                 id="artist-hiragana"
                                 value={hiragana}
                                 onChange={(e) => setHiragana(e.target.value)}
-                                placeholder={t('artistForm.fields.hiraganaPlaceholder', '예: ぱふゅーむ (선택)')}
+                                placeholder={t('artistForm.fields.hiraganaPlaceholder', 'e.g., ぱふゅーむ (optional)')}
                                 className="h-8 text-xs bg-background border-input"
                                 disabled={isPending}
                             />
@@ -149,14 +149,14 @@ export default function ArtistFormPane({ initialName, onBack, onCreated }: Artis
 
                         <div className="space-y-1">
                             <Label htmlFor="artist-disambiguation" className="text-xs font-bold text-muted-foreground">
-                                {t('artistForm.fields.disambiguation', '소속 / 식별 설명 (동명이인 구분, 선택)')}
+                                {t('artistForm.fields.disambiguation', 'Affiliation / Disambiguation (Optional)')}
                             </Label>
                             <Input
                                 id="artist-disambiguation"
                                 value={disambiguation}
                                 maxLength={100}
                                 onChange={(e) => setDisambiguation(e.target.value)}
-                                placeholder={t('artistForm.fields.disambiguationPlaceholder', '예: 솔로 가수, LE SSERAFIM, 성우 등')}
+                                placeholder={t('artistForm.fields.disambiguationPlaceholder', 'e.g., Solo singer, LE SSERAFIM, Voice actor')}
                                 className="h-8 text-xs bg-background border-input"
                                 disabled={isPending}
                             />
@@ -164,7 +164,7 @@ export default function ArtistFormPane({ initialName, onBack, onCreated }: Artis
 
                         <div className="space-y-1">
                             <Label className="text-xs font-bold text-muted-foreground">
-                                {t('artistForm.fields.gender', '성별')} <span className="text-destructive">*</span>
+                                {t('artistForm.fields.gender', 'Gender')} <span className="text-destructive">*</span>
                             </Label>
                             <div className="grid grid-cols-2 gap-1.5">
                                 {GENDER_OPTIONS.map((option) => (
@@ -192,10 +192,10 @@ export default function ArtistFormPane({ initialName, onBack, onCreated }: Artis
                         <div className="space-y-1.5 min-w-0">
                             <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5">
                                 <Label htmlFor="artist-profile-image" className="text-xs font-bold text-muted-foreground">
-                                    {t('artistForm.fields.profileImage', '프로필 이미지 (선택)')}
+                                    {t('artistForm.fields.profileImage', 'Profile Image (Optional)')}
                                 </Label>
                                 <span className="text-[10px] text-muted-foreground">
-                                    {t('artistForm.fields.profileImageHint', 'JPG, PNG 형식 / 최대 5MB')}
+                                    {t('artistForm.fields.profileImageHint', 'JPG, PNG only / Max 5MB')}
                                 </span>
                             </div>
                             <input
@@ -243,7 +243,7 @@ export default function ArtistFormPane({ initialName, onBack, onCreated }: Artis
                                     className="h-8 w-full border-dashed text-xs text-muted-foreground hover:text-primary"
                                 >
                                     <ImagePlus className="w-3.5 h-3.5 mr-1.5" />
-                                    {t('artistForm.fields.selectImage', '이미지 선택')}
+                                    {t('artistForm.fields.selectImage', 'Select Image')}
                                 </Button>
                             )}
                         </div>
@@ -255,7 +255,7 @@ export default function ArtistFormPane({ initialName, onBack, onCreated }: Artis
                         className="w-full font-bold shadow-sm h-9 bg-primary text-primary-foreground hover:bg-primary/90 mt-2"
                     >
                         {isPending ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : <Save className="w-4 h-4 mr-2" />}
-                        {t('buttons.register', '등록하기')}
+                        {t('buttons.register', 'Register')}
                     </Button>
                 </form>
             </ScrollArea>

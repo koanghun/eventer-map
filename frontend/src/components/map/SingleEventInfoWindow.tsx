@@ -64,8 +64,8 @@ export default function SingleEventInfoWindow({
                             type="button"
                             className="p-1 rounded-full text-muted-foreground hover:bg-muted hover:text-foreground transition-colors shrink-0"
                             onClick={onClose}
-                            title={t('buttons.close', '닫기')}
-                            aria-label={t('buttons.close', '닫기')}
+                            title={t('buttons.close', 'Close')}
+                            aria-label={t('buttons.close', 'Close')}
                         >
                             <X className="w-4 h-4" />
                         </button>
@@ -88,7 +88,7 @@ export default function SingleEventInfoWindow({
                                             })
                                         }
                                         className="text-left text-foreground hover:text-primary hover:underline underline-offset-2 transition-colors min-w-0 max-w-full break-words font-medium cursor-pointer"
-                                        title={t('eventDetail.searchByVenue', '이 공연장으로 검색 (6개월)')}
+                                        title={t('eventDetail.searchByVenue', 'Search by this venue (6 months)')}
                                     >
                                         {venueName}
                                     </button>
@@ -103,8 +103,8 @@ export default function SingleEventInfoWindow({
                                         target="_blank"
                                         rel="noopener noreferrer"
                                         className="text-muted-foreground hover:text-primary transition-colors shrink-0"
-                                        title={t('eventDetail.mapLink', 'Google Maps에서 보기')}
-                                        aria-label={t('eventDetail.mapLink', 'Google Maps에서 보기')}
+                                        title={t('eventDetail.mapLink', 'View on Google Maps')}
+                                        aria-label={t('eventDetail.mapLink', 'View on Google Maps')}
                                     >
                                         <ExternalLink className="w-3.5 h-3.5" />
                                     </a>
@@ -132,7 +132,7 @@ export default function SingleEventInfoWindow({
                                                             })
                                                         }
                                                         className="text-left text-foreground hover:text-primary hover:underline underline-offset-2 transition-colors font-medium min-w-0 break-words cursor-pointer"
-                                                        title={t('eventDetail.searchByArtist', '이 출연자로 검색 (6개월)')}
+                                                        title={t('eventDetail.searchByArtist', 'Search by this performer (6 months)')}
                                                     >
                                                         {label}
                                                     </button>

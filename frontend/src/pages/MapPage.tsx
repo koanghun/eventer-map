@@ -342,10 +342,10 @@ export default function MapPage() {
                 queryClient.invalidateQueries({ queryKey: getGetEventsQueryKey() });
                 queryClient.invalidateQueries({ queryKey: getGetUsersMeEventsQueryKey() });
                 queryClient.invalidateQueries({ queryKey: getGetUsersMeFollowingArtistsEventsQueryKey() });
-                toast.success(t('event.deleteSuccess', '이벤트가 성공적으로 삭제되었습니다.'));
+                toast.success(t('event.deleteSuccess', 'Event deleted successfully.'));
             },
             onError: (err) => {
-                toast.apiError(err, t('event.deleteFail', '이벤트 삭제에 실패했습니다.'));
+                toast.apiError(err, t('event.deleteFail', 'Failed to delete event.'));
             },
         },
     });
@@ -491,11 +491,11 @@ export default function MapPage() {
                                                     ? handleClearFollowingArtistsEndDate
                                                     : undefined
                                         }
-                                        allDatesLabel={t('datePicker.allDates', '전체 기간')}
+                                        allDatesLabel={t('datePicker.allDates', 'All dates')}
                                         clearLabel={
                                             followingArtistsEnabled
-                                                ? t('datePicker.clearEndDate', '이후 전체')
-                                                : t('datePicker.allDates', '전체 기간')
+                                                ? t('datePicker.clearEndDate', 'All onward')
+                                                : t('datePicker.allDates', 'All dates')
                                         }
                                     />
                                     <ArtistSearch
@@ -503,7 +503,7 @@ export default function MapPage() {
                                             artistId
                                                 ? {
                                                     id: artistId,
-                                                    name: selectedArtistDetail?.officialName || artistName || t('eventDetail.loading', '불러오는 중...'),
+                                                    name: selectedArtistDetail?.officialName || artistName || t('eventDetail.loading', 'Loading...'),
                                                 }
                                                 : null
                                         }
@@ -511,7 +511,7 @@ export default function MapPage() {
                                             venueId
                                                 ? {
                                                     id: venueId,
-                                                    name: selectedVenueDetail?.officialName || venueName || t('eventDetail.loading', '불러오는 중...'),
+                                                    name: selectedVenueDetail?.officialName || venueName || t('eventDetail.loading', 'Loading...'),
                                                 }
                                                 : null
                                         }
@@ -537,16 +537,16 @@ export default function MapPage() {
                                             )}
                                             <h3 className="text-xs font-bold text-foreground truncate">
                                                 {myAction === GetEventsMyAction.bookmarked
-                                                    ? t('filter.myEvents.bookmarkedTitle', '북마크한 이벤트만 보는 중')
-                                                    : t('filter.myEvents.participatedTitle', '참가한 이벤트만 보는 중')}
+                                                    ? t('filter.myEvents.bookmarkedTitle', 'Bookmarked Events')
+                                                    : t('filter.myEvents.participatedTitle', 'Participated Events')}
                                             </h3>
                                         </div>
                                         <button
                                             type="button"
                                             onClick={handleClearMyActionFilter}
                                             className="p-1 rounded-full text-muted-foreground hover:bg-muted hover:text-foreground transition-colors shrink-0"
-                                            title={t('filter.myEvents.clear', '필터 해제')}
-                                            aria-label={t('filter.myEvents.clear', '필터 해제')}
+                                            title={t('filter.myEvents.clear', 'Clear')}
+                                            aria-label={t('filter.myEvents.clear', 'Clear')}
                                         >
                                             <X className="w-3.5 h-3.5" />
                                         </button>
@@ -557,12 +557,12 @@ export default function MapPage() {
                                                 ? startDate === endDate
                                                     ? startDate
                                                     : `${startDate} ~ ${endDate}`
-                                                : t('datePicker.allDates', '전체 기간')}
+                                                : t('datePicker.allDates', 'All dates')}
                                         </span>
                                         <span className="font-semibold text-primary shrink-0">
                                             {t('filter.myEvents.count', {
                                                 count: filteredEvents.length,
-                                                defaultValue: `${filteredEvents.length}건`,
+                                                defaultValue: '{{count}}',
                                             })}
                                         </span>
                                     </div>
@@ -570,7 +570,7 @@ export default function MapPage() {
                                         <p className="text-[11px] text-amber-700 dark:text-amber-300 bg-amber-500/10 border border-amber-500/20 rounded-md px-2 py-1">
                                             {t(
                                                 'filter.myEvents.hasMoreHint',
-                                                '최대 100건까지 표시됩니다. 날짜를 선택해 범위를 좁힐 수 있습니다.'
+                                                'Showing up to 100 events. Use the date picker to narrow the range.'
                                             )}
                                         </p>
                                     )}
@@ -587,16 +587,16 @@ export default function MapPage() {
                                             )}
                                             <h3 className="text-xs font-bold text-foreground truncate">
                                                 {newEventsSinceEnabled
-                                                    ? t('filter.followingArtists.newEventsTitle', '팔로우 출연자 신규 이벤트')
-                                                    : t('filter.followingArtists.title', '팔로우한 출연자')}
+                                                    ? t('filter.followingArtists.newEventsTitle', 'New Events from Followed Performers')
+                                                    : t('filter.followingArtists.title', 'Followed Performers')}
                                             </h3>
                                         </div>
                                         <button
                                             type="button"
                                             onClick={handleClearFollowingArtistsFilter}
                                             className="p-1 rounded-full text-muted-foreground hover:bg-muted hover:text-foreground transition-colors shrink-0"
-                                            title={t('filter.myEvents.clear', '해제')}
-                                            aria-label={t('filter.myEvents.clear', '해제')}
+                                            title={t('filter.myEvents.clear', 'Clear')}
+                                            aria-label={t('filter.myEvents.clear', 'Clear')}
                                         >
                                             <X className="w-3.5 h-3.5" />
                                         </button>
@@ -610,16 +610,16 @@ export default function MapPage() {
                                                 : startDate
                                                     ? t('datePicker.fromDateOnward', {
                                                         date: startDate,
-                                                        defaultValue: `${startDate} 이후`,
+                                                        defaultValue: 'From {{date}}',
                                                     })
                                                     : newEventsSinceEnabled
-                                                        ? t('filter.followingArtists.newEventsSubtitle', '새로 등록된 예정 이벤트')
-                                                        : t('datePicker.allDates', '전체 기간')}
+                                                        ? t('filter.followingArtists.newEventsSubtitle', 'Newly added upcoming events')
+                                                        : t('datePicker.allDates', 'All dates')}
                                         </span>
                                         <span className="font-semibold text-primary shrink-0">
                                             {t('filter.myEvents.count', {
                                                 count: filteredEvents.length,
-                                                defaultValue: `${filteredEvents.length}건`,
+                                                defaultValue: '{{count}}',
                                             })}
                                         </span>
                                     </div>
@@ -630,7 +630,7 @@ export default function MapPage() {
                                                 onClick={handleShowAllFollowingArtists}
                                                 className="text-[11px] font-medium text-primary hover:underline"
                                             >
-                                                {t('filter.followingArtists.viewAllFollowing', '팔로우 전체 보기')}
+                                                {t('filter.followingArtists.viewAllFollowing', 'View all followed')}
                                             </button>
                                         </div>
                                     )}
@@ -638,7 +638,7 @@ export default function MapPage() {
                                         <p className="text-[11px] text-amber-700 dark:text-amber-300 bg-amber-500/10 border border-amber-500/20 rounded-md px-2 py-1">
                                             {t(
                                                 'filter.myEvents.hasMoreHint',
-                                                '최대 100건까지 표시됩니다. 날짜 필터로 범위를 좁힐 수 있습니다.'
+                                                'Showing up to 100 events. Use the date picker to narrow the range.'
                                             )}
                                         </p>
                                     )}
@@ -685,30 +685,30 @@ export default function MapPage() {
                                 loading={isEventsLoading || (isPersonalFilterMode && isEventsPlaceholderData)}
                                 emptyTitle={
                                     newEventsSinceEnabled
-                                        ? t('filter.followingArtists.newEventsEmpty', '표시할 신규 이벤트가 없습니다')
+                                        ? t('filter.followingArtists.newEventsEmpty', 'No new events to display')
                                         : followingArtistsEnabled
-                                            ? t('filter.followingArtists.empty', '예정된 이벤트가 없습니다')
+                                            ? t('filter.followingArtists.empty', 'No upcoming events')
                                             : myActionEnabled
                                                 ? myAction === GetEventsMyAction.bookmarked
-                                                    ? t('filter.myEvents.emptyBookmarked', '북마크한 이벤트가 없습니다.')
-                                                    : t('filter.myEvents.emptyParticipated', '참가한 이벤트가 없습니다.')
+                                                    ? t('filter.myEvents.emptyBookmarked', 'No bookmarked events')
+                                                    : t('filter.myEvents.emptyParticipated', 'No participated events')
                                                 : undefined
                                 }
                                 emptyDescription={
                                     newEventsSinceEnabled
                                         ? t(
                                             'filter.followingArtists.newEventsEmptyDesc',
-                                            '팔로우 전체 보기로 전환하거나 다른 기간을 선택해보세요.'
+                                            'Switch to all followed events or select another date range.'
                                         )
                                         : followingArtistsEnabled
                                             ? t(
                                                 'filter.followingArtists.emptyDesc',
-                                                '팔로우한 출연자의 검색일 이후 일정이 없거나, 다른 날짜를 선택해보세요.'
+                                                'Your followed performers have no events after the selected date. Try another date.'
                                             )
                                             : myActionEnabled
                                                 ? myAction === GetEventsMyAction.bookmarked
-                                                    ? t('filter.myEvents.emptyBookmarkedDesc', '이벤트 상세 화면에서 체크 버튼을 눌러 북마크해보세요.')
-                                                    : t('filter.myEvents.emptyParticipatedDesc', '이벤트 상세 화면에서 참가 상태로 변경하면 여기에 표시됩니다.')
+                                                    ? t('filter.myEvents.emptyBookmarkedDesc', 'Bookmark events you\'re interested in to view them together on the map and list.')
+                                                    : t('filter.myEvents.emptyParticipatedDesc', 'Mark events you\'re attending or have attended to view them together on the map and list.')
                                                 : undefined
                                 }
                                 onEventEdit={isAuthenticated ? onEditEvent : undefined}
@@ -755,10 +755,10 @@ export default function MapPage() {
                         >
                             <Icon className="w-5 h-5" />
                             {view === 'map'
-                                ? t('nav.map', '지도')
+                                ? t('nav.map', 'Map')
                                 : selectedEvent
-                                    ? t('nav.detail', '상세')
-                                    : t('nav.list', '목록')}
+                                    ? t('nav.detail', 'Details')
+                                    : t('nav.list', 'List')}
                         </button>
                     );
                 })}

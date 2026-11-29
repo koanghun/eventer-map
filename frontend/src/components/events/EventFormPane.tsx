@@ -673,7 +673,7 @@ function EventFormPaneContent({
         e.preventDefault();
 
         if (!title.trim() || !date || !venueId) {
-            toast.error(t('event.createMissingFields', '타이틀, 개최일, 회장은 필수입니다.'));
+            toast.error(t('event.createMissingFields', 'Title, Date, and Venue are required.'));
             return;
         }
 
@@ -727,17 +727,17 @@ function EventFormPaneContent({
                 links,
             });
             if (Object.keys(proposedData).length === 0) {
-                toast.info(t('modRequest.noChanges', '변경된 내용이 없습니다.'));
+                toast.info(t('modRequest.noChanges', 'No changes detected.'));
                 return;
             }
         }
 
         const failMessage =
             submitMode === 'modRequest'
-                ? t('modRequest.actionFailed', '요청 처리에 실패했습니다.')
+                ? t('modRequest.actionFailed', 'Failed to process request.')
                 : submitMode === 'update'
-                    ? t('event.updateFail', '이벤트 수정에 실패했습니다.')
-                    : t('event.createFail', '이벤트 등록에 실패했습니다.');
+                    ? t('event.updateFail', 'Failed to update event.')
+                    : t('event.createFail', 'Failed to register event.');
 
         const fallbackLat = selectedVenue?.latitude;
         const fallbackLng = selectedVenue?.longitude;
@@ -763,7 +763,7 @@ function EventFormPaneContent({
                         queryKey: getGetEventsEventIdQueryKey(editEventId),
                     }),
                 ]);
-                toast.success(t('modRequest.created', '수정 요청이 등록되었습니다.'));
+                toast.success(t('modRequest.created', 'Modification request submitted.'));
                 useEventStore.getState().selectEvent(editingEvent);
                 onClose();
             } catch (error: unknown) {
@@ -776,7 +776,7 @@ function EventFormPaneContent({
             try {
                 const updated = await updateEvent({ eventId: editEventId, data: payload });
                 const coords = resolveEventCoords(updated, fallbackLat, fallbackLng);
-                toast.success(t('event.updateSuccess', '이벤트가 성공적으로 수정되었습니다.'));
+                toast.success(t('event.updateSuccess', 'Event successfully updated.'));
                 useEventStore.getState().clearViewportSuperset();
                 if (onCreated) {
                     onCreated({ date, lat: coords.lat, lng: coords.lng });
@@ -797,7 +797,7 @@ function EventFormPaneContent({
             const created = await createEvent({ data: payload });
             const coords = resolveEventCoords(created, fallbackLat, fallbackLng);
             clearEventFormDraft();
-            toast.success(t('event.createSuccess', '이벤트가 성공적으로 등록되었습니다.'));
+            toast.success(t('event.createSuccess', 'Event successfully registered.'));
             useEventStore.getState().clearViewportSuperset();
             if (onCreated) {
                 onCreated({ date, lat: coords.lat, lng: coords.lng });
@@ -845,17 +845,17 @@ function EventFormPaneContent({
                     onClick={onClose}
                     className="rounded-full w-7 h-7 hover:bg-muted shrink-0"
                     disabled={isPending}
-                    title={t('buttons.back', '뒤로가기')}
-                    aria-label={t('buttons.back', '뒤로가기')}
+                    title={t('buttons.back', 'Back')}
+                    aria-label={t('buttons.back', 'Back')}
                 >
                     <ArrowLeft className="w-4 h-4 text-foreground" />
                 </Button>
                 <h2 className="font-bold text-sm text-primary truncate flex-1 min-w-0">
                     {isModificationRequestMode
-                        ? t('modRequest.proposeEditTitle', '공인 데이터 수정 요청')
+                        ? t('modRequest.proposeEditTitle', 'Propose Official Data Edit')
                         : isEditMode
-                            ? t('event.editTitle', '이벤트 편집')
-                            : t('buttons.newEvent', '새 이벤트 등록')}
+                            ? t('event.editTitle', 'Edit Event')
+                            : t('buttons.newEvent', 'New Event')}
                 </h2>
                 {isEditMode && isLoadingEventDetail && (
                     <Loader2 className="w-4 h-4 animate-spin text-muted-foreground shrink-0" />
@@ -868,8 +868,8 @@ function EventFormPaneContent({
                         onClick={onDelete}
                         disabled={isPending}
                         className="rounded-full w-7 h-7 hover:bg-destructive/10 text-muted-foreground hover:text-destructive shrink-0"
-                        title={t('buttons.delete', '삭제')}
-                        aria-label={t('buttons.delete', '삭제')}
+                        title={t('buttons.delete', 'Delete')}
+                        aria-label={t('buttons.delete', 'Delete')}
                     >
                         {isDeleting ? (
                             <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -886,19 +886,19 @@ function EventFormPaneContent({
                         <div className="rounded-md border border-primary/25 bg-primary/5 px-2.5 py-2 text-[11px] text-foreground/90 break-words">
                             {t(
                                 'modRequest.officialEditNotice',
-                                '공인 데이터는 변경된 항목별로 수정 리퀘스트가 등록되며, 신용 점수가 기준(+5점)에 도달하면 즉시 반영됩니다.'
+                                'Each modified field of official data is submitted as an individual modification request and applied immediately once its credit score reaches +5.'
                             )}
                         </div>
                     )}
                     {/* Event Form */}
                     <div className="flex flex-col gap-3">
                         <div className="space-y-1">
-                            <Label htmlFor="title" className="text-xs font-bold text-muted-foreground">{t('event.fields.title', '타이틀')}</Label>
-                            <Input id="title" value={title} onChange={(e) => setTitle(e.target.value)} placeholder={t('event.fields.titlePlaceholder', '이벤트 타이틀')} className="h-8 text-xs bg-background border-input" disabled={isPending} />
+                            <Label htmlFor="title" className="text-xs font-bold text-muted-foreground">{t('event.fields.title', 'Title')}</Label>
+                            <Input id="title" value={title} onChange={(e) => setTitle(e.target.value)} placeholder={t('event.fields.titlePlaceholder', 'Event Title')} className="h-8 text-xs bg-background border-input" disabled={isPending} />
                         </div>
 
                         <div className="space-y-1">
-                            <Label htmlFor="date" className="text-xs font-bold text-muted-foreground">{t('event.fields.date', '개최일')}</Label>
+                            <Label htmlFor="date" className="text-xs font-bold text-muted-foreground">{t('event.fields.date', 'Date')}</Label>
                             <Popover>
                                 <PopoverTrigger asChild>
                                     <Button
@@ -912,7 +912,7 @@ function EventFormPaneContent({
                                     >
                                         <CalendarIcon className="mr-2 h-3.5 w-3.5 shrink-0" />
                                         <span className="truncate">
-                                            {date ? format(parseISO(date), 'yyyy-MM-dd') : t('event.fields.date', '개최일')}
+                                            {date ? format(parseISO(date), 'yyyy-MM-dd') : t('event.fields.date', 'Date')}
                                         </span>
                                     </Button>
                                 </PopoverTrigger>
@@ -928,15 +928,15 @@ function EventFormPaneContent({
 
                         <div className="grid grid-cols-3 gap-2">
                             <div className="space-y-1 min-w-0">
-                                <Label htmlFor="doorsOpen" className="block truncate text-xs font-bold text-muted-foreground">{t('event.fields.doorsOpen', '개장 시간')}</Label>
+                                <Label htmlFor="doorsOpen" className="block truncate text-xs font-bold text-muted-foreground">{t('event.fields.doorsOpen', 'Doors Open')}</Label>
                                 <Input type="time" id="doorsOpen" value={doorsOpen} onChange={(e) => setDoorsOpen(e.target.value)} className="h-8 text-xs px-2 bg-background border-input" disabled={isPending} />
                             </div>
                             <div className="space-y-1 min-w-0">
-                                <Label htmlFor="startTime" className="block truncate text-xs font-bold text-muted-foreground">{t('event.fields.startTime', '개연 시간')}</Label>
+                                <Label htmlFor="startTime" className="block truncate text-xs font-bold text-muted-foreground">{t('event.fields.startTime', 'Start Time')}</Label>
                                 <Input type="time" id="startTime" value={startTime} onChange={(e) => setStartTime(e.target.value)} className="h-8 text-xs px-2 bg-background border-input" disabled={isPending} />
                             </div>
                             <div className="space-y-1 min-w-0">
-                                <Label htmlFor="endTime" className="block truncate text-xs font-bold text-muted-foreground">{t('event.fields.endTime', '종료 시간')}</Label>
+                                <Label htmlFor="endTime" className="block truncate text-xs font-bold text-muted-foreground">{t('event.fields.endTime', 'End Time')}</Label>
                                 <Input type="time" id="endTime" value={endTime} onChange={(e) => setEndTime(e.target.value)} className="h-8 text-xs px-2 bg-background border-input" disabled={isPending} />
                             </div>
                         </div>
@@ -944,7 +944,7 @@ function EventFormPaneContent({
                         {/* 회장 자동완성 입력 박스 */}
                         <div className="space-y-1 relative" ref={venueContainerRef}>
                             <Label htmlFor="venue" className="text-xs font-bold text-muted-foreground">
-                                {t('event.fields.venue', '회장')}
+                                {t('event.fields.venue', 'Venue')}
                             </Label>
                             <div className="relative">
                                 <MapPin className="absolute left-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-muted-foreground pointer-events-none" />
@@ -964,7 +964,7 @@ function EventFormPaneContent({
                                     }}
                                     onBlur={() => setIsVenueComposing(false)}
                                     onKeyDown={handleVenueKeyDown}
-                                    placeholder={t('event.fields.venuePlaceholder', '회장 이름 검색...')}
+                                    placeholder={t('event.fields.venuePlaceholder', 'Search venue name...')}
                                     autoComplete="off"
                                     className={cn(
                                         "h-8 text-xs pl-8 pr-8 bg-background border-input",
@@ -980,7 +980,7 @@ function EventFormPaneContent({
                                         onClick={handleClearVenue}
                                         className="absolute right-2 top-1/2 -translate-y-1/2 p-0.5 rounded-sm text-muted-foreground hover:text-foreground"
                                         disabled={isPending}
-                                        aria-label={t('buttons.cancel', '취소')}
+                                        aria-label={t('buttons.cancel', 'Cancel')}
                                     >
                                         <X className="w-3.5 h-3.5" />
                                     </button>
@@ -993,19 +993,19 @@ function EventFormPaneContent({
                                     {!isSearchingVenues && isVenueSearchError ? (
                                         <div className="px-2.5 py-2 text-xs text-destructive flex items-center justify-between gap-2 border-b border-border/50 bg-destructive/5">
                                             <span className="min-w-0 break-words">
-                                                {t('event.fields.venueSearchError', '회장 검색 결과를 불러오지 못했습니다.')}
+                                                {t('event.fields.venueSearchError', 'Failed to load venue search results.')}
                                             </span>
                                             <button
                                                 type="button"
                                                 onClick={() => refetchVenueSearch()}
                                                 className="shrink-0 underline font-semibold hover:opacity-80"
                                             >
-                                                {t('buttons.retry', '다시 시도')}
+                                                {t('buttons.retry', 'Retry')}
                                             </button>
                                         </div>
                                     ) : !isSearchingVenues && isVenueDebounceSynced && venueResults.length === 0 ? (
                                         <div className="px-2.5 py-1.5 text-[11px] text-muted-foreground border-b border-border/50">
-                                            {t('event.fields.venueNoResults', '일치하는 등록된 회장이 없습니다.')}
+                                            {t('event.fields.venueNoResults', 'No matching registered venues found. You can add a new one below.')}
                                         </div>
                                     ) : null}
 
@@ -1057,7 +1057,7 @@ function EventFormPaneContent({
                                         >
                                             <Plus className="w-3.5 h-3.5 shrink-0" />
                                             <span className="truncate min-w-0">
-                                                "{debouncedVenueQuery}" {t('event.fields.addVenue', '회장 추가')}
+                                                "{debouncedVenueQuery}" {t('event.fields.addVenue', 'Add Venue')}
                                             </span>
                                         </button>
                                     )}
@@ -1068,7 +1068,7 @@ function EventFormPaneContent({
                         {/* 출연자 자동완성 입력 박스 */}
                         <div className="space-y-1.5 relative" ref={artistContainerRef}>
                             <Label htmlFor="artists" className="text-xs font-bold text-muted-foreground">
-                                {t('event.fields.artists', '출연자')}
+                                {t('event.fields.artists', 'Performers')}
                             </Label>
 
                             {selectedArtists.length > 0 && (
@@ -1088,7 +1088,7 @@ function EventFormPaneContent({
                                                 onClick={() => handleRemoveArtist(artist.id)}
                                                 disabled={isPending}
                                                 className="ml-0.5 shrink-0 rounded-full p-0.5 hover:bg-primary/20 transition-colors"
-                                                aria-label={t('buttons.delete', '삭제')}
+                                                aria-label={t('buttons.delete', 'Delete')}
                                             >
                                                 <X className="w-2.5 h-2.5" />
                                             </button>
@@ -1111,7 +1111,7 @@ function EventFormPaneContent({
                                     onCompositionStart={() => setIsArtistComposing(true)}
                                     onCompositionEnd={() => setIsArtistComposing(false)}
                                     onKeyDown={handleArtistKeyDown}
-                                    placeholder={t('event.fields.artistsPlaceholder', '출연자 이름 검색...')}
+                                    placeholder={t('event.fields.artistsPlaceholder', 'Search performer name...')}
                                     autoComplete="off"
                                     className="h-8 text-xs pl-8 pr-8 bg-background border-input"
                                     disabled={isPending}
@@ -1127,19 +1127,19 @@ function EventFormPaneContent({
                                     {!isSearchingArtists && isArtistSearchError ? (
                                         <div className="px-2.5 py-2 text-xs text-destructive flex items-center justify-between gap-2 border-b border-border/50 bg-destructive/5">
                                             <span className="min-w-0 break-words">
-                                                {t('event.fields.artistSearchError', '출연자 검색 결과를 불러오지 못했습니다.')}
+                                                {t('event.fields.artistSearchError', 'Failed to load performer search results.')}
                                             </span>
                                             <button
                                                 type="button"
                                                 onClick={() => refetchArtistSearch()}
                                                 className="shrink-0 underline font-semibold hover:opacity-80"
                                             >
-                                                {t('buttons.retry', '다시 시도')}
+                                                {t('buttons.retry', 'Retry')}
                                             </button>
                                         </div>
                                     ) : !isSearchingArtists && artistResults.length === 0 ? (
                                         <div className="px-2.5 py-1.5 text-[11px] text-muted-foreground border-b border-border/50">
-                                            {t('event.fields.artistNoResults', '일치하는 등록된 출연자가 없습니다.')}
+                                            {t('event.fields.artistNoResults', 'No matching registered performers found. You can add a new one below.')}
                                         </div>
                                     ) : null}
 
@@ -1201,7 +1201,7 @@ function EventFormPaneContent({
                                         >
                                             <Plus className="w-3.5 h-3.5 shrink-0" />
                                             <span className="truncate min-w-0">
-                                                "{debouncedArtistQuery}" {t('event.fields.addArtist', '출연자 추가')}
+                                                "{debouncedArtistQuery}" {t('event.fields.addArtist', 'Add Performer')}
                                             </span>
                                         </button>
                                     )}
@@ -1210,7 +1210,7 @@ function EventFormPaneContent({
                         </div>
 
                         <RelatedLinksInput
-                            label={t('event.fields.relatedLinks', '관련 링크')}
+                            label={t('event.fields.relatedLinks', 'Related Links')}
                             links={links}
                             onChange={setLinks}
                             disabled={isPending}
@@ -1220,10 +1220,10 @@ function EventFormPaneContent({
                     <Button type="submit" disabled={isPending || (isEditMode && isLoadingEventDetail)} className="w-full font-bold shadow-sm h-9 bg-primary text-primary-foreground hover:bg-primary/90 mt-2">
                         {isPending ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : <Save className="w-4 h-4 mr-2" />}
                         {isModificationRequestMode
-                            ? t('modRequest.submitButton', '수정 리퀘스트 등록')
+                            ? t('modRequest.submitButton', 'Submit Modification Requests')
                             : isEditMode
-                                ? t('event.updateButton', t('buttons.update', '수정'))
-                                : t('buttons.register', '등록하기')}
+                                ? t('event.updateButton', t('buttons.update', 'Update'))
+                                : t('buttons.register', 'Register')}
                     </Button>
 
                     <hr className="border-border my-2" />
@@ -1231,12 +1231,12 @@ function EventFormPaneContent({
                     {/* Threads Section (Disabled during creation) */}
                     <div className="flex flex-col h-[200px] opacity-50 pointer-events-none">
                         <h3 className="font-bold text-sm text-primary mb-2 flex items-center gap-2">
-                            {t('event.threads.title', '스레드')}
+                            {t('event.threads.title', 'Threads')}
                             <span className="bg-primary/10 text-primary text-[10px] px-1.5 py-0.5 rounded-full">0</span>
                         </h3>
                         <div className="flex-1 rounded-md bg-muted/30 border border-border flex items-center justify-center">
                             <p className="text-xs text-muted-foreground text-center">
-                                {t('event.threads.disabledDescription', '이벤트를 등록한 후에 스레드를 작성할 수 있습니다.')}
+                                {t('event.threads.disabledDescription', 'You can write threads after registering the event.')}
                             </p>
                         </div>
                     </div>

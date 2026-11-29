@@ -60,17 +60,17 @@ AXIOS_INSTANCE.interceptors.response.use(
     if (status === 401) {
       setAccessToken(null);
     } else if (status === 403) {
-      toast.error(getLocalizedApiError(error) || message || i18n.t('errors.accessDenied', '접근 권한이 없습니다.'));
+      toast.error(getLocalizedApiError(error) || message || i18n.t('errors.accessDenied', 'Access denied.'));
       (error as any)._toastShown = true;
     } else if (status === 404) {
       // Silently ignore 404s — handled by individual components
     } else if (status && status >= 500) {
       if (isVenueSearchRequest) {
-        toast.error(i18n.t('errors.venueSearchServerError', '회장 검색 중 서버 오류가 발생했습니다. 잠시 후 다시 시도해주세요.'));
+        toast.error(i18n.t('errors.venueSearchServerError', 'A server error occurred while searching for venues. Please try again later.'));
       } else if (isArtistSearchRequest) {
-        toast.error(i18n.t('errors.artistSearchServerError', '출연자 검색 중 서버 오류가 발생했습니다. 잠시 후 다시 시도해주세요.'));
+        toast.error(i18n.t('errors.artistSearchServerError', 'A server error occurred while searching for performers. Please try again later.'));
       } else {
-        toast.error(i18n.t('errors.serverError', '서버 오류가 발생했습니다. 잠시 후 다시 시도해주세요.'));
+        toast.error(i18n.t('errors.serverError', 'A server error occurred. Please try again later.'));
       }
       (error as any)._toastShown = true;
     } else if (!error.response) {
@@ -78,15 +78,15 @@ AXIOS_INSTANCE.interceptors.response.use(
       const isTimeout = error.code === 'ECONNABORTED' || error.code === 'ETIMEDOUT';
 
       if (isOffline) {
-        toast.error(i18n.t('errors.networkError', '네트워크 연결을 확인해주세요.'));
+        toast.error(i18n.t('errors.networkError', 'Please check your network connection.'));
       } else if (isTimeout) {
-        toast.error(i18n.t('errors.timeoutError', '서버 응답 시간이 초과되었습니다. 잠시 후 다시 시도해주세요.'));
+        toast.error(i18n.t('errors.timeoutError', 'The server request timed out. Please try again later.'));
       } else if (isVenueSearchRequest) {
-        toast.error(i18n.t('errors.venueSearchConnectionError', '회장 검색 서버에 연결할 수 없습니다. 잠시 후 다시 시도해주세요.'));
+        toast.error(i18n.t('errors.venueSearchConnectionError', 'Unable to connect to the venue search server. Please try again later.'));
       } else if (isArtistSearchRequest) {
-        toast.error(i18n.t('errors.artistSearchConnectionError', '출연자 검색 서버에 연결할 수 없습니다. 잠시 후 다시 시도해주세요.'));
+        toast.error(i18n.t('errors.artistSearchConnectionError', 'Unable to connect to the performer search server. Please try again later.'));
       } else {
-        toast.error(i18n.t('errors.serverUnavailable', '서버에 연결할 수 없습니다. 잠시 후 다시 시도해주세요.'));
+        toast.error(i18n.t('errors.serverUnavailable', 'Unable to connect to the server. Please try again later.'));
       }
       (error as any)._toastShown = true;
     }

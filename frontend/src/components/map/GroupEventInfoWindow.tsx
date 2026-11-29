@@ -57,7 +57,7 @@ export default function GroupEventInfoWindow({
                                                 })
                                             }
                                             className="text-left hover:text-primary hover:underline underline-offset-2 transition-colors min-w-0 break-words font-medium cursor-pointer"
-                                            title={t('eventDetail.searchByVenue', '이 공연장으로 검색 (6개월)')}
+                                            title={t('eventDetail.searchByVenue', 'Search by this venue (6 months)')}
                                         >
                                             {locationName}
                                         </button>
@@ -71,8 +71,8 @@ export default function GroupEventInfoWindow({
                             type="button"
                             className="p-1 rounded-full text-muted-foreground hover:bg-muted hover:text-foreground transition-colors shrink-0"
                             onClick={onClose}
-                            title={t('buttons.close', '닫기')}
-                            aria-label={t('buttons.close', '닫기')}
+                            title={t('buttons.close', 'Close')}
+                            aria-label={t('buttons.close', 'Close')}
                         >
                             <X className="w-4 h-4" />
                         </button>

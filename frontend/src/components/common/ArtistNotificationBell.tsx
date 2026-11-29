@@ -131,7 +131,7 @@ export function ArtistNotificationBell() {
                 if (context?.previous) {
                     queryClient.setQueryData(feedQueryKey, context.previous);
                 }
-                toast.apiError(error, t('notifications.markReadError', '읽음 처리에 실패했습니다.'));
+                toast.apiError(error, t('notifications.markReadError', 'Failed to mark notifications as read.'));
             },
             onSettled: () => {
                 queryClient.invalidateQueries({ queryKey: getGetUsersMeFollowingArtistsEventsQueryKey() });
@@ -199,7 +199,7 @@ export function ArtistNotificationBell() {
         return t('notifications.moreArtists', {
             names: names.slice(0, 2).join(', '),
             count: names.length - 2,
-            defaultValue: `${names.slice(0, 2).join(', ')} 외 ${names.length - 2}명`,
+            defaultValue: '{{names}} +{{count}}',
         });
     };
 
@@ -211,8 +211,8 @@ export function ArtistNotificationBell() {
                     variant="outline"
                     size="icon"
                     className="relative rounded-full w-9 h-9"
-                    aria-label={t('notifications.ariaLabel', '신규 이벤트 알림')}
-                    title={t('notifications.title', '신규 이벤트 알림')}
+                    aria-label={t('notifications.ariaLabel', 'New event notifications')}
+                    title={t('notifications.title', 'New Event Alerts')}
                 >
                     <Bell className="w-4 h-4" />
                     {unreadCount > 0 && (
@@ -234,7 +234,7 @@ export function ArtistNotificationBell() {
                     <div className="flex items-center gap-2 min-w-0">
                         <Bell className="w-4 h-4 text-primary shrink-0" />
                         <h3 className="text-sm font-bold text-foreground truncate">
-                            {t('notifications.title', '신규 이벤트 알림')}
+                            {t('notifications.title', 'New Event Alerts')}
                         </h3>
                         {unreadCount > 0 && (
                             <Badge variant="secondary" className="h-5 px-1.5 text-[11px] font-semibold shrink-0">
@@ -253,7 +253,7 @@ export function ArtistNotificationBell() {
                             className="h-7 px-2 text-xs text-muted-foreground hover:text-foreground shrink-0"
                         >
                             <CheckCheck className="w-3.5 h-3.5 mr-1" />
-                            {t('notifications.markAllRead', '모두 읽음')}
+                            {t('notifications.markAllRead', 'Mark all read')}
                         </Button>
                     )}
                 </div>
@@ -267,7 +267,7 @@ export function ArtistNotificationBell() {
                         <div className="flex items-center gap-2 min-w-0">
                             <Sparkles className="w-4 h-4 text-primary shrink-0" />
                             <span className="text-sm font-semibold text-primary truncate">
-                                {t('notifications.viewAllNew', '전체 신규 이벤트 확인')}
+                                {t('notifications.viewAllNew', 'View all new events')}
                             </span>
                         </div>
                         <div className="flex items-center gap-1.5 shrink-0">
@@ -286,20 +286,20 @@ export function ArtistNotificationBell() {
                 ) : isError ? (
                     <div className="p-6 text-center space-y-2">
                         <p className="text-sm text-muted-foreground">
-                            {t('notifications.loadError', '알림을 불러오지 못했습니다.')}
+                            {t('notifications.loadError', 'Failed to load notifications.')}
                         </p>
                         <Button type="button" variant="outline" size="sm" onClick={() => void refetch()}>
-                            {t('notifications.retry', '다시 시도')}
+                            {t('notifications.retry', 'Retry')}
                         </Button>
                     </div>
                 ) : events.length === 0 ? (
                     <div className="p-8 text-center space-y-1.5">
                         <Bell className="w-7 h-7 mx-auto text-muted-foreground/40 mb-2" />
                         <p className="text-sm font-medium text-foreground">
-                            {t('notifications.empty', '새로운 이벤트 알림이 없습니다.')}
+                            {t('notifications.empty', 'No new event notifications.')}
                         </p>
                         <p className="text-xs text-muted-foreground leading-relaxed">
-                            {t('notifications.emptyDesc', '팔로우한 출연자의 신규 예정 이벤트가 등록되면 여기에 표시됩니다.')}
+                            {t('notifications.emptyDesc', 'New upcoming events by performers you follow will appear here.')}
                         </p>
                     </div>
                 ) : (
@@ -362,7 +362,7 @@ export function ArtistNotificationBell() {
                             <p className="px-4 py-2.5 text-[11px] text-center text-muted-foreground border-t border-border bg-muted/20">
                                 {t('notifications.moreAvailableHint', {
                                     count: unreadCount,
-                                    defaultValue: `전체 목록(${unreadCount}건)은 '전체 신규 이벤트 확인'에서 볼 수 있습니다.`,
+                                    defaultValue: 'Click \'View all new events\' to see all {{count}} events.',
                                 })}
                             </p>
                         )}

@@ -39,11 +39,11 @@ export default function AuthPanel({ onClose }: AuthPanelProps) {
                 await contextGoogleLogin(tokenResponse.access_token);
                 onClose();
             } catch (err: any) {
-                toast.apiError(err, t('auth.loginFailed', '로그인에 실패했습니다.'));
+                toast.apiError(err, t('auth.loginFailed', 'Login failed.'));
             }
         },
         onError: () => {
-            toast.error(t('auth.loginFailed', '로그인에 실패했습니다.'));
+            toast.error(t('auth.loginFailed', 'Login failed.'));
         }
     });
 
@@ -60,7 +60,7 @@ export default function AuthPanel({ onClose }: AuthPanelProps) {
             if (err instanceof XOAuthCancelledError || err instanceof XOAuthRedirectStartedError) {
                 return;
             }
-            toast.apiError(err, t('auth.loginFailed', '로그인에 실패했습니다.'));
+            toast.apiError(err, t('auth.loginFailed', 'Login failed.'));
         } finally {
             setIsSubmitting(false);
         }
@@ -97,12 +97,12 @@ export default function AuthPanel({ onClose }: AuthPanelProps) {
                     await resendVerification(email);
                 } catch (resendErr: any) {
                     if (resendErr?.response?.status !== 429) {
-                        toast.apiError(resendErr, t('auth.resendFailed', '인증 코드 전송에 실패했습니다.'));
+                        toast.apiError(resendErr, t('auth.resendFailed', 'Failed to send the verification code.'));
                     }
                 }
                 setView('verifyEmail');
             } else {
-                toast.apiError(err, t('auth.loginFailed', '로그인에 실패했습니다.'));
+                toast.apiError(err, t('auth.loginFailed', 'Login failed.'));
             }
         } finally {
             setIsSubmitting(false);
@@ -114,7 +114,7 @@ export default function AuthPanel({ onClose }: AuthPanelProps) {
         try {
             await resendVerification(signupEmail);
         } catch (err: any) {
-            toast.apiError(err, t('auth.resendFailed', '인증 코드 전송에 실패했습니다.'));
+            toast.apiError(err, t('auth.resendFailed', 'Failed to send the verification code.'));
         } finally {
             setIsSubmitting(false);
         }
@@ -123,7 +123,7 @@ export default function AuthPanel({ onClose }: AuthPanelProps) {
     const handleSignup = async (e: React.FormEvent) => {
         e.preventDefault();
         if (signupPassword !== signupPasswordConfirm) {
-            toast.error(t('auth.passwordMismatch', '비밀번호가 일치하지 않습니다.'));
+            toast.error(t('auth.passwordMismatch', 'Passwords do not match.'));
             return;
         }
         if (!signupEmail || !signupPassword || !signupNickname) return;
@@ -132,7 +132,7 @@ export default function AuthPanel({ onClose }: AuthPanelProps) {
             await signup(signupEmail, signupPassword, signupNickname);
             setView('verifyEmail');
         } catch (err: any) {
-            toast.apiError(err, t('auth.signupFailed', '회원가입에 실패했습니다.'));
+            toast.apiError(err, t('auth.signupFailed', 'Sign up failed.'));
         } finally {
             setIsSubmitting(false);
         }
@@ -146,7 +146,7 @@ export default function AuthPanel({ onClose }: AuthPanelProps) {
             await verifyEmail(signupEmail, verificationCode);
             onClose();
         } catch (err: any) {
-            toast.apiError(err, t('auth.verifyFailed', '이메일 인증에 실패했습니다.'));
+            toast.apiError(err, t('auth.verifyFailed', 'Email verification failed.'));
         } finally {
             setIsSubmitting(false);
         }

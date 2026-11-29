@@ -78,7 +78,7 @@ export function RelatedLinksInput({ label, links, onChange, disabled = false }: 
                 className="h-8 w-full border-dashed text-xs text-muted-foreground hover:text-primary"
                 disabled={disabled}
             >
-                <Plus className="w-3.5 h-3.5 mr-1" /> {t('event.addLink', '링크 추가')}
+                <Plus className="w-3.5 h-3.5 mr-1" /> {t('event.addLink', 'Add Link')}
             </Button>
         </div>
     );

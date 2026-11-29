@@ -20,7 +20,7 @@ export function useXOAuthCallback() {
     const [searchParams] = useSearchParams();
     const { isAuthenticated, isLoading, xLogin, refreshUser, deleteAccount } = useAuth();
     const [statusMessage, setStatusMessage] = useState<string>(
-        t('auth.processingXLogin', 'X 인증을 처리하고 있습니다...')
+        t('auth.processingXLogin', 'Processing X authentication...')
     );
     const [showHomeButton, setShowHomeButton] = useState(false);
 
@@ -46,21 +46,21 @@ export function useXOAuthCallback() {
         const handleRedirectFallback = async () => {
             const pending = consumePendingXOAuth();
             if (!pending) {
-                setStatusMessage(t('auth.xCallbackCloseHint', '인증 창을 닫고 원래 화면으로 돌아가 주세요.'));
+                setStatusMessage(t('auth.xCallbackCloseHint', 'Please close this window and return to the app.'));
                 setShowHomeButton(true);
                 return;
             }
 
             if (oauthError) {
                 if (oauthError !== 'access_denied') {
-                    toast.error(oauthErrorDesc || t('auth.xAuthFailed', 'X 인증에 실패했습니다.'));
+                    toast.error(oauthErrorDesc || t('auth.xAuthFailed', 'X authentication failed.'));
                 }
                 navigate('/', { replace: true });
                 return;
             }
 
             if (!code || !state || pending.state !== state) {
-                toast.error(t('errors.api.X_OAUTH_STATE_INVALID', 'X 인증 세션이 만료되었거나 올바르지 않습니다.'));
+                toast.error(t('errors.api.X_OAUTH_STATE_INVALID', 'Your X authentication session is invalid or expired. Please try again.'));
                 navigate('/', { replace: true });
                 return;
             }
@@ -70,16 +70,16 @@ export function useXOAuthCallback() {
                     await xLogin(code, state);
                 } else if (pending.mode === 'link') {
                     if (!isAuthenticated) {
-                        toast.error(t('auth.loginRequired', '로그인이 필요합니다'));
+                        toast.error(t('auth.loginRequired', 'Login is required'));
                         navigate('/', { replace: true });
                         return;
                     }
                     await postUsersMeLinkX({ code, state });
                     await refreshUser();
-                    toast.success(t('profile.xLinked', 'X 계정이 연동되었습니다.'));
+                    toast.success(t('profile.xLinked', 'X account linked successfully.'));
                 } else if (pending.mode === 'reauth') {
                     if (!isAuthenticated) {
-                        toast.error(t('auth.loginRequired', '로그인이 필요합니다'));
+                        toast.error(t('auth.loginRequired', 'Login is required'));
                         navigate('/', { replace: true });
                         return;
                     }
@@ -89,10 +89,10 @@ export function useXOAuthCallback() {
             } catch (err: any) {
                 const fallback =
                     pending.mode === 'link'
-                        ? t('profile.xLinkFailed', 'X 계정 연동에 실패했습니다.')
+                        ? t('profile.xLinkFailed', 'Failed to link X account.')
                         : pending.mode === 'reauth'
-                          ? t('profile.deleteAccountFailed', '회원 탈퇴에 실패했습니다.')
-                          : t('auth.loginFailed', '로그인에 실패했습니다.');
+                          ? t('profile.deleteAccountFailed', 'Failed to delete your account.')
+                          : t('auth.loginFailed', 'Login failed.');
                 toast.apiError(err, fallback);
             } finally {
                 navigate('/', { replace: true });
@@ -113,7 +113,7 @@ export function useXOAuthCallback() {
             const ackTimer = setTimeout(() => {
                 channel.close();
                 if (!acked) {
-                    setStatusMessage(t('auth.xCallbackCloseHint', '인증 창을 닫고 원래 화면으로 돌아가 주세요.'));
+                    setStatusMessage(t('auth.xCallbackCloseHint', 'Please close this window and return to the app.'));
                     setShowHomeButton(true);
                 }
             }, 600);
@@ -123,7 +123,7 @@ export function useXOAuthCallback() {
                     acked = true;
                     clearTimeout(ackTimer);
                     channel.close();
-                    setStatusMessage(t('auth.xCallbackComplete', '인증이 완료되었습니다. 창이 닫히지 않으면 직접 닫아주세요.'));
+                    setStatusMessage(t('auth.xCallbackComplete', 'Authentication complete. You can close this window if it does not close automatically.'));
                     setShowHomeButton(true);
                     window.close();
                 }
@@ -139,7 +139,7 @@ export function useXOAuthCallback() {
             return;
         }
 
-        setStatusMessage(t('auth.xCallbackCloseHint', '인증 창을 닫고 원래 화면으로 돌아가 주세요.'));
+        setStatusMessage(t('auth.xCallbackCloseHint', 'Please close this window and return to the app.'));
         setShowHomeButton(true);
     }, [code, deleteAccount, isAuthenticated, isLoading, navigate, oauthError, oauthErrorDesc, refreshUser, state, t, xLogin]);
 

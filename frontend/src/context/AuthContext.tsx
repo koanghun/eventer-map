@@ -77,38 +77,38 @@ export function AuthProvider({ children }: { children: ReactNode }) {
             const res = await postAuthLogin({ email, password });
             setAccessToken(res.accessToken);
             await fetchUser();
-            toast.success(t('auth.loginSuccess', '로그인되었습니다.'));
+            toast.success(t('auth.loginSuccess', 'Logged in successfully.'));
         }, [fetchUser, t]);
 
         const signup = useCallback(async (email: string, password: string, nickname: string) => {
             await postAuthSignup({ email, password, nickname });
-            toast.success(t('auth.signupSuccess', '인증 코드가 이메일로 발송되었습니다.'));
+            toast.success(t('auth.signupSuccess', 'A verification code has been sent to your email.'));
         }, [t]);
 
         const verifyEmail = useCallback(async (email: string, code: string) => {
             const res = await postAuthSignupVerify({ email, code });
             setAccessToken(res.accessToken);
             await fetchUser();
-            toast.success(t('auth.verifySuccess', '이메일 인증이 완료되었습니다.'));
+            toast.success(t('auth.verifySuccess', 'Email verification completed.'));
         }, [fetchUser, t]);
 
         const resendVerification = useCallback(async (email: string) => {
             await postAuthSignupResend({ email });
-            toast.success(t('auth.signupSuccess', '인증 코드가 이메일로 발송되었습니다.'));
+            toast.success(t('auth.signupSuccess', 'A verification code has been sent to your email.'));
         }, [t]);
 
         const googleLogin = useCallback(async (idToken: string) => {
             const res = await postAuthGoogle({ idToken });
             setAccessToken(res.accessToken);
             await fetchUser();
-            toast.success(t('auth.googleLoginSuccess', '구글 로그인 성공!'));
+            toast.success(t('auth.googleLoginSuccess', 'Logged in with Google successfully.'));
         }, [fetchUser, t]);
 
         const xLogin = useCallback(async (code: string, state: string) => {
             const res = await postAuthXLogin({ code, state });
             setAccessToken(res.accessToken);
             await fetchUser();
-            toast.success(t('auth.xLoginSuccess', 'X 계정으로 로그인되었습니다.'));
+            toast.success(t('auth.xLoginSuccess', 'Logged in with X successfully.'));
         }, [fetchUser, t]);
 
         const logout = useCallback(async () => {
@@ -118,7 +118,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
                 // Ignore logout errors
             }
             clearPrivateClientState();
-            toast.info(t('auth.logoutSuccess', '로그아웃되었습니다.'));
+            toast.info(t('auth.logoutSuccess', 'Logged out successfully.'));
         }, [clearPrivateClientState, t]);
 
         const deleteAccount = useCallback(async (currentPassword?: string, googleAccessToken?: string, xReauthToken?: string) => {
@@ -128,7 +128,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
                 ...(xReauthToken ? { xReauthToken } : {}),
             });
             clearPrivateClientState();
-            toast.success(t('profile.deleteAccountSuccess', '회원 탈퇴가 완료되었습니다.'));
+            toast.success(t('profile.deleteAccountSuccess', 'Your account has been deleted.'));
         }, [clearPrivateClientState, t]);
 
         return (

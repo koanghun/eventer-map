@@ -62,7 +62,7 @@ export function CreditVoteSection({
     };
 
     const onError = (err: unknown) => {
-        toast.apiError(err, t('credit.voteFailed', '신용 점수 투표에 실패했습니다.'));
+        toast.apiError(err, t('credit.voteFailed', 'Failed to submit credit vote.'));
     };
 
     const eventCreditMutation = usePutEventsEventIdCredit({
@@ -84,11 +84,11 @@ export function CreditVoteSection({
 
     const handleVote = (targetScore: 1 | -1) => {
         if (!isAuthenticated) {
-            toast.info(t('common.loginRequired', '로그인이 필요합니다.'));
+            toast.info(t('common.loginRequired', 'Login is required.'));
             return;
         }
         if (isAuthor) {
-            toast.info(t('credit.selfVoteNotAllowed', '작성자는 본인의 데이터에 투표할 수 없습니다.'));
+            toast.info(t('credit.selfVoteNotAllowed', 'Authors cannot vote on their own submission.'));
             return;
         }
         const nextScore = myCreditScore === targetScore ? 0 : targetScore;
@@ -106,7 +106,7 @@ export function CreditVoteSection({
             <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex flex-wrap items-center gap-x-2 gap-y-1 min-w-0">
                     <span className="text-xs font-semibold text-foreground min-w-0">
-                        {t('credit.title', '데이터 신용 점수')}
+                        {t('credit.title', 'Data Credit Score')}
                     </span>
                     <span
                         className={cn(
@@ -121,7 +121,7 @@ export function CreditVoteSection({
                         {creditScore > 0 ? `+${creditScore}` : creditScore}
                     </span>
                     <span className="text-[11px] text-muted-foreground">
-                        ({t('credit.votesCount', { count: creditCount, defaultValue: '{{count}}표' })})
+                        ({t('credit.votesCount', { count: creditCount, defaultValue: '{{count}} votes' })})
                     </span>
                 </div>
 
@@ -133,7 +133,7 @@ export function CreditVoteSection({
                         disabled={isPending || isAuthor}
                         onClick={() => handleVote(1)}
                         className="h-7 px-2 text-xs gap-1"
-                        title={isAuthor ? t('credit.selfVoteNotAllowed', '작성자는 본인의 데이터에 투표할 수 없습니다.') : undefined}
+                        title={isAuthor ? t('credit.selfVoteNotAllowed', 'Authors cannot vote on their own submission.') : undefined}
                     >
                         <ThumbsUp className="w-3 h-3" />
                         <span>+1</span>
@@ -145,7 +145,7 @@ export function CreditVoteSection({
                         disabled={isPending || isAuthor}
                         onClick={() => handleVote(-1)}
                         className="h-7 px-2 text-xs gap-1"
-                        title={isAuthor ? t('credit.selfVoteNotAllowed', '작성자는 본인의 데이터에 투표할 수 없습니다.') : undefined}
+                        title={isAuthor ? t('credit.selfVoteNotAllowed', 'Authors cannot vote on their own submission.') : undefined}
                     >
                         <ThumbsDown className="w-3 h-3" />
                         <span>-1</span>
@@ -156,14 +156,14 @@ export function CreditVoteSection({
             {status === 'PENDING' && highCreditSince && (
                 <div className="flex items-center gap-1.5 text-[11px] text-emerald-700 dark:text-emerald-300">
                     <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
-                    <span className="min-w-0 break-words">{t('credit.promotePending', '높은 신용 점수가 24시간 유지되면 자동으로 공인 데이터로 승격됩니다.')}</span>
+                    <span className="min-w-0 break-words">{t('credit.promotePending', 'Will be automatically promoted to official data if high credit is sustained for 24 hours.')}</span>
                 </div>
             )}
 
             {status === 'PENDING' && lowCreditSince && (
                 <div className="flex items-center gap-1.5 text-[11px] text-destructive">
                     <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
-                    <span className="min-w-0 break-words">{t('credit.deletePending', '낮은 신용 점수가 24시간 유지되면 자동으로 삭제됩니다.')}</span>
+                    <span className="min-w-0 break-words">{t('credit.deletePending', 'Will be automatically deleted if low credit is sustained for 24 hours.')}</span>
                 </div>
             )}
         </div>

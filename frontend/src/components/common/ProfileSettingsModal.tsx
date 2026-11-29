@@ -64,20 +64,20 @@ export default function ProfileSettingsModal({ isOpen, onClose }: ProfileSetting
                     data: { idToken: tokenResponse.access_token }
                 });
                 await refreshUser();
-                toast.success(t('profile.googleLinked', '구글 계정이 연동되었습니다.'));
+                toast.success(t('profile.googleLinked', 'Google account linked successfully.'));
             } catch (error: any) {
-                toast.apiError(error, t('profile.googleLinkFailed', '구글 계정 연동에 실패했습니다.'));
+                toast.apiError(error, t('profile.googleLinkFailed', 'Failed to link Google account.'));
             }
         },
         onError: () => {
-            toast.error(t('profile.googleLinkFailed', '구글 계정 연동에 실패했습니다.'));
+            toast.error(t('profile.googleLinkFailed', 'Failed to link Google account.'));
         }
     });
 
     // Passwordless Google accounts re-authenticate with Google before deletion
     const googleReauth = useGoogleLogin({
         onSuccess: (tokenResponse) => { void finishDelete(undefined, tokenResponse.access_token); },
-        onError: () => toast.error(t('profile.deleteReauthFailed', '구글 재인증에 실패했습니다.')),
+        onError: () => toast.error(t('profile.deleteReauthFailed', 'Google re-authentication failed.')),
     });
 
     if (!user) return null;
@@ -89,11 +89,11 @@ export default function ProfileSettingsModal({ isOpen, onClose }: ProfileSetting
         setIsSubmitting(true);
         try {
             await updateProfile({ data: { displayName: nickname } });
-            toast.success(t('profile.updateSuccess', '회원정보가 수정되었습니다.'));
+            toast.success(t('profile.updateSuccess', 'Profile updated successfully.'));
             // Optionally reload to fetch new profile data
             window.location.reload();
         } catch (error: any) {
-            toast.apiError(error, t('profile.updateFailed', '회원정보 수정에 실패했습니다.'));
+            toast.apiError(error, t('profile.updateFailed', 'Failed to update profile.'));
         } finally {
             setIsSubmitting(false);
         }
@@ -101,7 +101,7 @@ export default function ProfileSettingsModal({ isOpen, onClose }: ProfileSetting
 
     const handleChangePassword = async () => {
         if (newPassword !== confirmPassword) {
-            toast.error(t('profile.passwordMismatch', '새 비밀번호가 일치하지 않습니다.'));
+            toast.error(t('profile.passwordMismatch', 'New passwords do not match.'));
             return;
         }
         setIsSubmitting(true);
@@ -112,12 +112,12 @@ export default function ProfileSettingsModal({ isOpen, onClose }: ProfileSetting
             }
             await updatePassword({ data });
             await refreshUser();
-            toast.success(t('profile.passwordChangeSuccess', '비밀번호가 설정되었습니다.'));
+            toast.success(t('profile.passwordChangeSuccess', 'Password changed successfully.'));
             setCurrentPassword('');
             setNewPassword('');
             setConfirmPassword('');
         } catch (error: any) {
-            toast.apiError(error, t('profile.passwordChangeFailed', '비밀번호 변경에 실패했습니다.'));
+            toast.apiError(error, t('profile.passwordChangeFailed', 'Failed to change password.'));
         } finally {
             setIsSubmitting(false);
         }
@@ -131,7 +131,7 @@ export default function ProfileSettingsModal({ isOpen, onClose }: ProfileSetting
             setDeletePassword('');
             onClose();
         } catch (error: any) {
-            toast.apiError(error, t('profile.deleteAccountFailed', '회원 탈퇴에 실패했습니다.'));
+            toast.apiError(error, t('profile.deleteAccountFailed', 'Failed to delete your account.'));
         } finally {
             setIsSubmitting(false);
         }
@@ -152,7 +152,7 @@ export default function ProfileSettingsModal({ isOpen, onClose }: ProfileSetting
             if (error instanceof XOAuthCancelledError || error instanceof XOAuthRedirectStartedError) {
                 return;
             }
-            toast.apiError(error, t('profile.deleteXReauthFailed', 'X 재인증에 실패했습니다.'));
+            toast.apiError(error, t('profile.deleteXReauthFailed', 'X re-authentication failed.'));
         } finally {
             setIsSubmitting(false);
         }
@@ -164,9 +164,9 @@ export default function ProfileSettingsModal({ isOpen, onClose }: ProfileSetting
             try {
                 await unlinkGoogleMutation.mutateAsync();
                 await refreshUser();
-                toast.success(t('profile.googleUnlinked', '구글 계정 연동이 해제되었습니다.'));
+                toast.success(t('profile.googleUnlinked', 'Google account unlinked successfully.'));
             } catch (error: any) {
-                toast.apiError(error, t('profile.googleUnlinkFailed', '구글 계정 연동 해제에 실패했습니다.'));
+                toast.apiError(error, t('profile.googleUnlinkFailed', 'Failed to unlink Google account.'));
             }
         } else {
             googleLogin();
@@ -179,7 +179,7 @@ export default function ProfileSettingsModal({ isOpen, onClose }: ProfileSetting
             if (isXLinked) {
                 await unlinkXMutation.mutateAsync();
                 await refreshUser();
-                toast.success(t('profile.xUnlinked', 'X 계정 연동이 해제되었습니다.'));
+                toast.success(t('profile.xUnlinked', 'X account unlinked successfully.'));
             } else {
                 const { code, state } = await startXOAuthFlow('link', async () => {
                     const res = await linkXAuthorizeMutation.mutateAsync();
@@ -187,7 +187,7 @@ export default function ProfileSettingsModal({ isOpen, onClose }: ProfileSetting
                 });
                 await linkXMutation.mutateAsync({ data: { code, state } });
                 await refreshUser();
-                toast.success(t('profile.xLinked', 'X 계정이 연동되었습니다.'));
+                toast.success(t('profile.xLinked', 'X account linked successfully.'));
             }
         } catch (error: any) {
             if (error instanceof XOAuthCancelledError || error instanceof XOAuthRedirectStartedError) {
@@ -196,8 +196,8 @@ export default function ProfileSettingsModal({ isOpen, onClose }: ProfileSetting
             toast.apiError(
                 error,
                 isXLinked
-                    ? t('profile.xUnlinkFailed', 'X 계정 연동 해제에 실패했습니다.')
-                    : t('profile.xLinkFailed', 'X 계정 연동에 실패했습니다.')
+                    ? t('profile.xUnlinkFailed', 'Failed to unlink X account.')
+                    : t('profile.xLinkFailed', 'Failed to link X account.')
             );
         } finally {
             setIsSubmitting(false);
@@ -210,17 +210,17 @@ export default function ProfileSettingsModal({ isOpen, onClose }: ProfileSetting
                 <DialogHeader>
                     <DialogTitle className="text-xl font-bold flex items-center gap-2">
                         <User className="w-5 h-5 shrink-0" />
-                        {t('profile.editTitle', '회원정보 수정')}
+                        {t('profile.editTitle', 'Edit Profile')}
                     </DialogTitle>
                     <DialogDescription>
-                        {t('profile.editDescription', '프로필 및 계정 설정을 변경할 수 있습니다.')}
+                        {t('profile.editDescription', 'You can change your profile and account settings.')}
                     </DialogDescription>
                 </DialogHeader>
 
                 <div className="grid grid-cols-1 gap-6 py-4">
                     {/* Basic Info Section */}
                     <div className="space-y-4">
-                        <h4 className="text-sm font-semibold border-b pb-2">{t('profile.basicInfo', '기본 정보')}</h4>
+                        <h4 className="text-sm font-semibold border-b pb-2">{t('profile.basicInfo', 'Basic Info')}</h4>
                         
                         <div className="space-y-2">
                             <Label htmlFor="email" className="flex items-center gap-2">
@@ -230,7 +230,7 @@ export default function ProfileSettingsModal({ isOpen, onClose }: ProfileSetting
                             <Input
                                 id="email"
                                 value={user.email || ''}
-                                placeholder={t('profile.noEmailPlaceholder', '이메일 없음 (X 계정으로 가입)')}
+                                placeholder={t('profile.noEmailPlaceholder', 'No email address (signed up with X)')}
                                 disabled
                                 className="bg-muted/50"
                             />
@@ -253,7 +253,7 @@ export default function ProfileSettingsModal({ isOpen, onClose }: ProfileSetting
                                     disabled={isSubmitting || nickname === user.displayName}
                                     className="shrink-0"
                                 >
-                                    {t('common.save', '저장')}
+                                    {t('common.save', 'Save')}
                                 </Button>
                             </div>
                         </div>
@@ -263,18 +263,18 @@ export default function ProfileSettingsModal({ isOpen, onClose }: ProfileSetting
                     <div className="space-y-4">
                         <h4 className="text-sm font-semibold border-b pb-2 flex items-center gap-2">
                             <Lock className="w-4 h-4" />
-                            {t('profile.changePassword', '비밀번호 변경')}
+                            {t('profile.changePassword', 'Change Password')}
                         </h4>
                         
                         {!user.email ? (
                             <p className="text-xs text-muted-foreground bg-muted/40 border rounded-md p-3">
-                                {t('profile.passwordUnavailableNoEmail', '이메일 정보가 없는 X 계정은 비밀번호를 설정할 수 없습니다.')}
+                                {t('profile.passwordUnavailableNoEmail', 'Accounts without an email address cannot set a password.')}
                             </p>
                         ) : (
                         <div className="space-y-3">
                             {user.hasPassword && (
                                 <div className="space-y-2">
-                                    <Label htmlFor="current-password">{t('profile.currentPassword', '현재 비밀번호')}</Label>
+                                    <Label htmlFor="current-password">{t('profile.currentPassword', 'Current Password')}</Label>
                                     <Input
                                         id="current-password"
                                         type="password"
@@ -284,7 +284,7 @@ export default function ProfileSettingsModal({ isOpen, onClose }: ProfileSetting
                                 </div>
                             )}
                             <div className="space-y-2">
-                                <Label htmlFor="new-password">{t('profile.newPassword', '새 비밀번호')}</Label>
+                                <Label htmlFor="new-password">{t('profile.newPassword', 'New Password')}</Label>
                                 <Input
                                     id="new-password"
                                     type="password"
@@ -293,7 +293,7 @@ export default function ProfileSettingsModal({ isOpen, onClose }: ProfileSetting
                                 />
                             </div>
                             <div className="space-y-2">
-                                <Label htmlFor="confirm-password">{t('profile.confirmPassword', '새 비밀번호 확인')}</Label>
+                                <Label htmlFor="confirm-password">{t('profile.confirmPassword', 'Confirm New Password')}</Label>
                                 <Input
                                     id="confirm-password"
                                     type="password"
@@ -307,7 +307,7 @@ export default function ProfileSettingsModal({ isOpen, onClose }: ProfileSetting
                                 onClick={handleChangePassword}
                                 disabled={isSubmitting || !newPassword || !confirmPassword || (user.hasPassword && !currentPassword)}
                             >
-                                {user.hasPassword ? t('profile.updatePassword', '비밀번호 변경하기') : t('profile.setPassword', '비밀번호 설정하기')}
+                                {user.hasPassword ? t('profile.updatePassword', 'Update Password') : t('profile.setPassword', 'Set Password')}
                             </Button>
                         </div>
                         )}
@@ -315,7 +315,7 @@ export default function ProfileSettingsModal({ isOpen, onClose }: ProfileSetting
 
                     {/* Linked Accounts Section */}
                     <div className="space-y-4">
-                        <h4 className="text-sm font-semibold border-b pb-2">{t('profile.linkedAccounts', '연동된 계정')}</h4>
+                        <h4 className="text-sm font-semibold border-b pb-2">{t('profile.linkedAccounts', 'Linked Accounts')}</h4>
                         
                         <div className="flex items-center justify-between gap-2 p-3 border rounded-lg bg-card min-w-0">
                             <div className="flex items-center gap-3 min-w-0 flex-1">
@@ -331,9 +331,9 @@ export default function ProfileSettingsModal({ isOpen, onClose }: ProfileSetting
                                     <span className="font-medium text-sm truncate">Google</span>
                                     <span className="text-xs text-muted-foreground flex items-center gap-1 min-w-0">
                                         {isGoogleLinked ? (
-                                            <><CheckCircle className="w-3 h-3 text-green-500 shrink-0" /> <span className="truncate">{t('profile.connected', '연동됨')}</span></>
+                                            <><CheckCircle className="w-3 h-3 text-green-500 shrink-0" /> <span className="truncate">{t('profile.connected', 'Connected')}</span></>
                                         ) : (
-                                            <><AlertCircle className="w-3 h-3 text-yellow-500 shrink-0" /> <span className="truncate">{t('profile.notConnected', '연동 안됨')}</span></>
+                                            <><AlertCircle className="w-3 h-3 text-yellow-500 shrink-0" /> <span className="truncate">{t('profile.notConnected', 'Not Connected')}</span></>
                                         )}
                                     </span>
                                 </div>
@@ -345,7 +345,7 @@ export default function ProfileSettingsModal({ isOpen, onClose }: ProfileSetting
                                 disabled={isSubmitting}
                                 className="shrink-0"
                             >
-                                {isGoogleLinked ? t('profile.disconnect', '해제') : t('profile.connect', '연동하기')}
+                                {isGoogleLinked ? t('profile.disconnect', 'Disconnect') : t('profile.connect', 'Connect')}
                             </Button>
                         </div>
 
@@ -366,12 +366,12 @@ export default function ProfileSettingsModal({ isOpen, onClose }: ProfileSetting
                                                     className="truncate"
                                                     title={user.xUsername ? `@${user.xUsername}` : undefined}
                                                 >
-                                                    {t('profile.connected', '연동됨')}
+                                                    {t('profile.connected', 'Connected')}
                                                     {user.xUsername ? ` (@${user.xUsername})` : ''}
                                                 </span>
                                             </>
                                         ) : (
-                                            <><AlertCircle className="w-3 h-3 text-yellow-500 shrink-0" /> <span className="truncate">{t('profile.notConnected', '연동 안됨')}</span></>
+                                            <><AlertCircle className="w-3 h-3 text-yellow-500 shrink-0" /> <span className="truncate">{t('profile.notConnected', 'Not Connected')}</span></>
                                         )}
                                     </span>
                                 </div>
@@ -383,7 +383,7 @@ export default function ProfileSettingsModal({ isOpen, onClose }: ProfileSetting
                                 disabled={isSubmitting}
                                 className="shrink-0"
                             >
-                                {isXLinked ? t('profile.disconnect', '해제') : t('profile.connect', '연동하기')}
+                                {isXLinked ? t('profile.disconnect', 'Disconnect') : t('profile.connect', 'Connect')}
                             </Button>
                         </div>
                     </div>
@@ -396,7 +396,7 @@ export default function ProfileSettingsModal({ isOpen, onClose }: ProfileSetting
                             onClick={() => setIsDeleteOpen(true)}
                         >
                             <UserX className="w-4 h-4 mr-2" />
-                            {t('profile.deleteAccount', '회원 탈퇴')}
+                            {t('profile.deleteAccount', 'Delete account')}
                         </Button>
                     </div>
                 </div>
@@ -413,15 +413,15 @@ export default function ProfileSettingsModal({ isOpen, onClose }: ProfileSetting
                 <DialogContent className="sm:max-w-[400px] bg-background text-foreground">
                     <DialogHeader>
                         <DialogTitle className="text-lg font-bold text-destructive">
-                            {t('profile.deleteAccountTitle', '정말 탈퇴하시겠습니까?')}
+                            {t('profile.deleteAccountTitle', 'Are you sure you want to delete your account?')}
                         </DialogTitle>
                         <DialogDescription>
-                            {t('profile.deleteAccountDesc', '계정과 개인 데이터(팔로우, 참가 기록 등)가 삭제되며 되돌릴 수 없습니다.')}
+                            {t('profile.deleteAccountDesc', 'Your account and personal data (follows, participation records, etc.) will be deleted. This cannot be undone.')}
                         </DialogDescription>
                     </DialogHeader>
                     {user.hasPassword && (
                         <div className="space-y-2">
-                            <Label htmlFor="delete-password">{t('profile.currentPassword', '현재 비밀번호')}</Label>
+                            <Label htmlFor="delete-password">{t('profile.currentPassword', 'Current Password')}</Label>
                             <Input
                                 id="delete-password"
                                 type="password"
@@ -433,7 +433,7 @@ export default function ProfileSettingsModal({ isOpen, onClose }: ProfileSetting
                     )}
                     <div className="flex justify-end flex-wrap gap-2 pt-2">
                         <Button variant="outline" onClick={() => setIsDeleteOpen(false)} disabled={isSubmitting}>
-                            {t('profile.deleteAccountCancel', '취소')}
+                            {t('profile.deleteAccountCancel', 'Cancel')}
                         </Button>
                         {user.hasPassword ? (
                             <Button
@@ -441,18 +441,18 @@ export default function ProfileSettingsModal({ isOpen, onClose }: ProfileSetting
                                 onClick={handleDeleteAccount}
                                 disabled={isSubmitting || !deletePassword}
                             >
-                                {t('profile.deleteAccountConfirm', '탈퇴하기')}
+                                {t('profile.deleteAccountConfirm', 'Delete')}
                             </Button>
                         ) : (
                             <>
                                 {isGoogleLinked && (
                                     <Button variant="destructive" onClick={() => googleReauth()} disabled={isSubmitting}>
-                                        {t('profile.deleteWithGoogle', 'Google 재인증 후 탈퇴')}
+                                        {t('profile.deleteWithGoogle', 'Re-authenticate with Google and delete')}
                                     </Button>
                                 )}
                                 {isXLinked && (
                                     <Button variant="destructive" onClick={handleXReauthDelete} disabled={isSubmitting}>
-                                        {t('profile.deleteWithX', 'X 재인증 후 탈퇴')}
+                                        {t('profile.deleteWithX', 'Re-authenticate with X and delete')}
                                     </Button>
                                 )}
                             </>

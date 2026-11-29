@@ -14,7 +14,7 @@ export default function XOAuthCallbackPage() {
                 <p className="text-sm font-medium text-foreground">{statusMessage}</p>
                 {showHomeButton && (
                         <Button variant="outline" size="sm" onClick={goHome}>
-                            {t('auth.backToHome', '홈으로 이동')}
+                            {t('auth.backToHome', 'Go to Home')}
                         </Button>
                 )}
                     </div>

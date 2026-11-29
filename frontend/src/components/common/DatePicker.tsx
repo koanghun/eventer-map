@@ -31,19 +31,19 @@ const QUICK_DATE_PRESETS: QuickPresetConfig[] = [
     {
         key: 'today',
         labelKey: 'datePicker.quickSearch.today',
-        defaultLabel: '오늘',
+        defaultLabel: 'Today',
         getEndDate: (baseDate) => baseDate,
     },
     {
         key: 'oneWeek',
         labelKey: 'datePicker.quickSearch.oneWeek',
-        defaultLabel: '일주일 후',
+        defaultLabel: '1 Week',
         getEndDate: (baseDate) => addWeeks(baseDate, 1),
     },
     {
         key: 'oneMonth',
         labelKey: 'datePicker.quickSearch.oneMonth',
-        defaultLabel: '한달 후',
+        defaultLabel: '1 Month',
         getEndDate: (baseDate) => addMonths(baseDate, 1),
     },
 ];
@@ -157,10 +157,10 @@ const buttonText =
         : range?.from
             ? t('datePicker.fromDateOnward', {
                 date: format(range.from, 'yyyy-MM-dd'),
-                defaultValue: `${format(range.from, 'yyyy-MM-dd')} 이후`,
+                defaultValue: 'From {{date}}',
             })
             : onClearDate
-                ? allDatesLabel || t('datePicker.allDates', '전체 기간')
+                ? allDatesLabel || t('datePicker.allDates', 'All dates')
                 : 'Select Date';
 
 const now = new Date();
@@ -177,7 +177,7 @@ return (
     <div className="flex flex-col gap-2">
         <div className="flex flex-wrap items-center justify-between gap-2">
             <Label htmlFor="date" className="text-primary font-bold text-base">
-                📅 {t('datePicker.label', '날짜 선택')}
+                📅 {t('datePicker.label', 'Select Date')}
             </Label>
             {onClearDate && (startDate || endDate) && (
                 <button
@@ -186,7 +186,7 @@ return (
                     className="inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline shrink-0"
                 >
                     <X className="w-3 h-3" />
-                    {clearLabel || allDatesLabel || t('datePicker.allDates', '전체 기간')}
+                    {clearLabel || allDatesLabel || t('datePicker.allDates', 'All dates')}
                 </button>
             )}
         </div>
@@ -219,7 +219,7 @@ return (
         <div
             className="flex flex-wrap gap-1.5"
             role="group"
-            aria-label={t('datePicker.quickSearch.groupLabel', '날짜 빠른 선택')}
+            aria-label={t('datePicker.quickSearch.groupLabel', 'Quick date selection')}
         >
             {QUICK_DATE_PRESETS.map((preset) => {
                 const presetEndStr = format(preset.getEndDate(now), 'yyyy-MM-dd');

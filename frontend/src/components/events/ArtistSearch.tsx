@@ -170,7 +170,7 @@ export default function ArtistSearch({
                     onCompositionStart={() => setIsComposing(true)}
                     onCompositionEnd={() => setIsComposing(false)}
                     onKeyDown={handleKeyDown}
-                    placeholder={t('performerFilter.placeholder', '출연자 또는 공연장 검색...')}
+                    placeholder={t('performerFilter.placeholder', 'Search performer or venue name')}
                     autoComplete="off"
                     className="w-full min-w-0 pl-9 pr-9 py-2 bg-background border border-input rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-primary/50 transition-all"
                 />
@@ -187,8 +187,8 @@ export default function ArtistSearch({
                             setHighlightState({ term: '', index: -1 });
                         }}
                         className="absolute right-2.5 top-1/2 -translate-y-1/2 p-0.5 rounded-full text-muted-foreground hover:text-foreground hover:bg-muted transition-colors"
-                        title={t('buttons.close', '닫기')}
-                        aria-label={t('buttons.close', '닫기')}
+                        title={t('buttons.close', 'Close')}
+                        aria-label={t('buttons.close', 'Close')}
                     >
                         <X className="w-3.5 h-3.5" />
                     </button>
@@ -200,7 +200,7 @@ export default function ArtistSearch({
                             <div>
                                 <div className="px-2.5 py-1.5 text-[11px] font-bold text-muted-foreground bg-muted/40 border-b border-border flex items-center gap-1.5">
                                     <Mic2 className="w-3 h-3 text-primary" />
-                                    {t('performerFilter.artistsGroup', '출연자')}
+                                    {t('performerFilter.artistsGroup', 'Performers')}
                                 </div>
                                 {artists.map((artist, idx) => (
                                     <button
@@ -246,7 +246,7 @@ export default function ArtistSearch({
                                 <div>
                                     <div className="px-2.5 py-1.5 text-[11px] font-bold text-muted-foreground bg-muted/40 border-b border-border flex items-center gap-1.5">
                                         <MapPin className="w-3 h-3 text-primary" />
-                                        {t('performerFilter.venuesGroup', '공연장')}
+                                        {t('performerFilter.venuesGroup', 'Venues')}
                                     </div>
                                     {venues.map((venue, idx) => {
                                         const optionIdx = artists.length + idx;
@@ -283,12 +283,12 @@ export default function ArtistSearch({
 
                         {isAllError && (
                             <div className="p-3 text-center text-sm text-destructive">
-                                {t('performerFilter.searchError', '검색 중 오류가 발생했습니다.')}
+                                {t('performerFilter.searchError', 'An error occurred while searching.')}
                             </div>
                         )}
                         {isEmpty && (
                             <div className="p-3 text-center text-sm text-muted-foreground">
-                                {t('performerFilter.noResults', '일치하는 등록된 출연자 또는 공연장이 없습니다.')}
+                                {t('performerFilter.noResults', 'No matching performers or venues found.')}
                             </div>
                         )}
                     </div>
@@ -312,8 +312,8 @@ export default function ArtistSearch({
                             type="button"
                             onClick={onClearFilter}
                             className="p-0.5 rounded-full hover:bg-primary/20 transition-colors shrink-0"
-                            title={t('performerFilter.clearFilter', '필터 해제')}
-                            aria-label={t('performerFilter.clearFilter', '필터 해제')}
+                            title={t('performerFilter.clearFilter', 'Clear filter')}
+                            aria-label={t('performerFilter.clearFilter', 'Clear filter')}
                         >
                             <X className="w-3.5 h-3.5" />
                         </button>

@@ -136,7 +136,7 @@ export default function UserProfile() {
                                 onClick={() => handleSelectMyAction(GetEventsMyAction.bookmarked)}
                             >
                                 <Bookmark className={cn('mr-2 h-4 w-4', isBookmarkedActive && 'fill-current')} />
-                                <span>{t('profile.bookmarkedEvents', '북마크한 이벤트')}</span>
+                                <span>{t('profile.bookmarkedEvents', 'Bookmarked Events')}</span>
                                 {isBookmarkedActive && <Check className="ml-auto h-4 w-4" />}
                             </Button>
                             <Button
@@ -148,7 +148,7 @@ export default function UserProfile() {
                                 onClick={() => handleSelectMyAction(GetEventsMyAction.attending)}
                             >
                                 <UserCheck className="mr-2 h-4 w-4" />
-                                <span>{t('profile.participatedEvents', '참가한 이벤트')}</span>
+                                <span>{t('profile.participatedEvents', 'Participated Events')}</span>
                                 {isAttendingActive && <Check className="ml-auto h-4 w-4" />}
                             </Button>
                             <Button
@@ -160,7 +160,7 @@ export default function UserProfile() {
                                 onClick={handleSelectFollowingArtists}
                             >
                                 <Heart className={cn('mr-2 h-4 w-4', isFollowingArtistsActive && 'fill-current')} />
-                                <span>{t('profile.followingArtists', '팔로우한 출연자')}</span>
+                                <span>{t('profile.followingArtists', 'Followed Performers')}</span>
                                 {isFollowingArtistsActive && <Check className="ml-auto h-4 w-4" />}
                             </Button>
                         </div>
@@ -168,7 +168,7 @@ export default function UserProfile() {
                         <div className="flex flex-col gap-1">
                             <Button variant="ghost" className="w-full justify-start text-sm h-9 px-2 text-foreground" onClick={handleOpenSettings}>
                                 <UserCog className="mr-2 h-4 w-4" />
-                                {t('profile.editTitle', '회원정보 수정')}
+                                {t('profile.editTitle', 'Edit Profile')}
                             </Button>
                             <Button variant="ghost" className="w-full justify-start text-sm h-9 px-2 text-red-500 dark:text-red-400 hover:text-red-600 dark:hover:text-red-300 hover:bg-red-500/10 dark:hover:bg-red-400/20" onClick={handleLogout}>
                                 <LogOut className="mr-2 h-4 w-4" />

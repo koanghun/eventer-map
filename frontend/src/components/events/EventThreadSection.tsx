@@ -89,10 +89,10 @@ export default function EventThreadSection({ eventId }: EventThreadSectionProps)
         <section className="border-t border-border/50 pt-3.5" aria-labelledby="event-thread-title">
             <h3 id="event-thread-title" className="font-bold text-sm text-foreground mb-1 flex items-center gap-1.5">
                 <MessageSquare className="w-4 h-4 text-primary" />
-                {t('eventDetail.thread.title', '스레드')}
+                {t('eventDetail.thread.title', 'Threads')}
             </h3>
             <p className="text-xs text-muted-foreground mb-2.5">
-                {t('eventDetail.thread.description', '추천을 많이 받은 스레드가 위에 표시됩니다.')}
+                {t('eventDetail.thread.description', 'Threads with the most recommendations are shown first.')}
             </p>
 
             <ThreadComposer
@@ -105,18 +105,18 @@ export default function EventThreadSection({ eventId }: EventThreadSectionProps)
                 {threadsQuery.isLoading ? (
                     <div className="flex items-center justify-center py-8 text-sm text-muted-foreground">
                         <Loader2 className="w-4 h-4 mr-2 animate-spin" />
-                        {t('eventDetail.thread.loading', '스레드를 불러오는 중...')}
+                        {t('eventDetail.thread.loading', 'Loading threads...')}
                     </div>
                 ) : threadsQuery.isError ? (
                     <div className="flex flex-col items-center gap-2 py-6 text-sm text-muted-foreground">
-                        {t('eventDetail.thread.loadFailed', '스레드를 불러오지 못했습니다.')}
+                        {t('eventDetail.thread.loadFailed', 'Failed to load threads.')}
                         <Button type="button" variant="outline" size="sm" onClick={() => threadsQuery.refetch()}>
-                            {t('eventDetail.thread.retry', '다시 시도')}
+                            {t('eventDetail.thread.retry', 'Retry')}
                         </Button>
                     </div>
                 ) : threads.length === 0 ? (
                     <div className="bg-muted/20 border border-dashed border-border/80 rounded-xl py-8 px-4 text-center text-sm text-muted-foreground">
-                        {t('eventDetail.thread.empty', '아직 스레드가 없습니다. 첫 번째 정보를 공유해 보세요!')}
+                        {t('eventDetail.thread.empty', 'No threads yet. Be the first to share some info!')}
                     </div>
                 ) : (
                     <>
@@ -142,7 +142,7 @@ export default function EventThreadSection({ eventId }: EventThreadSectionProps)
                                 onClick={() => threadsQuery.fetchNextPage()}
                             >
                                 {threadsQuery.isFetchingNextPage && <Loader2 className="w-4 h-4 animate-spin" />}
-                                {t('eventDetail.thread.loadMore', '더 보기')}
+                                {t('eventDetail.thread.loadMore', 'Load more')}
                             </Button>
                         )}
                     </>
@@ -173,10 +173,10 @@ function ThreadComposer({ eventId, isAuthenticated, threadsQueryKey }: ThreadCom
                     const [first, ...rest] = old.pages;
                     return { ...old, pages: [{ ...first, threads: [created, ...first.threads] }, ...rest] };
                 });
-                toast.success(t('eventDetail.thread.created', '스레드가 등록되었습니다.'));
+                toast.success(t('eventDetail.thread.created', 'Thread posted.'));
             },
             onError: (err) => {
-                toast.apiError(err, t('eventDetail.thread.createFailed', '스레드 등록에 실패했습니다.'));
+                toast.apiError(err, t('eventDetail.thread.createFailed', 'Failed to post thread.'));
             },
         },
     });
@@ -184,7 +184,7 @@ function ThreadComposer({ eventId, isAuthenticated, threadsQueryKey }: ThreadCom
     if (!isAuthenticated) {
         return (
             <div className="rounded-xl border border-border/60 bg-muted/20 px-4 py-3 text-sm text-muted-foreground">
-                {t('eventDetail.thread.loginToWrite', '로그인 후 스레드를 작성할 수 있습니다.')}
+                {t('eventDetail.thread.loginToWrite', 'Log in to write a thread.')}
             </div>
         );
     }
@@ -207,9 +207,9 @@ function ThreadComposer({ eventId, isAuthenticated, threadsQueryKey }: ThreadCom
                 onChange={(e) => setContent(e.target.value)}
                 placeholder={t(
                     'eventDetail.thread.placeholder',
-                    '이벤트에 대한 추가 정보나 의견을 자유롭게 남겨주세요. (예: 굿즈 판매 시간, 입장 팁, 후기)',
+                    'Share extra info or your thoughts about this event. (e.g. merch sale times, entry tips, reviews)',
                 )}
-                aria-label={t('eventDetail.thread.placeholder', '스레드 내용')}
+                aria-label={t('eventDetail.thread.placeholder', 'Share extra info or your thoughts about this event. (e.g. merch sale times, entry tips, reviews)')}
                 maxLength={MAX_CONTENT_LENGTH}
                 rows={3}
                 className="resize-none"
@@ -224,7 +224,7 @@ function ThreadComposer({ eventId, isAuthenticated, threadsQueryKey }: ThreadCom
                 </span>
                 <Button type="submit" size="sm" disabled={!canSubmit}>
                     {createMutation.isPending && <Loader2 className="w-4 h-4 animate-spin" />}
-                    {t('eventDetail.thread.submit', '등록')}
+                    {t('eventDetail.thread.submit', 'Post')}
                 </Button>
             </div>
         </form>
@@ -267,7 +267,7 @@ function ThreadItem({ thread, isBest, isAuthenticated, threadsQueryKey, dateLoca
             if (context?.previous) {
                 queryClient.setQueryData(threadsQueryKey, context.previous);
             }
-            toast.apiError(err, t('eventDetail.thread.recommendFailed', '추천 처리에 실패했습니다.'));
+            toast.apiError(err, t('eventDetail.thread.recommendFailed', 'Failed to update recommendation.'));
         },
         onSuccess: (result: { recommended: boolean; recommendCount: number }) => {
             // 서버가 반환한 확정 값으로 보정
@@ -295,18 +295,18 @@ function ThreadItem({ thread, isBest, isAuthenticated, threadsQueryKey, dateLoca
                 queryClient.setQueryData<ThreadPages>(threadsQueryKey, (old) =>
                     updateThreadInPages(old, thread.id, () => null),
                 );
-                toast.success(t('eventDetail.thread.deleted', '스레드가 삭제되었습니다.'));
+                toast.success(t('eventDetail.thread.deleted', 'Thread deleted.'));
             },
             onError: (err) => {
                 setConfirmingDelete(false);
-                toast.apiError(err, t('eventDetail.thread.deleteFailed', '스레드 삭제에 실패했습니다.'));
+                toast.apiError(err, t('eventDetail.thread.deleteFailed', 'Failed to delete thread.'));
             },
         },
     });
 
     const handleRecommend = () => {
         if (!isAuthenticated) {
-            toast.info(t('auth.loginRequired', '로그인이 필요합니다'));
+            toast.info(t('auth.loginRequired', 'Login is required'));
             return;
         }
         if (thread.isMine || isRecommendPending) return;
@@ -321,7 +321,7 @@ function ThreadItem({ thread, isBest, isAuthenticated, threadsQueryKey, dateLoca
     const relativeTime = isValid(createdAt)
         ? formatDistanceToNow(createdAt, { addSuffix: true, locale: dateLocale })
         : '';
-    const authorName = thread.author?.displayName || t('eventDetail.thread.unknownAuthor', '탈퇴한 사용자');
+    const authorName = thread.author?.displayName || t('eventDetail.thread.unknownAuthor', 'Deleted user');
 
     return (
         <li
@@ -342,7 +342,7 @@ function ThreadItem({ thread, isBest, isAuthenticated, threadsQueryKey, dateLoca
                 </span>
                 {thread.isMine && (
                     <span className="rounded-full bg-secondary px-1.5 py-0.5 text-[10px] text-secondary-foreground shrink-0">
-                        {t('eventDetail.thread.mine', '내 글')}
+                        {t('eventDetail.thread.mine', 'Mine')}
                     </span>
                 )}
                 {relativeTime && (
@@ -363,10 +363,10 @@ function ThreadItem({ thread, isBest, isAuthenticated, threadsQueryKey, dateLoca
                     aria-pressed={thread.isRecommended}
                     title={
                         thread.isMine
-                            ? t('eventDetail.thread.cannotRecommendOwn', '본인 스레드는 추천할 수 없습니다')
+                            ? t('eventDetail.thread.cannotRecommendOwn', 'You can\'t recommend your own thread')
                             : thread.isRecommended
-                                ? t('eventDetail.thread.unrecommend', '추천 취소')
-                                : t('eventDetail.thread.recommend', '추천')
+                                ? t('eventDetail.thread.unrecommend', 'Remove recommendation')
+                                : t('eventDetail.thread.recommend', 'Recommend')
                     }
                     className={cn(
                         'inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-semibold transition-colors',
@@ -384,7 +384,7 @@ function ThreadItem({ thread, isBest, isAuthenticated, threadsQueryKey, dateLoca
                     (confirmingDelete ? (
                         <div className="flex items-center gap-1.5 text-xs">
                             <span className="text-muted-foreground">
-                                {t('eventDetail.thread.confirmDelete', '삭제할까요?')}
+                                {t('eventDetail.thread.confirmDelete', 'Delete this?')}
                             </span>
                             <Button
                                 type="button"
@@ -395,7 +395,7 @@ function ThreadItem({ thread, isBest, isAuthenticated, threadsQueryKey, dateLoca
                                 onClick={() => deleteMutation.mutate({ threadId: thread.id })}
                             >
                                 {deleteMutation.isPending && <Loader2 className="w-3 h-3 animate-spin" />}
-                                {t('buttons.delete', '삭제')}
+                                {t('buttons.delete', 'Delete')}
                             </Button>
                             <Button
                                 type="button"
@@ -405,7 +405,7 @@ function ThreadItem({ thread, isBest, isAuthenticated, threadsQueryKey, dateLoca
                                 disabled={deleteMutation.isPending}
                                 onClick={() => setConfirmingDelete(false)}
                             >
-                                {t('buttons.cancel', '취소')}
+                                {t('buttons.cancel', 'Cancel')}
                             </Button>
                         </div>
                     ) : (
@@ -413,10 +413,10 @@ function ThreadItem({ thread, isBest, isAuthenticated, threadsQueryKey, dateLoca
                             type="button"
                             onClick={() => setConfirmingDelete(true)}
                             className="inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-destructive transition-colors"
-                            aria-label={t('eventDetail.thread.delete', '스레드 삭제')}
+                            aria-label={t('eventDetail.thread.delete', 'Delete thread')}
                         >
                             <Trash2 className="w-3.5 h-3.5" />
-                            {t('buttons.delete', '삭제')}
+                            {t('buttons.delete', 'Delete')}
                         </button>
                     ))}
             </div>

@@ -174,7 +174,7 @@ export default function EventDetailPane({
                 rollbackEventActionContext(targetEventId, context);
                 toast.apiError(
                     err,
-                    t('eventDetail.action.updateFailed', '이벤트 상태 변경에 실패했습니다.')
+                    t('eventDetail.action.updateFailed', 'Failed to update event status.')
                 );
             },
             onSettled: (_data, _error, { eventId: targetEventId }) => {
@@ -241,11 +241,11 @@ export default function EventDetailPane({
                 rollbackEventActionContext(targetEventId, context);
                 toast.apiError(
                     err,
-                    t('eventDetail.rating.failed', '평점 등록에 실패했습니다.')
+                    t('eventDetail.rating.failed', 'Failed to submit rating.')
                 );
             },
             onSuccess: () => {
-                toast.success(t('eventDetail.rating.success', '평점이 등록되었습니다.'));
+                toast.success(t('eventDetail.rating.success', 'Rating submitted successfully.'));
             },
             onSettled: (_data, _error, { eventId: targetEventId }) => {
                 invalidateEventActionQueries(targetEventId);
@@ -288,11 +288,11 @@ export default function EventDetailPane({
                 rollbackEventActionContext(targetEventId, context);
                 toast.apiError(
                     err,
-                    t('eventDetail.rating.deleteFailed', '평점 삭제에 실패했습니다.')
+                    t('eventDetail.rating.deleteFailed', 'Failed to delete rating.')
                 );
             },
             onSuccess: () => {
-                toast.success(t('eventDetail.rating.deleted', '평점이 삭제되었습니다.'));
+                toast.success(t('eventDetail.rating.deleted', 'Rating deleted.'));
             },
             onSettled: (_data, _error, { eventId: targetEventId }) => {
                 invalidateEventActionQueries(targetEventId);
@@ -323,12 +323,12 @@ export default function EventDetailPane({
 
     const handleRate = (score: number) => {
         if (!isAuthenticated) {
-            toast.info(t('auth.loginRequired', '로그인이 필요합니다'));
+            toast.info(t('auth.loginRequired', 'Login is required'));
             return;
         }
         if (!isAttending) {
             toast.info(
-                t('eventDetail.rating.attendeeOnly', '이벤트에 참가한 상태에서만 평점을 등록할 수 있습니다.')
+                t('eventDetail.rating.attendeeOnly', 'Only attendees can rate this event.')
             );
             return;
         }
@@ -342,7 +342,7 @@ export default function EventDetailPane({
 
     const handleDeleteRating = () => {
         if (!isAuthenticated) {
-            toast.info(t('auth.loginRequired', '로그인이 필요합니다'));
+            toast.info(t('auth.loginRequired', 'Login is required'));
             return;
         }
         if (!eventId || isRatingPending) return;
@@ -352,7 +352,7 @@ export default function EventDetailPane({
 
     const handleCycleAction = () => {
         if (!isAuthenticated) {
-            toast.info(t('auth.loginRequired', '로그인이 필요합니다'));
+            toast.info(t('auth.loginRequired', 'Login is required'));
             return;
         }
         if (!eventId || actionMutation.isPending) return;
@@ -408,13 +408,13 @@ export default function EventDetailPane({
                     size="icon"
                     onClick={clearSelection}
                     className="rounded-full w-9 h-9 md:w-7 md:h-7 hover:bg-muted shrink-0"
-                    title={t('buttons.back', '뒤로가기')}
-                    aria-label={t('buttons.back', '뒤로가기')}
+                    title={t('buttons.back', 'Back')}
+                    aria-label={t('buttons.back', 'Back')}
                 >
                     <ArrowLeft className="w-4 h-4 text-foreground" />
                 </Button>
                 <h2 className="text-sm font-bold text-foreground truncate flex-1 min-w-0">
-                    {t('eventDetail.title', '이벤트 상세')}
+                    {t('eventDetail.title', 'Event Details')}
                 </h2>
                 {canEdit && onEdit && (
                     <Button
@@ -423,8 +423,8 @@ export default function EventDetailPane({
                         onClick={onEdit}
                         disabled={isDeleting}
                         className="rounded-full w-9 h-9 md:w-7 md:h-7 hover:bg-muted text-muted-foreground hover:text-primary shrink-0"
-                        title={t('buttons.edit', '수정')}
-                        aria-label={t('buttons.edit', '수정')}
+                        title={t('buttons.edit', 'Edit')}
+                        aria-label={t('buttons.edit', 'Edit')}
                     >
                         <Edit2 className="w-3.5 h-3.5" />
                     </Button>
@@ -436,8 +436,8 @@ export default function EventDetailPane({
                         onClick={onDelete}
                         disabled={isDeleting}
                         className="rounded-full w-9 h-9 md:w-7 md:h-7 hover:bg-destructive/10 text-muted-foreground hover:text-destructive shrink-0"
-                        title={t('buttons.delete', '삭제')}
-                        aria-label={t('buttons.delete', '삭제')}
+                        title={t('buttons.delete', 'Delete')}
+                        aria-label={t('buttons.delete', 'Delete')}
                     >
                         {isDeleting ? (
                             <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -503,7 +503,7 @@ export default function EventDetailPane({
                                         })
                                     }
                                     className="text-left text-foreground hover:text-primary hover:underline underline-offset-2 transition-colors font-medium min-w-0 break-words cursor-pointer"
-                                    title={t('eventDetail.searchByVenue', '이 공연장으로 검색 (6개월)')}
+                                    title={t('eventDetail.searchByVenue', 'Search by this venue (6 months)')}
                                 >
                                     {venueName}
                                 </button>
@@ -554,7 +554,7 @@ export default function EventDetailPane({
                                                                 })
                                                             }
                                                             className="text-left text-foreground hover:text-primary hover:underline underline-offset-2 transition-colors font-medium min-w-0 break-words cursor-pointer"
-                                                            title={t('eventDetail.searchByArtist', '이 출연자로 검색 (6개월)')}
+                                                            title={t('eventDetail.searchByArtist', 'Search by this performer (6 months)')}
                                                         >
                                                             {label}
                                                         </button>
@@ -605,12 +605,12 @@ export default function EventDetailPane({
                                     {currentStatus === 1 ? (
                                         <>
                                             <Bookmark className="w-2.5 h-2.5 fill-current" />
-                                            {t('eventDetail.action.statusChecked', '체크됨')}
+                                            {t('eventDetail.action.statusChecked', 'Checked')}
                                         </>
                                     ) : (
                                         <>
                                             <UserCheck className="w-2.5 h-2.5" />
-                                            {t('eventDetail.action.statusAttending', '참가중')}
+                                            {t('eventDetail.action.statusAttending', 'Attending')}
                                         </>
                                     )}
                                 </span>
@@ -640,10 +640,10 @@ export default function EventDetailPane({
                                 <RotateCcw className="w-3.5 h-3.5 mr-1.5" />
                             )}
                             {currentStatus === 0
-                                ? t('eventDetail.action.check', '체크')
+                                ? t('eventDetail.action.check', 'Check')
                                 : currentStatus === 1
-                                    ? t('eventDetail.action.attend', '참가')
-                                    : t('eventDetail.action.release', '해제')}
+                                    ? t('eventDetail.action.attend', 'Attend')
+                                    : t('eventDetail.action.release', 'Release')}
                         </Button>
                     </div>
 
@@ -653,7 +653,7 @@ export default function EventDetailPane({
                             <div className="flex items-center gap-2">
                                 <span className="text-[11px] font-bold text-foreground flex items-center gap-1 shrink-0">
                                     <Star className="w-3 h-3 fill-amber-400 text-amber-400" />
-                                    {t('eventDetail.rating.title', '평점')}
+                                    {t('eventDetail.rating.title', 'Rating')}
                                 </span>
                                 <div className="flex items-center gap-0.5">
                                     {[1, 2, 3, 4, 5].map((star) => {
@@ -667,7 +667,7 @@ export default function EventDetailPane({
                                                 onMouseEnter={() => setHoverScore(star)}
                                                 onMouseLeave={() => setHoverScore(null)}
                                                 className="p-0.5 rounded transition-transform focus:outline-none focus-visible:ring-1 focus-visible:ring-primary cursor-pointer hover:scale-125 duration-150"
-                                                title={t('eventDetail.rating.score', { score: star, defaultValue: `${star}점` })}
+                                                title={t('eventDetail.rating.score', { score: star, defaultValue: '{{score}} stars' })}
                                                 aria-label={`${star} stars`}
                                             >
                                                 <Star
@@ -694,7 +694,7 @@ export default function EventDetailPane({
                                     onClick={handleDeleteRating}
                                     className="text-[10px] text-muted-foreground hover:text-destructive underline underline-offset-2 transition-colors cursor-pointer shrink-0"
                                 >
-                                    {t('eventDetail.rating.delete', '평점 삭제')}
+                                    {t('eventDetail.rating.delete', 'Delete Rating')}
                                 </button>
                             )}
                         </div>
