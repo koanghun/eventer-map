@@ -18,7 +18,9 @@
         "moreAvailableHint": "Click 'View all new events' to see all {{count}} events."
     },
     "nav": {
-        "map": "Map"
+        "map": "Map",
+        "list": "List",
+        "detail": "Details"
     },
     "language": {
         "ko": "한국어",

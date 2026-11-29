@@ -18,7 +18,9 @@
         "moreAvailableHint": "全{{count}}件は「すべての新規イベントを確認」から表示できます。"
     },
     "nav": {
-        "map": "地図"
+        "map": "地図",
+        "list": "一覧",
+        "detail": "詳細"
     },
     "language": {
         "ko": "한국어",
@@ -365,14 +367,14 @@
         "fields": {
             "placeSearch": "Google マップ場所検索（自動入力）",
             "placeSearchPlaceholder": "場所を検索すると住所・座標が自動入力されます...",
-            "placeNoResults": "一致する場所が見つかりませんでした。公式名称を直接入力し、右の地図をクリックして位置を選択してください。",
-            "placeSearchError": "場所の検索中にエラーが発生しました。座標を直接入力するか、右の地図をクリックして選択してください。",
+            "placeNoResults": "一致する場所が見つかりませんでした。公式名称を直接入力し、地図をクリックして位置を選択してください。",
+            "placeSearchError": "場所の検索中にエラーが発生しました。座標を直接入力するか、地図をクリックして選択してください。",
             "officialName": "公式名称",
             "officialNamePlaceholder": "会場の公式表記名",
             "address": "住所",
             "addressPlaceholder": "例: 東京都千代田区北の丸公園2-3",
             "coordinates": "座標（緯度 / 経度）",
-            "mapClickHint": "右の地図クリックで選択可能",
+            "mapClickHint": "地図クリックで選択可能",
             "latitudePlaceholder": "緯度（例: 35.6933）",
             "longitudePlaceholder": "経度（例: 139.7498）",
             "capacity": "収容人数（任意）",

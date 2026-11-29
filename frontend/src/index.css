@@ -77,3 +77,12 @@
     @apply bg-background text-foreground;
   }
 }
+
+/* iOS Safari는 16px 미만 입력창에 포커스하면 화면을 확대하므로 터치 기기에서만 키운다 */
+@media (pointer: coarse) {
+  input,
+  select,
+  textarea {
+    font-size: 16px !important;
+  }
+}

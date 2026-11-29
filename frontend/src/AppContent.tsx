@@ -41,20 +41,20 @@ export default function AppContent() {
 
     return (
         <LoadScript googleMapsApiKey={apiKey} libraries={GOOGLE_MAPS_LIBRARIES}>
-            <div className="min-h-screen md:h-screen md:overflow-hidden flex flex-col bg-background text-foreground transition-colors duration-300">
+            <div className="h-screen supports-[height:100dvh]:h-dvh overflow-hidden flex flex-col bg-background text-foreground transition-colors duration-300">
 
-                <header className="sticky top-0 z-50 w-full bg-background/80 backdrop-blur-md border-b border-border shadow-sm px-4 md:px-8 py-3 flex flex-col md:flex-row justify-between items-center gap-4 transition-all duration-300">
-                    <div className="flex-1 flex flex-col md:flex-row items-center gap-2 md:gap-4 text-center md:text-left justify-start">
-                        <div className="flex items-center gap-2">
-                            <MapIcon className="w-6 h-6 text-primary" />
-                            <h1 className="text-xl md:text-2xl font-bold text-primary tracking-tight">
+                <header className="sticky top-0 z-50 w-full bg-background/80 backdrop-blur-md border-b border-border shadow-sm px-3 md:px-8 py-2 md:py-3 flex justify-between items-center gap-2 md:gap-4 transition-all duration-300">
+                    <div className="flex-1 min-w-0 flex items-center gap-2 md:gap-4 justify-start">
+                        <div className="flex items-center gap-1.5 md:gap-2 min-w-0 md:shrink-0">
+                            <MapIcon className="w-6 h-6 text-primary shrink-0 hidden min-[400px]:block" />
+                            <h1 className="text-base md:text-2xl font-bold text-primary tracking-tight truncate">
                                 {t('header.title')}
                             </h1>
-                            <span className="px-2 py-0.5 rounded-full bg-primary/10 text-primary text-[10px] font-bold uppercase tracking-wider mx-2 animate-pulse hidden md:inline-block">
+                            <span className="px-2 py-0.5 rounded-full bg-primary/10 text-primary text-[10px] font-bold uppercase tracking-wider mx-2 animate-pulse hidden lg:inline-block">
                                 Preview
                             </span>
                         </div>
-                        <p className="text-sm text-muted-foreground hidden md:block">{t('header.subtitle')}</p>
+                        <p className="text-sm text-muted-foreground hidden lg:block">{t('header.subtitle')}</p>
                     </div>
 
                     <div className="flex-1 hidden lg:flex justify-center">
@@ -71,11 +71,11 @@ export default function AppContent() {
                         </div>
                     </div>
 
-                    <div className="flex-1 flex items-center justify-end gap-3">
+                    <div className="md:flex-1 shrink-0 flex items-center justify-end gap-1 md:gap-3">
                         <select
                             value={language}
                             onChange={(e) => changeLanguage(e.target.value as 'ko' | 'ja' | 'en' | 'zh')}
-                            className="h-9 px-3 py-1 bg-background border border-input rounded-md text-sm shadow-sm hover:bg-muted focus:outline-none focus:ring-1 focus:ring-ring transition-colors cursor-pointer"
+                            className="h-9 w-[5.5rem] md:w-auto px-1 md:px-3 py-1 bg-background border border-input rounded-md text-sm shadow-sm hover:bg-muted focus:outline-none focus:ring-1 focus:ring-ring transition-colors cursor-pointer"
                         >
                             <option value="ja">{t('language.ja')}</option>
                             <option value="ko">{t('language.ko')}</option>
@@ -103,14 +103,14 @@ export default function AppContent() {
                                     <Button
                                         variant={isAuthPanelOpen ? "default" : "outline"}
                                         size="sm"
-                                        className="rounded-full h-9 px-4"
+                                        className="rounded-full h-9 px-2.5 md:px-4"
                                     >
-                                        <LogIn className="w-4 h-4 mr-2" />
-                                        {t('auth.login', 'Login')}
+                                        <LogIn className="w-4 h-4 min-[360px]:mr-1 md:mr-2" />
+                                        <span className="max-[359px]:sr-only">{t('auth.login', 'Login')}</span>
                                     </Button>
                                 </PopoverTrigger>
                                 <PopoverContent
-                                    className="w-[340px] p-6 bg-popover text-popover-foreground border border-border shadow-xl rounded-2xl mt-2"
+                                    className="w-[340px] p-4 md:p-6 bg-popover text-popover-foreground border border-border shadow-xl rounded-2xl mt-2"
                                     align="end"
                                 >
                                     <AuthPanel onClose={() => setIsAuthPanelOpen(false)} />
@@ -124,7 +124,7 @@ export default function AppContent() {
                     <Route path="/" element={<MapPage />} />
                 </Routes>
 
-                <div className="fixed bottom-4 right-4 z-50 pointer-events-none">
+                <div className="hidden md:block fixed bottom-4 right-4 z-50 pointer-events-none">
                     <DailyVisitCounter />
                 </div>
             </div>

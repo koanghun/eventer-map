@@ -170,4 +170,21 @@ describe('DatePicker quick search buttons', () => {
         fireEvent.mouseUp(window);
         expect(onDateChange).toHaveBeenCalledWith('2026-11-12', '2026-11-14');
     });
+
+    it('extends the range by touch drag and commits once on touchend', () => {
+        const { onDateChange } = renderDatePicker();
+
+        fireEvent.click(screen.getByRole('button', { name: '2026-11-12' }));
+        const day14 = screen.getByTestId('day-14');
+        // jsdom does not implement layout hit testing
+        document.elementFromPoint = jest.fn(() => day14);
+
+        fireEvent.touchStart(screen.getByTestId('day-12'));
+        fireEvent.touchMove(screen.getByTestId('day-12'), { touches: [{ clientX: 1, clientY: 1 }] });
+        // fireEvent returns false when preventDefault() suppressed the synthetic mouse events
+        expect(fireEvent.touchEnd(window)).toBe(false);
+
+        expect(onDateChange).toHaveBeenCalledTimes(1);
+        expect(onDateChange).toHaveBeenCalledWith('2026-11-12', '2026-11-14');
+    });
 });

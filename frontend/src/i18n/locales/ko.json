@@ -18,7 +18,9 @@
         "moreAvailableHint": "전체 목록({{count}}건)은 '전체 신규 이벤트 확인'에서 볼 수 있습니다."
     },
     "nav": {
-        "map": "지도"
+        "map": "지도",
+        "list": "목록",
+        "detail": "상세"
     },
     "language": {
         "ko": "한국어",
@@ -365,14 +367,14 @@
         "fields": {
             "placeSearch": "Google 지도 장소 검색 (자동 입력)",
             "placeSearchPlaceholder": "장소 검색 시 주소·좌표가 자동 입력됩니다...",
-            "placeNoResults": "일치하는 장소를 찾을 수 없습니다. 공식 이름을 직접 입력하고 우측 지도를 클릭해 위치를 선택해주세요.",
-            "placeSearchError": "장소 검색 중 오류가 발생했습니다. 좌표를 직접 입력하거나 우측 지도를 클릭해 선택해주세요.",
+            "placeNoResults": "일치하는 장소를 찾을 수 없습니다. 공식 이름을 직접 입력하고 지도를 클릭해 위치를 선택해주세요.",
+            "placeSearchError": "장소 검색 중 오류가 발생했습니다. 좌표를 직접 입력하거나 지도를 클릭해 선택해주세요.",
             "officialName": "공식 이름",
             "officialNamePlaceholder": "회장 공식 표기명",
             "address": "주소",
             "addressPlaceholder": "예: 東京都千代田区北の丸公園2-3",
             "coordinates": "좌표 (위도 / 경도)",
-            "mapClickHint": "우측 지도 클릭으로 선택 가능",
+            "mapClickHint": "지도 클릭으로 선택 가능",
             "latitudePlaceholder": "위도 (예: 35.6933)",
             "longitudePlaceholder": "경도 (예: 139.7498)",
             "capacity": "수용 인원 (선택)",

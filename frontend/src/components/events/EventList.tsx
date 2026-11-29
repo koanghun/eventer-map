@@ -77,7 +77,7 @@ function EventList({ events, loading, emptyTitle, emptyDescription, onEventEdit,
                                     </h4>
 
                                         {((canEdit && onEventEdit) || (canDelete && onEventDelete)) && (
-                                            <div className="flex items-center gap-1 shrink-0 opacity-0 group-hover:opacity-100 transition-opacity">
+                                            <div className="flex items-center gap-1 shrink-0 [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover:opacity-100 focus-within:opacity-100 transition-opacity">
                                                     { canEdit && onEventEdit && (
                                                         <Button
                                                             variant="ghost"

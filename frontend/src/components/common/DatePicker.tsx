@@ -73,19 +73,31 @@ function DatePicker({ startDate, endDate, onDateChange, onClearDate, allDatesLab
         sDate || eDate ? { from: sDate, to: eDate } : undefined;
     const range = dragRange ?? propRange;
 
-            useWindowEvent('mouseup', () => {
-                if (!dragRef.current.isDragging || !dragRef.current.start) return;
+    const commitDrag = () => {
+        if (!dragRef.current.isDragging || !dragRef.current.start) return;
 
-                const start = dragRef.current.start;
-                const end = dragRef.current.end ?? start;
-                dragRef.current = { isDragging: false, start: null, end: null };
+        const start = dragRef.current.start;
+        const end = dragRef.current.end ?? start;
+        dragRef.current = { isDragging: false, start: null, end: null };
 
-                const from = start <= end ? start : end;
-                const to = start <= end ? end : start;
+        const from = start <= end ? start : end;
+        const to = start <= end ? end : start;
 
-            setDragRange(null);
-            onDateChange(format(from, 'yyyy-MM-dd'), format(to, 'yyyy-MM-dd'));
-        });
+        setDragRange(null);
+        onDateChange(format(from, 'yyyy-MM-dd'), format(to, 'yyyy-MM-dd'));
+    };
+
+    useWindowEvent('mouseup', commitDrag);
+    useWindowEvent('touchend', (e) => {
+        if (!dragRef.current.isDragging) return;
+        // 터치 후 합성되는 mouse 이벤트가 선택을 한 번 더 시작하지 않도록 차단
+        e.preventDefault();
+        commitDrag();
+    });
+    useWindowEvent('touchcancel', () => {
+        dragRef.current = { isDragging: false, start: null, end: null };
+        setDragRange(null);
+    });
 
 const handleDayMouseEnter: DayEventHandler<React.MouseEvent> = (date, modifiers) => {
     if (!dragRef.current.isDragging || !dragRef.current.start || modifiers.disabled) return;
@@ -96,27 +108,46 @@ const handleDayMouseEnter: DayEventHandler<React.MouseEvent> = (date, modifiers)
     setDragRange({ from, to });
 };
 
-const calendarComponents = useMemo(
-    () => ({
+const calendarComponents = useMemo(() => {
+    const startDrag = (date: Date) => {
+        dragRef.current = { isDragging: true, start: date, end: date };
+        setDragRange({ from: date, to: date });
+    };
+
+    // 터치는 시작한 버튼에만 이벤트가 전달되므로 손가락 아래의 날짜를 좌표로 찾는다
+    const extendDragToPoint = (x: number, y: number) => {
+        const { isDragging, start } = dragRef.current;
+        const iso = document.elementFromPoint(x, y)?.closest<HTMLElement>('[data-iso-date]')?.dataset.isoDate;
+        if (!isDragging || !start || !iso) return;
+        const date = parseISO(iso);
+        dragRef.current.end = date;
+        setDragRange(start <= date ? { from: start, to: date } : { from: date, to: start });
+    };
+
+    return {
         DayButton: (props: React.ComponentProps<typeof DayButton>) => (
             <CalendarDayButton
                 {...props}
+                className={cn(props.className, 'touch-none')}
+                data-iso-date={props.modifiers.disabled ? undefined : format(props.day.date, 'yyyy-MM-dd')}
                 onMouseDown={(e) => {
                     props.onMouseDown?.(e);
                     if (e.button !== 0 || props.modifiers.disabled) return;
                     e.preventDefault();
-                    dragRef.current = {
-                        isDragging: true,
-                        start: props.day.date,
-                        end: props.day.date,
-                    };
-                    setDragRange({ from: props.day.date, to: props.day.date });
+                    startDrag(props.day.date);
+                }}
+                onTouchStart={(e) => {
+                    props.onTouchStart?.(e);
+                    if (!props.modifiers.disabled) startDrag(props.day.date);
+                }}
+                onTouchMove={(e) => {
+                    props.onTouchMove?.(e);
+                    extendDragToPoint(e.touches[0].clientX, e.touches[0].clientY);
                 }}
             />
         ),
-    }),
-    []
-);
+    };
+}, []);
 
 const buttonText =
     range?.from && range?.to

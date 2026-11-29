@@ -3,10 +3,11 @@ import { useTranslation } from 'react-i18next';
 import { useSearchParams } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
 import { format, addMonths, parseISO, isValid } from 'date-fns';
-import { Bookmark, Heart, Plus, Sparkles, UserCheck, X } from 'lucide-react';
+import { Bookmark, Heart, Info, List, Map as MapIcon, Plus, Sparkles, UserCheck, X } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useEventStore } from '../store/useEventStore';
 import { toast } from '../store/useToastStore';
+import { cn } from '../lib/utils';
 import { useViewportSupersetSync } from '../hooks/useViewportSupersetSync';
 import { useSanitizePersonalFilterParams } from '../hooks/useSanitizePersonalFilterParams';
 import {
@@ -42,6 +43,7 @@ interface MapSidebarProps {
     selectionSeq: number;
     dismissSeq: number;
     selectedEvent: EventSummary | null;
+    isHiddenOnMobile: boolean;
     startDate: string | undefined;
     today: string;
     isDeleting: boolean;
@@ -67,6 +69,7 @@ function MapSidebar({
     selectionSeq,
     dismissSeq,
     selectedEvent,
+    isHiddenOnMobile,
     startDate,
     today,
     isDeleting,
@@ -124,7 +127,14 @@ function MapSidebar({
     };
 
     return (
-        <aside className="w-full flex md:w-[20%] md:min-h-0 shrink-0 bg-card/50 backdrop-blur-sm border border-border rounded-xl shadow-md flex-col transition-all duration-500 overflow-hidden">
+        <aside
+            className={cn(
+                'w-full flex flex-col shrink-0 md:w-[20%] md:min-w-[280px] md:min-h-0 bg-card/50 backdrop-blur-sm border border-border rounded-xl shadow-md transition-all duration-500 overflow-x-hidden overflow-y-auto',
+                // 모바일: 지도 위를 덮는 패널. display:none 대신 invisible로 스크롤 위치와 폼 상태를 유지한다.
+                'max-md:absolute max-md:inset-0 max-md:z-10 max-md:bg-background max-md:border-0 max-md:rounded-none max-md:shadow-none max-md:transition-none',
+                isHiddenOnMobile && 'max-md:invisible'
+            )}
+        >
             {isFormOpen ? (
                 <EventFormPane
                     key={editingEvent?.id ?? 'new'}
@@ -203,6 +213,7 @@ export default function MapPage() {
     const shouldBypassBounds = isFilteredByEntity || isPersonalFilterMode;
 
     const [dismissSeq, setDismissSeq] = useState(0);
+    const [mobileView, setMobileView] = useState<'map' | 'panel'>('map');
 
     const mapBounds = useEventStore((state) => state.mapBounds);
     const viewportBounds = useEventStore((state) => state.viewportBounds);
@@ -447,7 +458,9 @@ export default function MapPage() {
     };
 
     return (
-        <div className="flex-1 flex flex-col md:flex-row gap-4 p-4 md:p-6 w-full max-w-[2400px] mx-auto md:overflow-hidden md:min-h-0 relative overflow-x-hidden">
+        <div className="flex-1 min-h-0 flex flex-col md:flex-row md:gap-4 md:p-6 w-full max-w-[2400px] mx-auto overflow-hidden">
+            {/* 모바일에서는 지도와 패널을 겹치고, md 이상에서는 좌우로 배치 */}
+            <div className="relative flex-1 min-h-0 md:contents">
             {/* 좌측 사이드바 영역 (기본 목록 / 이벤트 상세 / 이벤트 생성 폼 전환) */}
                     <MapSidebar
                         isAuthenticated={isAuthenticated}
@@ -455,6 +468,7 @@ export default function MapPage() {
                         selectionSeq={selectionSeq}
                         dismissSeq={dismissSeq}
                         selectedEvent={selectedEvent}
+                        isHiddenOnMobile={mobileView === 'map'}
                         startDate={startDate}
                         today={today}
                         isDeleting={deleteEventMutation.isPending}
@@ -511,7 +525,7 @@ export default function MapPage() {
                                 </Button>
                             )}
                         </div>
-                        <div className="flex-1 min-h-[300px] md:min-h-0 overflow-y-auto">
+                        <div className="max-md:shrink-0 md:flex-1 md:min-h-[200px] md:overflow-y-auto">
                             {myActionEnabled && (
                                 <section className="p-3.5 border-b border-border bg-card/80 space-y-2 animate-in fade-in duration-200">
                                     <div className="flex items-center justify-between gap-2">
@@ -659,7 +673,10 @@ export default function MapPage() {
                                     onRetry={() => {
                                         void refetchVenueDetail();
                                     }}
-                                    onCenterMap={(coords) => setMapCenterTarget(coords)}
+                                    onCenterMap={(coords) => {
+                                        setMapCenterTarget(coords);
+                                        setMobileView('map');
+                                    }}
                                     onClear={handleClearEntityFilter}
                                 />
                             )}
@@ -703,7 +720,7 @@ export default function MapPage() {
             />
 
                         {/* 중앙 지도 영역 */}
-                        <main className="flex-1 min-h-[400px] md:min-h-0 bg-card rounded-xl border border-border overflow-hidden shadow-md relative z-0 transition-all duration-500 w-full md:w-[80%]">
+                        <main className="h-full md:h-auto md:flex-1 md:min-w-0 md:min-h-0 bg-card md:rounded-xl md:border md:border-border overflow-hidden md:shadow-md relative z-0 transition-all duration-500 w-full md:w-[80%]">
                             <EventMap
                                 events={isPersonalFilterMode && isEventsPlaceholderData ? [] : filteredEvents}
                                 activeFilterKey={
@@ -720,6 +737,32 @@ export default function MapPage() {
                                 onVenueSelect={handleSearchByVenue}
                             />
                         </main>
-                    </div>
-                );
+            </div>
+
+            <nav className="md:hidden shrink-0 grid grid-cols-2 border-t border-border bg-background pb-[env(safe-area-inset-bottom)]">
+                {(['map', 'panel'] as const).map((view) => {
+                    const Icon = view === 'map' ? MapIcon : selectedEvent ? Info : List;
+                    return (
+                        <button
+                            key={view}
+                            type="button"
+                            aria-pressed={mobileView === view}
+                            onClick={() => setMobileView(view)}
+                            className={cn(
+                                'h-14 flex flex-col items-center justify-center gap-0.5 text-xs font-semibold transition-colors',
+                                mobileView === view ? 'text-primary bg-primary/10' : 'text-muted-foreground'
+                            )}
+                        >
+                            <Icon className="w-5 h-5" />
+                            {view === 'map'
+                                ? t('nav.map', '지도')
+                                : selectedEvent
+                                    ? t('nav.detail', '상세')
+                                    : t('nav.list', '목록')}
+                        </button>
+                    );
+                })}
+            </nav>
+        </div>
+    );
 }

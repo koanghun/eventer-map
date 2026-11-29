@@ -102,7 +102,7 @@ export default function UserProfile() {
         <div className="relative">
             <Popover open={isOpen} onOpenChange={setIsOpen}>
                 <PopoverTrigger asChild>
-                    <button className="flex items-center justify-center w-10 h-10 rounded-full border-2 border-primary overflow-hidden hover:ring-2 hover:ring-primary/30 transition-all focus:outline-none">
+                    <button className="flex items-center justify-center w-9 h-9 md:w-10 md:h-10 rounded-full border-2 border-primary overflow-hidden hover:ring-2 hover:ring-primary/30 transition-all focus:outline-none">
                         <div className="w-full h-full bg-primary/10 text-primary flex items-center justify-center font-bold text-lg">
                             {(user.displayName?.[0] || user.email?.[0] || user.xUsername?.[0] || '?').toUpperCase()}
                         </div>

@@ -595,14 +595,14 @@ function VenueFormPaneContent({
                                         <div className="px-3 py-2 text-xs text-destructive text-center">
                                             {t(
                                                 'venueForm.fields.placeSearchError',
-                                                '장소 검색 중 오류가 발생했습니다. 좌표를 직접 입력하거나 우측 지도를 클릭해 선택해주세요.'
+                                                '장소 검색 중 오류가 발생했습니다. 좌표를 직접 입력하거나 지도를 클릭해 선택해주세요.'
                                             )}
                                         </div>
                                     ) : !isSearchingPlaces ? (
                                         <div className="px-3 py-2 text-xs text-muted-foreground text-center">
                                             {t(
                                                 'venueForm.fields.placeNoResults',
-                                                '일치하는 장소를 찾을 수 없습니다. 공식 이름을 직접 입력하고 우측 지도를 클릭해 위치를 선택해주세요.'
+                                                '일치하는 장소를 찾을 수 없습니다. 공식 이름을 직접 입력하고 지도를 클릭해 위치를 선택해주세요.'
                                             )}
                                         </div>
                                     ) : null}
@@ -673,7 +673,7 @@ function VenueFormPaneContent({
                                     {t('venueForm.fields.coordinates', '좌표 (위도 / 경도)')} <span className="text-destructive">*</span>
                                 </Label>
                                 <span className="text-[10px] text-primary font-medium">
-                                    {t('venueForm.fields.mapClickHint', '우측 지도 클릭으로 선택 가능')}
+                                    {t('venueForm.fields.mapClickHint', '지도 클릭으로 선택 가능')}
                                 </span>
                             </div>
                             <div className="grid grid-cols-2 gap-2">

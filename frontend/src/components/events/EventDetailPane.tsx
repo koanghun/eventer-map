@@ -407,7 +407,7 @@ export default function EventDetailPane({
                     variant="ghost"
                     size="icon"
                     onClick={clearSelection}
-                    className="rounded-full w-7 h-7 hover:bg-muted shrink-0"
+                    className="rounded-full w-9 h-9 md:w-7 md:h-7 hover:bg-muted shrink-0"
                     title={t('buttons.back', '뒤로가기')}
                     aria-label={t('buttons.back', '뒤로가기')}
                 >
@@ -422,7 +422,7 @@ export default function EventDetailPane({
                         size="icon"
                         onClick={onEdit}
                         disabled={isDeleting}
-                        className="rounded-full w-7 h-7 hover:bg-muted text-muted-foreground hover:text-primary shrink-0"
+                        className="rounded-full w-9 h-9 md:w-7 md:h-7 hover:bg-muted text-muted-foreground hover:text-primary shrink-0"
                         title={t('buttons.edit', '수정')}
                         aria-label={t('buttons.edit', '수정')}
                     >
@@ -435,7 +435,7 @@ export default function EventDetailPane({
                         size="icon"
                         onClick={onDelete}
                         disabled={isDeleting}
-                        className="rounded-full w-7 h-7 hover:bg-destructive/10 text-muted-foreground hover:text-destructive shrink-0"
+                        className="rounded-full w-9 h-9 md:w-7 md:h-7 hover:bg-destructive/10 text-muted-foreground hover:text-destructive shrink-0"
                         title={t('buttons.delete', '삭제')}
                         aria-label={t('buttons.delete', '삭제')}
                     >
