@@ -1,5 +1,6 @@
 import { useMemo, useState, useRef, useCallback } from 'react';
 import { GoogleMap, Marker } from '@react-google-maps/api';
+import { useTranslation } from 'react-i18next';
 
 import { useTheme } from '../../context/ThemeContext';
 import SingleEventInfoWindow from './SingleEventInfoWindow';
@@ -168,6 +169,7 @@ interface MapCluster {
 }
 
 function EventClusterMarker({ count, onClick }: { count: number; onClick: () => void }) {
+    const { t } = useTranslation();
     const size = Math.min(72, 44 + String(count).length * 8);
     return (
         <button
@@ -177,7 +179,7 @@ function EventClusterMarker({ count, onClick }: { count: number; onClick: () => 
                 onClick();
             }}
             style={{ width: `${size}px`, height: `${size}px` }}
-            title={`${count}개의 이벤트`}
+            title={t('eventMap.clusterTitle', { count, defaultValue: '{{count}} events' })}
             className="-translate-x-1/2 -translate-y-1/2 rounded-full bg-gradient-to-br from-purple-600 to-indigo-600 text-white font-extrabold text-sm flex items-center justify-center ring-[4px] ring-purple-300/60 border-2 border-white dark:border-slate-800 shadow-xl cursor-pointer select-none transition-transform duration-200 hover:scale-110 hover:z-40 focus:outline-none z-20"
         >
             {count}

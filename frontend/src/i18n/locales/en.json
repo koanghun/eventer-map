@@ -161,6 +161,8 @@
         }
     },
     "eventMap": {
+        "clusterTitle_one": "{{count}} event",
+        "clusterTitle_other": "{{count}} events",
         "groupModal": {
             "title": "{{count}} events at this location"
         }

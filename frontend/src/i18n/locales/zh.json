@@ -206,6 +206,7 @@
         }
     },
     "eventMap": {
+        "clusterTitle": "{{count}} 个活动",
         "groupModal": {
             "title": "此位置有 {{count}} 个活动"
         }

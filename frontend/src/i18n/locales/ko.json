@@ -161,6 +161,7 @@
         }
     },
     "eventMap": {
+        "clusterTitle": "{{count}}개의 이벤트",
         "groupModal": {
             "title": "이 위치에 {{count}}개의 이벤트"
         }
