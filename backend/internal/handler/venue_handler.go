@@ -14,6 +14,17 @@ import (
 	openapi_types "github.com/oapi-codegen/runtime/types"
 )
 
+func respondVenueConflict(w http.ResponseWriter, existing repository.Venue) {
+	RespondJSON(w, http.StatusConflict, VenueConflictError{
+		Error: "Venue already exists",
+		Code:  "VENUE_ALREADY_EXISTS",
+		ExistingVenue: mapVenueSummary(
+			existing.ID, existing.OfficialName, existing.Address, existing.Latitude, existing.Longitude,
+			existing.RatingSum, existing.RatingCount, existing.Status,
+		),
+	})
+}
+
 func mapRepositoryVenue(v *repository.Venue) Venue {
 	id := openapi_types.UUID(v.ID)
 	name := v.OfficialName
@@ -114,6 +125,15 @@ func (s *Server) PostVenues(w http.ResponseWriter, r *http.Request) {
 			RespondError(w, http.StatusForbidden, "User is banned")
 			return
 		}
+		var dupErr *service.VenueAlreadyExistsError
+		if errors.As(err, &dupErr) {
+			respondVenueConflict(w, dupErr.ExistingVenue)
+			return
+		}
+		if errors.Is(err, service.ErrVenueNameRequired) {
+			RespondError(w, http.StatusBadRequest, "officialName is required")
+			return
+		}
 		log.Printf("[PostVenues] CreateVenue error (officialName=%q, authorID=%s): %v", input.OfficialName, input.AuthorID, err)
 		RespondError(w, http.StatusInternalServerError, "Failed to create venue")
 		return
@@ -175,6 +195,12 @@ func (s *Server) PutVenuesVenueId(w http.ResponseWriter, r *http.Request, venueI
 		RespondError(w, http.StatusBadRequest, "Invalid JSON payload")
 		return
 	}
+	// latitude/longitude are required; omitted fields decode as 0, so reject (0,0) rather than overwrite with it.
+	if (req.Latitude == 0 && req.Longitude == 0) ||
+		req.Latitude < -90 || req.Latitude > 90 || req.Longitude < -180 || req.Longitude > 180 {
+		RespondError(w, http.StatusBadRequest, "valid latitude and longitude are required")
+		return
+	}
 	input := service.CreateVenueInput{
 		OfficialName: strings.TrimSpace(req.OfficialName),
 		Latitude:     req.Latitude,
@@ -196,9 +222,12 @@ func (s *Server) PutVenuesVenueId(w http.ResponseWriter, r *http.Request, venueI
 	}
 	updated, err := s.services.Venue.UpdateVenue(r.Context(), uuid.UUID(venueId), input)
 	if err != nil {
+		var dupErr *service.VenueAlreadyExistsError
 		switch {
 		case errors.Is(err, service.ErrUserBanned), errors.Is(err, service.ErrForbidden):
 			RespondError(w, http.StatusForbidden, err.Error())
+		case errors.As(err, &dupErr):
+			respondVenueConflict(w, dupErr.ExistingVenue)
 		case errors.Is(err, sql.ErrNoRows):
 			RespondError(w, http.StatusNotFound, "Venue not found")
 		default:

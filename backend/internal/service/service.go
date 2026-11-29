@@ -56,7 +56,7 @@ func NewServices(repo *repository.Queries, db *sql.DB) *Services {
 		Event:  NewEventService(repo, db),
 		User:   NewUserService(repo),
 		Artist: NewArtistService(repo, uploader),
-		Venue:  NewVenueService(repo),
+		Venue:  NewVenueService(repo, db),
 		Stats:  NewStatsService(repo),
 		Thread: NewThreadService(repo, db),
 		Credit: NewCreditService(repo, db, uploader),

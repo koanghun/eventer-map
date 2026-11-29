@@ -183,6 +183,7 @@ type Venue struct {
 	CreditCount     int32
 	HighCreditSince sql.NullTime
 	LowCreditSince  sql.NullTime
+	NormalizedName  string
 }
 
 type VenueCreditVote struct {

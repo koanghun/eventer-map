@@ -27,7 +27,7 @@ import { toast } from '../../store/useToastStore';
 import { format, parseISO } from 'date-fns';
 import { Popover, PopoverContent, PopoverTrigger } from '../ui/popover';
 import { Calendar } from '../ui/calendar';
-import { cn, isValidEventTime } from '../../lib/utils';
+import { cn, isValidEventTime, normalizeVenueName } from '../../lib/utils';
 import ArtistFormPane from './ArtistFormPane';
 import VenueFormPane from './VenueFormPane';
 import { RelatedLinksInput } from '../common/RelatedLinksInput';
@@ -420,10 +420,20 @@ function EventFormPaneContent({
     const venueResults: VenueSummary[] =
         !isVenueSearchError && Array.isArray(rawVenueResults) ? rawVenueResults : [];
 
-    const hasExactVenueMatch = (venueResults || []).some(
-        (venue) => (venue?.officialName ?? '').trim().toLowerCase() === debouncedVenueQuery.toLowerCase()
-    );
-    const showAddVenueOption = shouldSearchVenues && !isSearchingVenues && !hasExactVenueMatch;
+    const trimmedVenueQuery = venueQuery.trim();
+    const isVenueDebounceSynced = trimmedVenueQuery === debouncedVenueQuery;
+    const normalizedDebouncedVenueQuery = normalizeVenueName(debouncedVenueQuery);
+    const hasExactVenueMatch =
+        normalizedDebouncedVenueQuery.length > 0 &&
+        (venueResults || []).some(
+            (venue) => normalizeVenueName(venue?.officialName ?? '') === normalizedDebouncedVenueQuery
+        );
+    const showAddVenueOption =
+        shouldSearchVenues &&
+        isVenueDebounceSynced &&
+        !isSearchingVenues &&
+        !isVenueSearchError &&
+        !hasExactVenueMatch;
     const totalVenueDropdownOptions = venueResults.length + (showAddVenueOption ? 1 : 0);
 
     // 2. Artist Autocomplete Query
@@ -508,7 +518,7 @@ function EventFormPaneContent({
         setIsCreatingVenue(true);
     };
 
-    const handleVenueCreated = (created: Venue) => {
+    const handleVenueCreated = (created: Venue | VenueSummary) => {
         if (created.id) {
             const officialName = created.officialName ?? '';
             const summary: VenueSummary = {
@@ -527,6 +537,9 @@ function EventFormPaneContent({
     };
 
     const handleVenueKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
+        if (isVenueComposing || e.nativeEvent.isComposing || e.keyCode === 229) {
+            return;
+        }
         if (!isVenueDropdownOpen || totalVenueDropdownOptions === 0) {
             if (e.key === 'Escape') {
                 setIsVenueDropdownOpen(false);
@@ -945,7 +958,11 @@ function EventFormPaneContent({
                                         }
                                     }}
                                     onCompositionStart={() => setIsVenueComposing(true)}
-                                    onCompositionEnd={() => setIsVenueComposing(false)}
+                                    onCompositionEnd={(e) => {
+                                        setIsVenueComposing(false);
+                                        handleVenueInputChange(e.currentTarget.value);
+                                    }}
+                                    onBlur={() => setIsVenueComposing(false)}
                                     onKeyDown={handleVenueKeyDown}
                                     placeholder={t('event.fields.venuePlaceholder', '회장 이름 검색...')}
                                     autoComplete="off"
@@ -986,7 +1003,7 @@ function EventFormPaneContent({
                                                 {t('buttons.retry', '다시 시도')}
                                             </button>
                                         </div>
-                                    ) : !isSearchingVenues && venueResults.length === 0 ? (
+                                    ) : !isSearchingVenues && isVenueDebounceSynced && venueResults.length === 0 ? (
                                         <div className="px-2.5 py-1.5 text-[11px] text-muted-foreground border-b border-border/50">
                                             {t('event.fields.venueNoResults', '일치하는 등록된 회장이 없습니다.')}
                                         </div>

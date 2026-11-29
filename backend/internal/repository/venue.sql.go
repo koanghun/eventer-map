@@ -17,7 +17,7 @@ const approveVenue = `-- name: ApproveVenue :one
 UPDATE venues
 SET status = 'APPROVED', high_credit_since = NULL, low_credit_since = NULL, updated_at = NOW()
 WHERE id = $1
-RETURNING id, official_name, google_map_id, address, latitude, longitude, related_links, capacity, rating_sum, rating_count, status, author_id, created_at, updated_at, credit_score, credit_count, high_credit_since, low_credit_since
+RETURNING id, official_name, google_map_id, address, latitude, longitude, related_links, capacity, rating_sum, rating_count, status, author_id, created_at, updated_at, credit_score, credit_count, high_credit_since, low_credit_since, normalized_name
 `
 
 func (q *Queries) ApproveVenue(ctx context.Context, id uuid.UUID) (Venue, error) {
@@ -42,6 +42,7 @@ func (q *Queries) ApproveVenue(ctx context.Context, id uuid.UUID) (Venue, error)
 		&i.CreditCount,
 		&i.HighCreditSince,
 		&i.LowCreditSince,
+		&i.NormalizedName,
 	)
 	return i, err
 }
@@ -62,7 +63,7 @@ func (q *Queries) CheckVenueInEvent(ctx context.Context, venueID uuid.NullUUID) 
 const createVenue = `-- name: CreateVenue :one
 INSERT INTO venues (official_name, google_map_id, address, latitude, longitude, related_links, capacity, status, author_id)
 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
-RETURNING id, official_name, google_map_id, address, latitude, longitude, related_links, capacity, rating_sum, rating_count, status, author_id, created_at, updated_at, credit_score, credit_count, high_credit_since, low_credit_since
+RETURNING id, official_name, google_map_id, address, latitude, longitude, related_links, capacity, rating_sum, rating_count, status, author_id, created_at, updated_at, credit_score, credit_count, high_credit_since, low_credit_since, normalized_name
 `
 
 type CreateVenueParams struct {
@@ -109,6 +110,7 @@ func (q *Queries) CreateVenue(ctx context.Context, arg CreateVenueParams) (Venue
 		&i.CreditCount,
 		&i.HighCreditSince,
 		&i.LowCreditSince,
+		&i.NormalizedName,
 	)
 	return i, err
 }
@@ -123,8 +125,58 @@ func (q *Queries) DeleteVenue(ctx context.Context, id uuid.UUID) error {
 	return err
 }
 
+const findDuplicateVenue = `-- name: FindDuplicateVenue :one
+SELECT v.id, v.official_name, v.google_map_id, v.address, v.latitude, v.longitude, v.related_links, v.capacity, v.rating_sum, v.rating_count, v.status, v.author_id, v.created_at, v.updated_at, v.credit_score, v.credit_count, v.high_credit_since, v.low_credit_since, v.normalized_name
+FROM venues v
+WHERE
+    v.status != 'REJECTED'
+    AND ($1::uuid IS NULL OR v.id != $1::uuid)
+    -- NULLIF turns an empty key into NULL so it never matches; plain equalities keep both indexes usable.
+    AND (
+        v.normalized_name = NULLIF(regexp_replace(LOWER(normalize($2::text, NFKC)), '[[:space:]]+', '', 'g'), '')
+        OR v.google_map_id = NULLIF($3::varchar, '')
+    )
+ORDER BY
+    CASE WHEN v.status = 'APPROVED' THEN 0 ELSE 1 END,
+    v.created_at ASC
+LIMIT 1
+`
+
+type FindDuplicateVenueParams struct {
+	ExcludeID    uuid.NullUUID
+	OfficialName string
+	GoogleMapID  string
+}
+
+func (q *Queries) FindDuplicateVenue(ctx context.Context, arg FindDuplicateVenueParams) (Venue, error) {
+	row := q.db.QueryRowContext(ctx, findDuplicateVenue, arg.ExcludeID, arg.OfficialName, arg.GoogleMapID)
+	var i Venue
+	err := row.Scan(
+		&i.ID,
+		&i.OfficialName,
+		&i.GoogleMapID,
+		&i.Address,
+		&i.Latitude,
+		&i.Longitude,
+		pq.Array(&i.RelatedLinks),
+		&i.Capacity,
+		&i.RatingSum,
+		&i.RatingCount,
+		&i.Status,
+		&i.AuthorID,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.CreditScore,
+		&i.CreditCount,
+		&i.HighCreditSince,
+		&i.LowCreditSince,
+		&i.NormalizedName,
+	)
+	return i, err
+}
+
 const getVenue = `-- name: GetVenue :one
-SELECT id, official_name, google_map_id, address, latitude, longitude, related_links, capacity, rating_sum, rating_count, status, author_id, created_at, updated_at, credit_score, credit_count, high_credit_since, low_credit_since FROM venues
+SELECT id, official_name, google_map_id, address, latitude, longitude, related_links, capacity, rating_sum, rating_count, status, author_id, created_at, updated_at, credit_score, credit_count, high_credit_since, low_credit_since, normalized_name FROM venues
 WHERE id = $1 LIMIT 1
 `
 
@@ -150,11 +202,29 @@ func (q *Queries) GetVenue(ctx context.Context, id uuid.UUID) (Venue, error) {
 		&i.CreditCount,
 		&i.HighCreditSince,
 		&i.LowCreditSince,
+		&i.NormalizedName,
 	)
 	return i, err
 }
 
+const lockVenueRegistration = `-- name: LockVenueRegistration :exec
+SELECT pg_advisory_xact_lock(hashtext($1::text))
+`
+
+func (q *Queries) LockVenueRegistration(ctx context.Context, lockKey string) error {
+	_, err := q.db.ExecContext(ctx, lockVenueRegistration, lockKey)
+	return err
+}
+
 const searchVenues = `-- name: SearchVenues :many
+WITH search_term AS (
+    SELECT
+        t.term,
+        replace(replace(replace(t.term, '\', '\\'), '%', '\%'), '_', '\_') AS escaped
+    FROM (
+        SELECT regexp_replace(LOWER(normalize($2::text, NFKC)), '[[:space:]]+', '', 'g') AS term
+    ) t
+)
 SELECT
     v.id,
     v.official_name,
@@ -165,18 +235,25 @@ SELECT
     v.rating_count,
     v.status
 FROM venues v
+CROSS JOIN search_term st
 WHERE
     v.status != 'REJECTED'
-    AND LOWER(v.official_name) LIKE LOWER($1::varchar) || '%'
+    AND st.term != ''
+    AND v.normalized_name LIKE '%' || st.escaped || '%'
 ORDER BY
+    CASE
+        WHEN v.normalized_name = st.term THEN 0
+        WHEN starts_with(v.normalized_name, st.term) THEN 1
+        ELSE 2
+    END,
     CASE WHEN v.status = 'APPROVED' THEN 0 ELSE 1 END,
     v.official_name ASC
-LIMIT $2
+LIMIT $1
 `
 
 type SearchVenuesParams struct {
-	Query string
 	Limit int32
+	Query string
 }
 
 type SearchVenuesRow struct {
@@ -190,8 +267,10 @@ type SearchVenuesRow struct {
 	Status       string
 }
 
+// The term is normalized in SQL with the same expression as the venues.normalized_name generated column,
+// so matching never depends on Go vs. DB locale rules. LIKE metacharacters in the term are escaped.
 func (q *Queries) SearchVenues(ctx context.Context, arg SearchVenuesParams) ([]SearchVenuesRow, error) {
-	rows, err := q.db.QueryContext(ctx, searchVenues, arg.Query, arg.Limit)
+	rows, err := q.db.QueryContext(ctx, searchVenues, arg.Limit, arg.Query)
 	if err != nil {
 		return nil, err
 	}
@@ -234,7 +313,7 @@ SET official_name = COALESCE($1, official_name),
     status = COALESCE($8, status),
     updated_at = NOW()
 WHERE id = $9
-RETURNING id, official_name, google_map_id, address, latitude, longitude, related_links, capacity, rating_sum, rating_count, status, author_id, created_at, updated_at, credit_score, credit_count, high_credit_since, low_credit_since
+RETURNING id, official_name, google_map_id, address, latitude, longitude, related_links, capacity, rating_sum, rating_count, status, author_id, created_at, updated_at, credit_score, credit_count, high_credit_since, low_credit_since, normalized_name
 `
 
 type UpdateVenueParams struct {
@@ -281,6 +360,7 @@ func (q *Queries) UpdateVenue(ctx context.Context, arg UpdateVenueParams) (Venue
 		&i.CreditCount,
 		&i.HighCreditSince,
 		&i.LowCreditSince,
+		&i.NormalizedName,
 	)
 	return i, err
 }

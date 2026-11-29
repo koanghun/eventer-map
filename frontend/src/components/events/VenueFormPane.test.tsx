@@ -7,9 +7,19 @@ import { useEventStore } from '../../store/useEventStore';
 import VenueFormPane from './VenueFormPane';
 
 const mockCreateVenue = jest.fn();
+let mockExistingVenueSearchResponse: {
+    data: Array<{ id?: string; officialName?: string; address?: string; status?: 'PENDING' | 'APPROVED' | 'REJECTED' }>;
+    isFetching: boolean;
+    isError: boolean;
+} = {
+    data: [],
+    isFetching: false,
+    isError: false,
+};
 
 jest.mock('../../api/generated/venues/venues', () => ({
     ...jest.requireActual('../../api/generated/venues/venues'),
+    useGetVenuesSearch: () => mockExistingVenueSearchResponse,
     usePostVenues: () => ({
         mutateAsync: mockCreateVenue,
         isPending: false,
@@ -31,6 +41,7 @@ describe('VenueFormPane', () => {
 
     beforeEach(async () => {
         jest.clearAllMocks();
+        mockExistingVenueSearchResponse = { data: [], isFetching: false, isError: false };
         await i18n.changeLanguage('ko');
         useEventStore.setState({
             isPickingVenueLocation: false,
@@ -44,21 +55,24 @@ describe('VenueFormPane', () => {
         jest.useRealTimers();
     });
 
-    const renderPane = (initialName = '') => {
+    const renderPane = (initialName = '', onCreated = jest.fn()) => {
         const queryClient = new QueryClient({
             defaultOptions: { queries: { retry: false } },
         });
-        return render(
-            <QueryClientProvider client={queryClient}>
-                <I18nextProvider i18n={i18n}>
-                    <VenueFormPane
-                        initialName={initialName}
-                        onBack={jest.fn()}
-                        onCreated={jest.fn()}
-                    />
-                </I18nextProvider>
-            </QueryClientProvider>
-        );
+        return {
+            onCreated,
+            ...render(
+                <QueryClientProvider client={queryClient}>
+                    <I18nextProvider i18n={i18n}>
+                        <VenueFormPane
+                            initialName={initialName}
+                            onBack={jest.fn()}
+                            onCreated={onCreated}
+                        />
+                    </I18nextProvider>
+                </QueryClientProvider>
+            ),
+        };
     };
 
     it('falls back to OpenStreetMap Nominatim when Google Places fails and caches via TanStack Query', async () => {
@@ -282,5 +296,74 @@ describe('VenueFormPane', () => {
         expect(screen.getByLabelText('주소')).toHaveClass('min-w-0');
         expect(screen.getByPlaceholderText(/위도/)).toHaveClass('min-w-0');
         expect(screen.getByPlaceholderText(/경도/)).toHaveClass('min-w-0');
+    });
+
+    it('falls back to NFKC query in searchPlaces when full-width query returns no results', async () => {
+        const fetchMock = jest
+            .fn()
+            .mockResolvedValueOnce({ ok: true, json: async () => [] })
+            .mockResolvedValueOnce({
+                ok: true,
+                json: async () => [
+                    {
+                        place_id: 777,
+                        name: 'Kアリーナ横浜',
+                        display_name: 'K-Arena Yokohama, Nishi, Yokohama',
+                        lat: '35.46421',
+                        lon: '139.63112',
+                    },
+                ],
+            });
+        global.fetch = fetchMock as unknown as typeof fetch;
+
+        renderPane('Ｋアリーナ横浜');
+
+        expect(await screen.findByText('Kアリーナ横浜')).toBeInTheDocument();
+        expect(fetchMock).toHaveBeenCalledTimes(2);
+        expect(decodeURIComponent(String(fetchMock.mock.calls[1][0]))).toContain('Kアリーナ横浜');
+    });
+
+    it('surfaces proactive duplicate match and 409 VENUE_ALREADY_EXISTS so user can select existing venue', async () => {
+        const existingVenue = {
+            id: 'v-karena',
+            officialName: 'Ｋアリーナ横浜',
+            address: 'Yokohama',
+            status: 'APPROVED' as const,
+        };
+
+        // 1. Proactive lookup match
+        mockExistingVenueSearchResponse = {
+            data: [existingVenue],
+            isFetching: false,
+            isError: false,
+        };
+        const { onCreated, unmount } = renderPane('Kアリーナ横浜');
+        expect(screen.getByText('Ｋアリーナ横浜')).toBeInTheDocument();
+        fireEvent.click(screen.getByRole('button', { name: '기존 회장 선택' }));
+        expect(onCreated).toHaveBeenCalledWith(existingVenue);
+        unmount();
+
+        // 2. Backend 409 VENUE_ALREADY_EXISTS conflict recovery
+        mockExistingVenueSearchResponse = { data: [], isFetching: false, isError: false };
+        mockCreateVenue.mockRejectedValueOnce({
+            response: {
+                status: 409,
+                data: {
+                    code: 'VENUE_ALREADY_EXISTS',
+                    error: 'Venue already exists',
+                    existingVenue,
+                },
+            },
+        });
+
+        const { onCreated: onConflictCreated } = renderPane('');
+        fireEvent.change(screen.getByLabelText(/공식 이름/), { target: { value: 'K-Arena' } });
+        fireEvent.change(screen.getByPlaceholderText(/위도/), { target: { value: '35.464' } });
+        fireEvent.change(screen.getByPlaceholderText(/경도/), { target: { value: '139.631' } });
+        fireEvent.click(screen.getByRole('button', { name: '등록하기' }));
+
+        expect(await screen.findByText('Ｋアリーナ横浜')).toBeInTheDocument();
+        fireEvent.click(screen.getByRole('button', { name: '기존 회장 선택' }));
+        expect(onConflictCreated).toHaveBeenCalledWith(existingVenue);
     });
 });

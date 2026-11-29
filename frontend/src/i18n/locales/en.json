@@ -95,7 +95,8 @@
             "X_ALREADY_LINKED": "An X account is already linked.",
             "X_ACCOUNT_MISMATCH": "The authenticated X account does not match your linked account.",
             "CANNOT_UNLINK_LAST_AUTH": "You cannot unlink your last remaining login method. Please add another login method first.",
-            "DUPLICATE_MODIFICATION_REQUEST": "An identical modification request is already pending."
+            "DUPLICATE_MODIFICATION_REQUEST": "An identical modification request is already pending.",
+            "VENUE_ALREADY_EXISTS": "A venue with the same name is already registered."
         },
         "accessDenied": "Access denied.",
         "serverError": "A server error occurred. Please try again later.",
@@ -353,7 +354,9 @@
         "missingFields": "Official venue name and valid latitude/longitude are required. (Click on the map or search a place)",
         "invalidCapacity": "Capacity must be a positive number.",
         "createSuccess": "New venue registered and selected.",
-        "createFail": "Failed to register venue."
+        "createFail": "Failed to register venue.",
+        "duplicateExists": "This venue is already registered. Please select the existing venue.",
+        "useExisting": "Use existing venue"
     },
     "entityInfo": {
         "artistTitle": "Performer Info",

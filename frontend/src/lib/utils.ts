@@ -7,6 +7,10 @@ export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs))
 }
 
+export function normalizeVenueName(value: string): string {
+  return value.normalize('NFKC').toLowerCase().replace(/\s+/g, '');
+}
+
 /**
  * Validate external URLs to allow only http/https protocols and block XSS schemes (e.g. javascript:, data:).
  */

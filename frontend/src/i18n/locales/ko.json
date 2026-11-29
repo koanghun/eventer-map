@@ -95,7 +95,8 @@
             "X_ALREADY_LINKED": "이미 X 계정이 연동되어 있습니다.",
             "X_ACCOUNT_MISMATCH": "현재 계정에 연동된 X 계정과 다른 계정으로 인증되었습니다.",
             "CANNOT_UNLINK_LAST_AUTH": "마지막 로그인 수단은 해제할 수 없습니다. 다른 로그인 수단을 먼저 연동해주세요.",
-            "DUPLICATE_MODIFICATION_REQUEST": "이미 동일한 내용의 수정 요청이 등록되어 있습니다."
+            "DUPLICATE_MODIFICATION_REQUEST": "이미 동일한 내용의 수정 요청이 등록되어 있습니다.",
+            "VENUE_ALREADY_EXISTS": "이미 같은 이름의 회장이 등록되어 있습니다."
         },
         "accessDenied": "접근 권한이 없습니다.",
         "serverError": "서버 오류가 발생했습니다. 잠시 후 다시 시도해주세요.",
@@ -353,7 +354,9 @@
         "missingFields": "회장 공식 이름과 유효한 위도/경도는 필수입니다. (지도를 클릭하거나 장소를 검색해주세요)",
         "invalidCapacity": "수용 인원은 1 이상의 숫자여야 합니다.",
         "createSuccess": "신규 회장이 등록되어 선택되었습니다.",
-        "createFail": "회장 등록에 실패했습니다."
+        "createFail": "회장 등록에 실패했습니다.",
+        "duplicateExists": "이미 등록된 회장입니다. 기존 회장을 선택해주세요.",
+        "useExisting": "기존 회장 선택"
     },
     "entityInfo": {
         "artistTitle": "출연자 정보",

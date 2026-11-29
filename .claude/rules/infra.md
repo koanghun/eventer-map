@@ -1,0 +1,22 @@
+---
+paths:
+  - "backend/template.yaml"
+  - "backend/github-oidc.yaml"
+  - ".github/workflows/*.yml"
+  - "Makefile"
+  - "backend/Makefile"
+  - "scripts/*.sh"
+  - "frontend/nginx.conf"
+---
+
+# Infra / CI rules
+- Never commit `.env` or secrets; never echo secrets in scripts or Actions logs. Sensitive CFN params use `NoEcho: true`.
+- Lambda settings live only in `backend/template.yaml` `Globals.Function`; keep `BuildMethod: makefile` and `BinaryMediaTypes: multipart~1form-data`.
+- `MediaBucket` public read only on `artists/profiles/*`. `OAuthStatesTable`: PAY_PER_REQUEST, key `state_hash`, TTL `expires_at`, SSE; Lambda gets only `PutItem`/`DeleteItem`. `FrontendBucket` fully private behind CloudFront OAC; 403/404 → `200 /index.html`.
+- Least-privilege IAM scoped to stack resources.
+- Adding/renaming/removing a backend env var: update all 6 together — `backend/template.yaml` (Parameters + Environment), `backend/.env.example`, `backend/Makefile` deploy overrides (sam and cfn fallback), `.github/workflows/deploy.yml`, `scripts/check_aws_env.sh`, `scripts/setup_github_secrets.sh` (+ `wiki/AWS_DEPLOYMENT_GUIDE.md` if user-facing).
+- Never deploy a private/loopback DB URL to Lambda (`PROD_DATABASE_URL` overrides `DATABASE_URL`).
+- Keep `ci.yml` and `deploy.yml` gates/tool versions aligned (Go from `backend/go.mod`, `oapi-codegen@v2.8.2`, `sqlc@v1.31.1`, Node 20).
+- S3 caching: hashed assets `max-age=31536000, immutable`; `index.html`/`asset-manifest.json` `no-cache, no-store, must-revalidate`; invalidate only `/index.html` and `/`.
+- Migrations run only from local/LAN (`cd backend && make migrateup`), never from Actions. `scripts/backup-db.sh`/`restore-db.sh` are legacy SQLite; never run them against PostgreSQL.
+- Verify: `bash -n scripts/*.sh`, YAML parse, `cd backend && make build`.

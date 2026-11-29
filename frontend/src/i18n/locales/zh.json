@@ -140,7 +140,8 @@
             "X_ALREADY_LINKED": "已关联 X 账号。",
             "X_ACCOUNT_MISMATCH": "验证的 X 账号与当前关联的账号不一致。",
             "CANNOT_UNLINK_LAST_AUTH": "无法解除最后一个登录方式，请先关联其他登录方式。",
-            "DUPLICATE_MODIFICATION_REQUEST": "已存在相同内容的修改请求。"
+            "DUPLICATE_MODIFICATION_REQUEST": "已存在相同内容的修改请求。",
+            "VENUE_ALREADY_EXISTS": "已存在同名的会场。"
         },
         "accessDenied": "没有访问权限。",
         "serverError": "发生服务器错误，请稍后重试。",
@@ -346,7 +347,9 @@
         "missingFields": "会场官方名称和有效的纬度/经度为必填项。（请点击地图或搜索地点）",
         "invalidCapacity": "容纳人数必须为大于 0 的数字。",
         "createSuccess": "新会场已登录并选中。",
-        "createFail": "会场登录失败。"
+        "createFail": "会场登录失败。",
+        "duplicateExists": "该会场已登录。请选择已有的会场。",
+        "useExisting": "选择已有会场"
     },
     "entityInfo": {
         "artistTitle": "出演者信息",

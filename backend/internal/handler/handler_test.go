@@ -41,13 +41,24 @@ func (c *handlerStubConn) Prepare(string) (driver.Stmt, error) {
 	return nil, errors.New("not implemented")
 }
 func (c *handlerStubConn) Close() error              { return nil }
-func (c *handlerStubConn) Begin() (driver.Tx, error) { return nil, errors.New("not implemented") }
+func (c *handlerStubConn) Begin() (driver.Tx, error) { return &handlerStubTx{}, nil }
+func (c *handlerStubConn) BeginTx(context.Context, driver.TxOptions) (driver.Tx, error) {
+	return &handlerStubTx{}, nil
+}
+func (c *handlerStubConn) ExecContext(context.Context, string, []driver.NamedValue) (driver.Result, error) {
+	return driver.RowsAffected(1), nil
+}
 func (c *handlerStubConn) QueryContext(_ context.Context, query string, args []driver.NamedValue) (driver.Rows, error) {
 	if c.queryFn != nil {
 		return c.queryFn(query, args)
 	}
 	return &handlerStubRows{}, nil
 }
+
+type handlerStubTx struct{}
+
+func (t *handlerStubTx) Commit() error   { return nil }
+func (t *handlerStubTx) Rollback() error { return nil }
 
 type handlerStubRows struct {
 	cols []string
@@ -651,7 +662,7 @@ func TestPostArtistsAndPostVenuesBannedReturns403AndMissingReturns404(t *testing
 	repo := repository.New(db)
 	srv := NewServer(&service.Services{
 		Artist: service.NewArtistService(repo, nil),
-		Venue:  service.NewVenueService(repo),
+		Venue:  service.NewVenueService(repo, db),
 		Event:  service.NewEventService(repo, db),
 	})
 	mux := http.NewServeMux()
@@ -731,6 +742,17 @@ func TestPostArtistsAndPostVenuesBannedReturns403AndMissingReturns404(t *testing
 		}
 	})
 
+	t.Run("PUT venue without latitude/longitude returns 400 instead of moving it to 0,0", func(t *testing.T) {
+		putReq := httptest.NewRequest(http.MethodPut, "/venues/"+uuid.NewString(), strings.NewReader(`{"officialName":"X"}`))
+		putReq.Header.Set("Content-Type", "application/json")
+		putReq.Header.Set("Authorization", "Bearer "+activeToken)
+		putRec := httptest.NewRecorder()
+		h.ServeHTTP(putRec, putReq)
+		if putRec.Code != http.StatusBadRequest {
+			t.Fatalf("PUT /venues/{id} without coordinates: expected 400, got %d (%s)", putRec.Code, putRec.Body.String())
+		}
+	})
+
 	t.Run("PUT non-existent event returns 404", func(t *testing.T) {
 		targetID := uuid.NewString()
 		putReq := newMultipartRequest(t, http.MethodPut, "/events/"+targetID, map[string]string{
@@ -796,5 +818,99 @@ func TestGetUsersMeFollowingEventsNullVenueID(t *testing.T) {
 	}
 	if items[0].VenueId != nil {
 		t.Fatalf("expected nil VenueId for NULL venue_id, got %v", *items[0].VenueId)
+	}
+}
+
+func TestVenueConflictReturns409WithExistingVenue(t *testing.T) {
+	userID := uuid.New()
+	existingID := uuid.New()
+	targetID := uuid.New()
+	now := time.Now().UTC()
+
+	venueRow := func(id uuid.UUID, name, status string) *handlerStubRows {
+		return &handlerStubRows{
+			cols: []string{
+				"id", "official_name", "google_map_id", "address", "latitude", "longitude",
+				"related_links", "capacity", "rating_sum", "rating_count", "status",
+				"author_id", "created_at", "updated_at", "credit_score", "credit_count",
+				"high_credit_since", "low_credit_since", "normalized_name",
+			},
+			data: [][]driver.Value{{
+				id.String(), name, "ChIJ_k_arena", "Kanagawa, Yokohama", float64(35.464), float64(139.631),
+				"{}", nil, float64(0), int64(0), status,
+				userID.String(), now, now, int64(0), int64(0),
+				nil, nil, "kアリーナ横浜",
+			}},
+		}
+	}
+
+	db := sql.OpenDB(&handlerStubConnector{
+		queryFn: func(query string, _ []driver.NamedValue) (driver.Rows, error) {
+			switch {
+			case strings.Contains(query, "FROM users"):
+				return &handlerStubRows{
+					cols: []string{
+						"id", "email", "display_name", "password_hash", "google_id",
+						"is_banned", "created_at", "updated_at", "is_email_verified",
+						"last_artist_feed_checked_at", "role", "x_id", "x_username",
+					},
+					data: [][]driver.Value{{
+						userID.String(), "u@example.com", "tester", nil, nil,
+						false, now, now, true, now, "USER", nil, nil,
+					}},
+				}, nil
+			case strings.Contains(query, "GetVenue"):
+				return venueRow(targetID, "Draft Hall", "PENDING"), nil
+			case strings.Contains(query, "FindDuplicateVenue"):
+				return venueRow(existingID, "Ｋアリーナ横浜", "APPROVED"), nil
+			default:
+				return &handlerStubRows{}, nil
+			}
+		},
+	})
+	defer db.Close()
+
+	repo := repository.New(db)
+	srv := NewServer(&service.Services{
+		Venue: service.NewVenueService(repo, db),
+	})
+	mux := http.NewServeMux()
+	HandlerFromMux(srv, mux)
+	h := middleware.AuthMiddleware(mux)
+	token := signTestAccessToken(t, userID)
+
+	for _, tc := range []struct {
+		name   string
+		method string
+		path   string
+	}{
+		{"POST /venues duplicate returns 409", http.MethodPost, "/venues"},
+		{"PUT /venues/{id} duplicate returns 409", http.MethodPut, "/venues/" + targetID.String()},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			body := `{"officialName":"Kアリーナ横浜","latitude":35.464,"longitude":139.631}`
+			req := httptest.NewRequest(tc.method, tc.path, strings.NewReader(body))
+			req.Header.Set("Content-Type", "application/json")
+			req.Header.Set("Authorization", "Bearer "+token)
+			rec := httptest.NewRecorder()
+			h.ServeHTTP(rec, req)
+
+			if rec.Code != http.StatusConflict {
+				t.Fatalf("expected 409, got %d (%s)", rec.Code, rec.Body.String())
+			}
+			var resp VenueConflictError
+			if err := json.Unmarshal(rec.Body.Bytes(), &resp); err != nil {
+				t.Fatalf("failed to decode 409 body: %v", err)
+			}
+			if resp.Code != "VENUE_ALREADY_EXISTS" {
+				t.Fatalf("expected code VENUE_ALREADY_EXISTS, got %q", resp.Code)
+			}
+			if resp.ExistingVenue.Id == nil || resp.ExistingVenue.Id.String() != existingID.String() {
+				t.Fatalf("expected existingVenue.id=%s, got %v", existingID, resp.ExistingVenue.Id)
+			}
+			if resp.ExistingVenue.OfficialName == nil || *resp.ExistingVenue.OfficialName != "Ｋアリーナ横浜" {
+				t.Fatalf("expected existingVenue.officialName=Ｋアリーナ横浜, got %v", resp.ExistingVenue.OfficialName)
+			}
+		})
 	}
 }

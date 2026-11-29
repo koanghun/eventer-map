@@ -8,6 +8,16 @@ SELECT * FROM venues
 WHERE id = $1 LIMIT 1;
 
 -- name: SearchVenues :many
+-- The term is normalized in SQL with the same expression as the venues.normalized_name generated column,
+-- so matching never depends on Go vs. DB locale rules. LIKE metacharacters in the term are escaped.
+WITH search_term AS (
+    SELECT
+        t.term,
+        replace(replace(replace(t.term, '\', '\\'), '%', '\%'), '_', '\_') AS escaped
+    FROM (
+        SELECT regexp_replace(LOWER(normalize(sqlc.arg('query')::text, NFKC)), '[[:space:]]+', '', 'g') AS term
+    ) t
+)
 SELECT
     v.id,
     v.official_name,
@@ -18,13 +28,39 @@ SELECT
     v.rating_count,
     v.status
 FROM venues v
+CROSS JOIN search_term st
 WHERE
     v.status != 'REJECTED'
-    AND LOWER(v.official_name) LIKE LOWER(sqlc.arg('query')::varchar) || '%'
+    AND st.term != ''
+    AND v.normalized_name LIKE '%' || st.escaped || '%'
 ORDER BY
+    CASE
+        WHEN v.normalized_name = st.term THEN 0
+        WHEN starts_with(v.normalized_name, st.term) THEN 1
+        ELSE 2
+    END,
     CASE WHEN v.status = 'APPROVED' THEN 0 ELSE 1 END,
     v.official_name ASC
 LIMIT sqlc.arg('limit');
+
+-- name: FindDuplicateVenue :one
+SELECT v.*
+FROM venues v
+WHERE
+    v.status != 'REJECTED'
+    AND (sqlc.narg('exclude_id')::uuid IS NULL OR v.id != sqlc.narg('exclude_id')::uuid)
+    -- NULLIF turns an empty key into NULL so it never matches; plain equalities keep both indexes usable.
+    AND (
+        v.normalized_name = NULLIF(regexp_replace(LOWER(normalize(sqlc.arg('official_name')::text, NFKC)), '[[:space:]]+', '', 'g'), '')
+        OR v.google_map_id = NULLIF(sqlc.arg('google_map_id')::varchar, '')
+    )
+ORDER BY
+    CASE WHEN v.status = 'APPROVED' THEN 0 ELSE 1 END,
+    v.created_at ASC
+LIMIT 1;
+
+-- name: LockVenueRegistration :exec
+SELECT pg_advisory_xact_lock(hashtext(sqlc.arg('lock_key')::text));
 
 -- name: UpdateVenue :one
 UPDATE venues

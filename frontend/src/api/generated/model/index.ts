@@ -92,6 +92,7 @@ export * from './userEventActionStatus';
 export * from './userProfile';
 export * from './userProfileRole';
 export * from './venue';
+export * from './venueConflictError';
 export * from './venueInput';
 export * from './venueMyCreditScore';
 export * from './venueStatus';

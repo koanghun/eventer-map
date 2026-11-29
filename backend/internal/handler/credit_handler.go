@@ -150,6 +150,13 @@ func (s *Server) CreateModificationRequest(w http.ResponseWriter, r *http.Reques
 			RespondError(w, http.StatusBadRequest, err.Error())
 		case errors.Is(err, service.ErrDuplicateModification):
 			RespondErrorCode(w, http.StatusConflict, "DUPLICATE_MODIFICATION_REQUEST", err.Error())
+		case errors.Is(err, service.ErrVenueAlreadyExists):
+			var dupErr *service.VenueAlreadyExistsError
+			if errors.As(err, &dupErr) {
+				respondVenueConflict(w, dupErr.ExistingVenue)
+			} else {
+				RespondErrorCode(w, http.StatusConflict, "VENUE_ALREADY_EXISTS", err.Error())
+			}
 		case errors.Is(err, service.ErrUserBanned):
 			RespondError(w, http.StatusForbidden, err.Error())
 		case errors.Is(err, sql.ErrNoRows):
@@ -275,6 +282,13 @@ func (s *Server) ApplyModificationRequest(w http.ResponseWriter, r *http.Request
 		switch {
 		case errors.Is(err, service.ErrModificationAlreadyResolved):
 			RespondError(w, http.StatusBadRequest, err.Error())
+		case errors.Is(err, service.ErrVenueAlreadyExists):
+			var dupErr *service.VenueAlreadyExistsError
+			if errors.As(err, &dupErr) {
+				respondVenueConflict(w, dupErr.ExistingVenue)
+			} else {
+				RespondErrorCode(w, http.StatusConflict, "VENUE_ALREADY_EXISTS", err.Error())
+			}
 		case errors.Is(err, service.ErrUserBanned), errors.Is(err, service.ErrForbidden):
 			RespondError(w, http.StatusForbidden, err.Error())
 		case errors.Is(err, sql.ErrNoRows):

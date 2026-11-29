@@ -95,7 +95,8 @@
             "X_ALREADY_LINKED": "既にXアカウントが連携されています。",
             "X_ACCOUNT_MISMATCH": "連携済みのXアカウントと異なるアカウントで認証されました。",
             "CANNOT_UNLINK_LAST_AUTH": "最後のログイン方法は解除できません。別のログイン方法を先に連携してください。",
-            "DUPLICATE_MODIFICATION_REQUEST": "すでに同じ内容の修正リクエストが登録されています。"
+            "DUPLICATE_MODIFICATION_REQUEST": "すでに同じ内容の修正リクエストが登録されています。",
+            "VENUE_ALREADY_EXISTS": "同じ名前の会場がすでに登録されています。"
         },
         "accessDenied": "アクセス権限がありません。",
         "serverError": "サーバーエラーが発生しました。しばらくしてから再度お試しください。",
@@ -353,7 +354,9 @@
         "missingFields": "会場の公式名称と有効な緯度・経度は必須です。（地図をクリックするか場所を検索してください）",
         "invalidCapacity": "収容人数は1以上の数値で入力してください。",
         "createSuccess": "新規会場が登録され、選択されました。",
-        "createFail": "会場の登録に失敗しました。"
+        "createFail": "会場の登録に失敗しました。",
+        "duplicateExists": "すでに登録されている会場です。既存の会場を選択してください。",
+        "useExisting": "既存の会場を選択"
     },
     "entityInfo": {
         "artistTitle": "出演者情報",

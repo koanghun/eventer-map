@@ -7,19 +7,22 @@ import { Button } from '../ui/button';
 import { Input } from '../ui/input';
 import { Label } from '../ui/label';
 import { ScrollArea } from '../ui/scroll-area';
-import { usePostVenues } from '../../api/generated/venues/venues';
+import { getGetVenuesSearchQueryKey, useGetVenuesSearch, usePostVenues } from '../../api/generated/venues/venues';
 import { useEventStore, type VenueDraftLocation } from '../../store/useEventStore';
 import { toast } from '../../store/useToastStore';
-import { cn } from '../../lib/utils';
+import { cn, normalizeVenueName } from '../../lib/utils';
 import { RelatedLinksInput } from '../common/RelatedLinksInput';
 import { useVenueLocationPickerMode } from '../../hooks/useVenueLocationPickerMode';
 import { useClickOutside } from '../../hooks/useClickOutside';
-import type { Venue, VenueInput } from '../../api/generated/model';
+import type { Venue, VenueInput, VenueSummary } from '../../api/generated/model';
+
+// Prefix of the generated key: invalidates every /venues/search params combination.
+const VENUE_SEARCH_QUERY_KEY_PREFIX = getGetVenuesSearchQueryKey({ query: '' }).slice(0, 1);
 
 interface VenueFormPaneProps {
     initialName: string;
     onBack: () => void;
-    onCreated: (venue: Venue) => void;
+    onCreated: (venue: Venue | VenueSummary) => void;
 }
 
 interface PlaceSearchResult {
@@ -164,17 +167,31 @@ export async function searchPlaces(
         return [];
     }
 
-    // 1차: Google Places / Geocoder 시도
-    const googleItems = await searchPlacesWithGoogle(trimmed);
-    if (signal?.aborted) {
-        return [];
-    }
-    if (googleItems && googleItems.length > 0) {
-        return googleItems;
+    const runSearch = async (searchQuery: string): Promise<PlaceSearchResult[]> => {
+        // 1차: Google Places / Geocoder 시도
+        const googleItems = await searchPlacesWithGoogle(searchQuery);
+        if (signal?.aborted) {
+            return [];
+        }
+        if (googleItems && googleItems.length > 0) {
+            return googleItems;
+        }
+
+        // 2차: Google Places API 미활성화/권한 없음 시 OpenStreetMap Nominatim 폴백
+        return searchPlacesWithNominatim(searchQuery, lang || 'ko', signal);
+    };
+
+    const primaryResults = await runSearch(trimmed);
+    if (primaryResults.length > 0 || signal?.aborted) {
+        return primaryResults;
     }
 
-    // 2차: Google Places API 미활성화/권한 없음 시 OpenStreetMap Nominatim 폴백
-    return searchPlacesWithNominatim(trimmed, lang || 'ko', signal);
+    const nfkcQuery = trimmed.normalize('NFKC').replace(/\s+/g, ' ').trim();
+    if (nfkcQuery && nfkcQuery !== trimmed) {
+        return runSearch(nfkcQuery);
+    }
+
+    return primaryResults;
 }
 
 interface VenueFormLocationHostProps extends VenueFormPaneProps {
@@ -290,12 +307,33 @@ function VenueFormPaneContent({
     });
 
     const [officialName, setOfficialName] = useState(initialName);
+    const [debouncedOfficialName] = useDebounce(officialName.trim(), 300);
+    const [conflictVenue, setConflictVenue] = useState<VenueSummary | null>(null);
     const [capacity, setCapacity] = useState('');
     const [links, setLinks] = useState<string[]>(['']);
 
     const placeContainerRef = useRef<HTMLDivElement>(null);
 
     const { mutateAsync: createVenue, isPending } = usePostVenues();
+
+    const { data: existingVenueCandidates } = useGetVenuesSearch(
+        { query: debouncedOfficialName, limit: 5 },
+        {
+            query: {
+                enabled: debouncedOfficialName.length >= 1,
+                staleTime: 5 * 60 * 1000,
+            },
+        }
+    );
+
+    const normalizedOfficialName = normalizeVenueName(officialName);
+    const matchedExistingVenue: VenueSummary | null =
+        normalizedOfficialName.length > 0 && Array.isArray(existingVenueCandidates)
+            ? existingVenueCandidates.find(
+                (v) => normalizeVenueName(v?.officialName ?? '') === normalizedOfficialName
+            ) ?? null
+            : null;
+    const duplicateVenue = conflictVenue ?? matchedExistingVenue;
 
     useClickOutside(placeContainerRef, () => setIsPlaceDropdownOpen(false));
 
@@ -339,6 +377,7 @@ function VenueFormPaneContent({
         if (place.name) {
             setOfficialName(place.name);
         }
+        setConflictVenue(null);
         setPlaceQuery(place.name);
         setIsPlaceDropdownOpen(false);
         setPlaceHighlight({ query: '', index: -1 });
@@ -347,7 +386,7 @@ function VenueFormPaneContent({
 
     const handlePlaceKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
         if (e.key === 'Enter') {
-            if (isPlaceComposing) return;
+            if (isPlaceComposing || e.nativeEvent.isComposing || e.keyCode === 229) return;
             e.preventDefault();
             if (isPlaceDropdownOpen && placeHighlightedIndex >= 0 && placeHighlightedIndex < placeResults.length) {
                 handleSelectPlace(placeResults[placeHighlightedIndex]);
@@ -433,11 +472,24 @@ function VenueFormPaneContent({
 
         try {
             const created = await createVenue({ data: payload });
-            queryClient.invalidateQueries({ queryKey: ['/venues/search'] });
+            queryClient.invalidateQueries({ queryKey: VENUE_SEARCH_QUERY_KEY_PREFIX });
             queryClient.invalidateQueries({ queryKey: ['/venues'] });
             toast.success(t('venueForm.createSuccess', '신규 회장이 등록되어 선택되었습니다.'));
             onCreated(created);
         } catch (error: any) {
+            const conflictData = error?.response?.data;
+            if (error?.response?.status === 409 && conflictData?.code === 'VENUE_ALREADY_EXISTS') {
+                const existing = conflictData?.existingVenue as VenueSummary | undefined;
+                if (existing?.id) {
+                    setConflictVenue(existing);
+                    queryClient.invalidateQueries({ queryKey: VENUE_SEARCH_QUERY_KEY_PREFIX });
+                }
+                toast.apiError(
+                    error,
+                    t('venueForm.duplicateExists', '이미 등록된 회장입니다. 기존 회장을 선택해주세요.')
+                );
+                return;
+            }
             toast.apiError(error, t('venueForm.createFail', '회장 등록에 실패했습니다.'));
         }
     };
@@ -489,7 +541,13 @@ function VenueFormPaneContent({
                                             }
                                         }}
                                         onCompositionStart={() => setIsPlaceComposing(true)}
-                                        onCompositionEnd={() => setIsPlaceComposing(false)}
+                                        onCompositionEnd={(e) => {
+                                            setIsPlaceComposing(false);
+                                            setPlaceQuery(e.currentTarget.value);
+                                            setIsPlaceDropdownOpen(true);
+                                            setPlaceHighlight({ query: '', index: -1 });
+                                        }}
+                                        onBlur={() => setIsPlaceComposing(false)}
                                         onKeyDown={handlePlaceKeyDown}
                                         placeholder={t(
                                             'venueForm.fields.placeSearchPlaceholder',
@@ -559,11 +617,40 @@ function VenueFormPaneContent({
                             <Input
                                 id="venue-official-name"
                                 value={officialName}
-                                onChange={(e) => setOfficialName(e.target.value)}
+                                onChange={(e) => {
+                                    setOfficialName(e.target.value);
+                                    setConflictVenue(null);
+                                }}
                                 placeholder={t('venueForm.fields.officialNamePlaceholder', '회장 공식 표기명')}
                                 className="h-8 text-xs bg-background border-input"
                                 disabled={isPending}
                             />
+                            {duplicateVenue && (
+                                <div className="mt-1.5 rounded-md border border-amber-500/40 bg-amber-500/10 p-2 text-xs space-y-1.5">
+                                    <div className="font-medium text-foreground">
+                                        {t('venueForm.duplicateExists', '이미 등록된 회장입니다. 기존 회장을 선택해주세요.')}
+                                    </div>
+                                    <div className="flex items-center justify-between gap-2">
+                                        <div className="min-w-0 flex-1">
+                                            <div className="font-semibold truncate">{duplicateVenue.officialName}</div>
+                                            {duplicateVenue.address && (
+                                                <div className="text-[10px] text-muted-foreground truncate">
+                                                    {duplicateVenue.address}
+                                                </div>
+                                            )}
+                                        </div>
+                                        <Button
+                                            type="button"
+                                            size="sm"
+                                            variant="secondary"
+                                            className="h-7 px-2 text-xs shrink-0"
+                                            onClick={() => onCreated(duplicateVenue)}
+                                        >
+                                            {t('venueForm.useExisting', '기존 회장 선택')}
+                                        </Button>
+                                    </div>
+                                </div>
+                            )}
                         </div>
 
                         <div className="space-y-1">

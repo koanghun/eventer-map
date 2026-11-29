@@ -303,7 +303,7 @@ func TestArtistAndVenueMissingEntityReturnsErrNoRowsNotForbidden(t *testing.T) {
 
 	repo := repository.New(db)
 	artistSvc := NewArtistService(repo, nil)
-	venueSvc := NewVenueService(repo)
+	venueSvc := NewVenueService(repo, db)
 
 	if _, err := artistSvc.UpdateArtist(ctx, uuid.New(), CreateArtistInput{
 		OfficialName: "Missing Artist",

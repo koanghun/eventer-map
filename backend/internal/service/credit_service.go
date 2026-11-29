@@ -163,7 +163,17 @@ func (s *CreditService) ProcessSustainedLifecycle(ctx context.Context) error {
 	trustCutoff := sql.NullTime{Time: time.Now().UTC().Add(-SustainedTrustDuration), Valid: true}
 	if highTrustReqs, err := s.repo.ListSustainedHighTrustModificationRequests(ctx, trustCutoff); err == nil {
 		for _, req := range highTrustReqs {
-			_ = s.applyModificationRequest(ctx, req)
+			if err := s.applyModificationRequest(ctx, req); err != nil {
+				if errors.Is(err, ErrVenueAlreadyExists) {
+					// The proposal became unappliable after reaching high trust; drop it like a rejected request.
+					log.Printf("[ProcessSustainedLifecycle] dropping request %s: %v", req.ID, err)
+					if err := s.repo.DeleteModificationRequest(ctx, req.ID); err != nil {
+						log.Printf("[ProcessSustainedLifecycle] DeleteModificationRequest %s error: %v", req.ID, err)
+					}
+					continue
+				}
+				log.Printf("[ProcessSustainedLifecycle] apply modification request %s error: %v", req.ID, err)
+			}
 		}
 	}
 	if lowTrustRows, err := s.repo.DeleteSustainedLowTrustModificationRequests(ctx, trustCutoff); err != nil {
@@ -638,6 +648,9 @@ func (s *CreditService) CreateModificationRequest(ctx context.Context, input Cre
 		if ve.Status != "APPROVED" {
 			return nil, ErrEntityNotOfficial
 		}
+		if err := ensureVenueModificationNoCollision(ctx, s.repo, input.EntityID, input.ProposedData); err != nil {
+			return nil, err
+		}
 	default:
 		return nil, ErrInvalidEntityType
 	}
@@ -947,6 +960,11 @@ func (s *CreditService) VoteModificationRequestTrust(ctx context.Context, reques
 		if updated.Status == "PENDING" && updated.TrustCount >= MinTrustVotes {
 			if updated.TrustScore >= ApplyTrustThreshold {
 				replacedImageURL, err = applyModificationWithQueries(ctx, q, updated)
+				if errors.Is(err, ErrVenueAlreadyExists) {
+					// The proposal became unappliable after creation; drop it like a rejected request.
+					log.Printf("[VoteModificationRequestTrust] dropping request %s: %v", requestID, err)
+					return q.DeleteModificationRequest(ctx, requestID)
+				}
 				if err != nil {
 					return err
 				}
@@ -1228,7 +1246,26 @@ func applyArtistModification(ctx context.Context, q *repository.Queries, artistI
 	return replacedImageURL, err
 }
 
+// ensureVenueModificationNoCollision rejects an officialName change that collides with another venue.
+func ensureVenueModificationNoCollision(ctx context.Context, q *repository.Queries, venueID uuid.UUID, data map[string]interface{}) error {
+	name, ok := data["officialName"].(string)
+	if !ok || strings.TrimSpace(name) == "" {
+		return nil
+	}
+	current, err := q.GetVenue(ctx, venueID)
+	if err != nil {
+		return err
+	}
+	if normalizeVenueName(name) == normalizeVenueName(current.OfficialName) {
+		return nil
+	}
+	return lockAndEnsureNoVenueCollision(ctx, q, uuid.NullUUID{UUID: venueID, Valid: true}, strings.TrimSpace(name), "")
+}
+
 func applyVenueModification(ctx context.Context, q *repository.Queries, venueID uuid.UUID, data map[string]interface{}) error {
+	if err := ensureVenueModificationNoCollision(ctx, q, venueID, data); err != nil {
+		return err
+	}
 	params := repository.UpdateVenueParams{ID: venueID}
 	if v, ok := data["officialName"].(string); ok && strings.TrimSpace(v) != "" {
 		params.OfficialName = sql.NullString{String: strings.TrimSpace(v), Valid: true}

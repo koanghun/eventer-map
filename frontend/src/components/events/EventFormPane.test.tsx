@@ -36,14 +36,21 @@ jest.mock('../../api/generated/modification-requests/modification-requests', () 
     useCreateModificationRequest: () => ({ mutateAsync: jest.fn(), isPending: false }),
 }));
 
+let mockVenueSearchResponse: {
+    data: Array<{ id?: string; officialName?: string; address?: string; status?: 'PENDING' | 'APPROVED' | 'REJECTED' }>;
+    isFetching: boolean;
+    isError: boolean;
+    refetch: jest.Mock;
+} = {
+    data: [],
+    isFetching: false,
+    isError: false,
+    refetch: jest.fn(),
+};
+
 jest.mock('../../api/generated/venues/venues', () => ({
     ...jest.requireActual('../../api/generated/venues/venues'),
-    useGetVenuesSearch: () => ({
-        data: [],
-        isFetching: false,
-        isError: false,
-        refetch: jest.fn(),
-    }),
+    useGetVenuesSearch: () => mockVenueSearchResponse,
 }));
 
 jest.mock('../../api/generated/artists/artists', () => ({
@@ -71,6 +78,12 @@ describe('EventFormPane', () => {
         jest.clearAllMocks();
         sessionStorage.clear();
         mockEventDetailResponse = { data: undefined, isFetching: false };
+        mockVenueSearchResponse = {
+            data: [],
+            isFetching: false,
+            isError: false,
+            refetch: jest.fn(),
+        };
         await i18n.changeLanguage('ko');
     });
 
@@ -231,5 +244,55 @@ describe('EventFormPane', () => {
         expect(screen.getByLabelText('개장 시간')).toHaveClass('min-w-0');
         expect(screen.getByLabelText('개연 시간')).toHaveClass('min-w-0');
         expect(screen.getByLabelText('종연 시간')).toHaveClass('min-w-0');
+    });
+
+    it('treats full-width and half-width venue names as exact match and hides add-venue button', async () => {
+        mockVenueSearchResponse = {
+            data: [{ id: 'v-karena', officialName: 'Ｋアリーナ横浜', address: 'Yokohama', status: 'APPROVED' }],
+            isFetching: false,
+            isError: false,
+            refetch: jest.fn(),
+        };
+
+        renderPane({ editingEvent: null, initialDate: '2026-11-27' });
+
+        const venueInput = screen.getByLabelText('회장');
+        fireEvent.change(venueInput, { target: { value: 'Kアリーナ横浜' } });
+
+        expect(await screen.findByText('Ｋアリーナ横浜')).toBeInTheDocument();
+        expect(screen.queryByText(/회장 추가/)).not.toBeInTheDocument();
+    });
+
+    it('hides add-venue button on search error and ignores Enter during IME composition', async () => {
+        mockVenueSearchResponse = {
+            data: [],
+            isFetching: false,
+            isError: true,
+            refetch: jest.fn(),
+        };
+
+        renderPane({ editingEvent: null, initialDate: '2026-11-27' });
+        const venueInput = screen.getByLabelText('회장') as HTMLInputElement;
+
+        fireEvent.change(venueInput, { target: { value: 'Kアリーナ横浜' } });
+        expect(await screen.findByText(/다시 시도/)).toBeInTheDocument();
+        expect(screen.queryByText(/회장 추가/)).not.toBeInTheDocument();
+
+        // IME composition: Enter while composing must not open VenueFormPane; compositionEnd syncs final text
+        mockVenueSearchResponse = {
+            data: [{ id: 'v-karena', officialName: 'Ｋアリーナ横浜', address: 'Yokohama', status: 'APPROVED' }],
+            isFetching: false,
+            isError: false,
+            refetch: jest.fn(),
+        };
+        fireEvent.compositionStart(venueInput);
+        fireEvent.keyDown(venueInput, { key: 'Enter' });
+        expect(screen.queryByText('신규 회장 등록')).not.toBeInTheDocument();
+
+        fireEvent.compositionEnd(venueInput, { currentTarget: { value: 'Ｋアリーナ横浜' }, target: { value: 'Ｋアリーナ横浜' } });
+        await waitFor(() => {
+            expect(venueInput.value).toBe('Ｋアリーナ横浜');
+        });
+        expect(await screen.findByText('Ｋアリーナ横浜')).toBeInTheDocument();
     });
 });
