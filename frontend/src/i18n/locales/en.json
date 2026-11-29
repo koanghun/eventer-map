@@ -1,8 +1,8 @@
 {
     "header": {
         "title": "Eventer Map",
-        "subtitle": "日付を選択してイベントを確認してください",
-        "themeToggle": "テーマ変更"
+        "subtitle": "Select a date to see events",
+        "themeToggle": "Toggle theme"
     },
     "notifications": {
         "ariaLabel": "New event notifications",
@@ -18,14 +18,16 @@
         "moreAvailableHint": "Click 'View all new events' to see all {{count}} events."
     },
     "nav": {
-        "map": "地図"
+        "map": "Map"
     },
     "language": {
-        "ko": "韓国語",
-        "ja": "日本語"
+        "ko": "한국어",
+        "ja": "日本語",
+        "en": "English",
+        "zh": "中文"
     },
     "datePicker": {
-        "label": "日付選択",
+        "label": "Select Date",
         "allDates": "All dates",
         "quickSearch": {
             "groupLabel": "Quick date selection",
@@ -68,7 +70,30 @@
         "verifyFailed": "Email verification failed.",
         "passwordMismatch": "Passwords do not match.",
         "email": "Email",
-        "nickname": "Nickname"
+        "nickname": "Nickname",
+        "or": "or",
+        "idLabel": "ID (Email)",
+        "passwordLabel": "Password",
+        "passwordPlaceholder": "8+ chars (letters & numbers)",
+        "passwordConfirmLabel": "Confirm Password",
+        "emailLabel": "Email",
+        "nicknameLabel": "Nickname",
+        "nicknamePlaceholder": "Nickname",
+        "signup": "Sign up",
+        "signupSubmit": "Sign up",
+        "findId": "Find ID",
+        "findIdDesc": "Enter the nickname you used to sign up.",
+        "findPassword": "Find Password",
+        "findPwDesc1": "Enter your registered email.",
+        "findPwDesc2": "We will send a password reset link.",
+        "sendResetLink": "Send Reset Link",
+        "backToLogin": "Back to Login",
+        "verifyEmailTitle": "Verify Email",
+        "verifyEmailDesc1": "We sent a code to {{email}}.",
+        "verifyEmailDesc2": "Please enter the 6-digit code.",
+        "verifyCodeLabel": "Verification Code",
+        "verifyCodePlaceholder": "6-digit code",
+        "verifySubmit": "Verify"
     },
     "errors": {
         "api": {
@@ -110,12 +135,12 @@
     },
     "buttons": {
         "back": "Back",
-        "newEvent": "新規イベント登録",
-        "edit": "編集",
-        "delete": "削除",
-        "cancel": "キャンセル",
-        "update": "更新",
-        "close": "閉じる",
+        "newEvent": "New Event",
+        "edit": "Edit",
+        "delete": "Delete",
+        "cancel": "Cancel",
+        "update": "Update",
+        "close": "Close",
         "register": "Register",
         "retry": "Retry"
     },
@@ -208,11 +233,12 @@
             "viewAllFollowing": "View all followed",
             "empty": "No upcoming events",
             "newEventsEmpty": "No new events to display",
-            "newEventsEmptyDesc": "Switch to all followed events or select another date range."
+            "newEventsEmptyDesc": "Switch to all followed events or select another date range.",
+            "emptyDesc": "Your followed performers have no events after the selected date. Try another date."
         }
     },
     "footer": {
-        "dailyVisits": "本日の訪問"
+        "dailyVisits": "Today's Visits"
     },
     "common": {
         "save": "Save",
@@ -267,8 +293,8 @@
         "followingArtists": "Followed Performers"
     },
     "seo": {
-        "title": "Event Map - イベントマップ",
-        "description": "イベントマップアプリケーション"
+        "title": "Eventer Map",
+        "description": "Event map application"
     },
     "event": {
         "fields": {
@@ -323,14 +349,16 @@
             },
             "profileImage": "Profile Image (Optional)",
             "profileImageHint": "JPG, PNG only / Max 5MB",
-            "changeImage": "Change Image"
+            "changeImage": "Change Image",
+            "selectImage": "Select Image"
         },
         "invalidImageType": "Only JPG or PNG images are allowed.",
         "imageTooLarge": "Profile image must be 5MB or smaller.",
         "missingFields": "Official name and gender are required.",
         "createSuccess": "New performer registered and added to the list.",
         "updateSuccess": "Performer information updated.",
-        "updateFail": "Failed to update performer information."
+        "updateFail": "Failed to update performer information.",
+        "createFail": "Failed to register performer."
     },
     "venueForm": {
         "title": "Register New Venue",
@@ -391,7 +419,8 @@
     "artist": {
         "officialName": "Official Name",
         "hiragana": "Hiragana",
-        "profileImage": "Profile Image"
+        "profileImage": "Profile Image",
+        "disambiguation": "Disambiguation"
     },
     "venue": {
         "officialName": "Venue Name",

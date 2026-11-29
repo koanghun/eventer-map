@@ -30,7 +30,7 @@ export default function AppContent() {
     const [isAuthPanelOpen, setIsAuthPanelOpen] = useState(false);
 
     const apiKey = process.env.REACT_APP_GOOGLE_MAPS_API_KEY || '';
-    const seoTitle = t('seo.title') || 'Event Map';
+    const seoTitle = t('seo.title') || 'Eventer Map';
     const seoDescription = t('seo.description') || '';
 
     useDocumentMeta(seoTitle, seoDescription);

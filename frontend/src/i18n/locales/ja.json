@@ -21,8 +21,10 @@
         "map": "地図"
     },
     "language": {
-        "ko": "韓国語",
-        "ja": "日本語"
+        "ko": "한국어",
+        "ja": "日本語",
+        "en": "English",
+        "zh": "中文"
     },
     "datePicker": {
         "label": "日付選択",
@@ -68,7 +70,30 @@
         "verifyFailed": "メール認証に失敗しました。",
         "passwordMismatch": "パスワードが一致しません。",
         "email": "メールアドレス",
-        "nickname": "ニックネーム"
+        "nickname": "ニックネーム",
+        "or": "または",
+        "idLabel": "ID（メールアドレス）",
+        "passwordLabel": "パスワード",
+        "passwordPlaceholder": "8文字以上（英字・数字を含む）",
+        "passwordConfirmLabel": "パスワード（確認）",
+        "emailLabel": "メールアドレス",
+        "nicknameLabel": "ニックネーム",
+        "nicknamePlaceholder": "ニックネーム",
+        "signup": "会員登録",
+        "signupSubmit": "登録する",
+        "findId": "IDを探す",
+        "findIdDesc": "登録時に使用したニックネームを入力してください。",
+        "findPassword": "パスワードを探す",
+        "findPwDesc1": "登録したメールアドレスを入力してください。",
+        "findPwDesc2": "パスワード再設定リンクをお送りします。",
+        "sendResetLink": "再設定リンクを送信",
+        "backToLogin": "ログインに戻る",
+        "verifyEmailTitle": "メール認証",
+        "verifyEmailDesc1": "{{email}} に認証コードを送信しました。",
+        "verifyEmailDesc2": "6桁のコードを入力してください。",
+        "verifyCodeLabel": "認証コード",
+        "verifyCodePlaceholder": "6桁のコード",
+        "verifySubmit": "認証する"
     },
     "errors": {
         "api": {
@@ -208,7 +233,8 @@
             "viewAllFollowing": "フォロー全件を見る",
             "empty": "予定されているイベントがありません",
             "newEventsEmpty": "表示できる新規イベントがありません",
-            "newEventsEmptyDesc": "フォロー全件表示に切り替えるか、別の期間を選択してください。"
+            "newEventsEmptyDesc": "フォロー全件表示に切り替えるか、別の期間を選択してください。",
+            "emptyDesc": "フォロー中の出演者に検索日以降の予定がありません。別の日付を選択してください。"
         }
     },
     "footer": {
@@ -267,7 +293,7 @@
         "followingArtists": "フォロー中の出演者"
     },
     "seo": {
-        "title": "Event Map - イベントマップ",
+        "title": "Eventer Map",
         "description": "イベントマップアプリケーション"
     },
     "event": {
@@ -323,14 +349,16 @@
             },
             "profileImage": "プロフィール画像（任意）",
             "profileImageHint": "JPG、PNG形式 / 最大5MB",
-            "changeImage": "画像を変更"
+            "changeImage": "画像を変更",
+            "selectImage": "画像を選択"
         },
         "invalidImageType": "JPGまたはPNG形式の画像のみアップロードできます。",
         "imageTooLarge": "プロフィール画像は最大5MBまでアップロードできます。",
         "missingFields": "公式名称と性別は必須です。",
         "createSuccess": "新規出演者が登録され、リストに追加されました。",
         "updateSuccess": "出演者情報を更新しました。",
-        "updateFail": "出演者情報の更新に失敗しました。"
+        "updateFail": "出演者情報の更新に失敗しました。",
+        "createFail": "出演者の登録に失敗しました。"
     },
     "venueForm": {
         "title": "新規会場登録",
@@ -389,7 +417,8 @@
     "artist": {
         "officialName": "公式名",
         "hiragana": "ひらがな",
-        "profileImage": "プロフィール画像"
+        "profileImage": "プロフィール画像",
+        "disambiguation": "識別説明"
     },
     "venue": {
         "officialName": "会場名",

@@ -62,15 +62,18 @@ describe('LanguageContext & i18n synchronous initialization', () => {
         );
 
         expect(screen.getByTestId('current-lang')).toHaveTextContent('ko');
+        expect(document.documentElement.lang).toBe('ko');
 
         fireEvent.click(screen.getByRole('button', { name: 'English' }));
         expect(screen.getByTestId('current-lang')).toHaveTextContent('en');
         expect(localStorage.getItem('language')).toBe('en');
         expect(i18n.language).toBe('en');
+        expect(document.documentElement.lang).toBe('en');
 
         fireEvent.click(screen.getByRole('button', { name: 'Chinese' }));
         expect(screen.getByTestId('current-lang')).toHaveTextContent('zh');
         expect(localStorage.getItem('language')).toBe('zh');
         expect(i18n.language).toBe('zh');
+        expect(document.documentElement.lang).toBe('zh');
     });
 });

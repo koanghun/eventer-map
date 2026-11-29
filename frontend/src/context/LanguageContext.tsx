@@ -1,6 +1,7 @@
 import { createContext, useContext, useState, ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { getInitialLanguage, saveLanguage, type Language } from '../i18n/config';
+import { useDocumentElementAttribute } from '../hooks/useDocumentElementAttribute';
 
 interface LanguageContextType {
     language: Language;
@@ -16,6 +17,8 @@ interface LanguageProviderProps {
 export function LanguageProvider({ children }: LanguageProviderProps) {
     const { i18n } = useTranslation();
     const [language, setLanguage] = useState<Language>(() => getInitialLanguage());
+
+    useDocumentElementAttribute('lang', language);
 
     const changeLanguage = (lang: Language) => {
         setLanguage(lang);

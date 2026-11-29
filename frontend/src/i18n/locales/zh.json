@@ -1,8 +1,8 @@
 {
     "header": {
         "title": "Eventer Map",
-        "subtitle": "日付を選択してイベントを確認してください",
-        "themeToggle": "テーマ変更"
+        "subtitle": "请选择日期查看活动",
+        "themeToggle": "切换主题"
     },
     "notifications": {
         "ariaLabel": "新活动通知",
@@ -18,14 +18,16 @@
         "moreAvailableHint": "点击“查看全部新活动”可查看全部{{count}}个活动。"
     },
     "nav": {
-        "map": "地図"
+        "map": "地图"
     },
     "language": {
-        "ko": "韓国語",
-        "ja": "日本語"
+        "ko": "한국어",
+        "ja": "日本語",
+        "en": "English",
+        "zh": "中文"
     },
     "datePicker": {
-        "label": "日付選択",
+        "label": "选择日期",
         "allDates": "全部日期",
         "quickSearch": {
             "groupLabel": "快速选择日期",
@@ -68,7 +70,30 @@
         "verifyFailed": "邮箱验证失败。",
         "passwordMismatch": "密码不一致。",
         "email": "电子邮箱",
-        "nickname": "昵称"
+        "nickname": "昵称",
+        "or": "或",
+        "idLabel": "账号（电子邮箱）",
+        "passwordLabel": "密码",
+        "passwordPlaceholder": "8位以上（含字母和数字）",
+        "passwordConfirmLabel": "确认密码",
+        "emailLabel": "电子邮箱",
+        "nicknameLabel": "昵称",
+        "nicknamePlaceholder": "昵称",
+        "signup": "注册",
+        "signupSubmit": "注册",
+        "findId": "找回账号",
+        "findIdDesc": "请输入注册时使用的昵称。",
+        "findPassword": "找回密码",
+        "findPwDesc1": "请输入注册时使用的电子邮箱。",
+        "findPwDesc2": "我们将发送密码重置链接。",
+        "sendResetLink": "发送重置链接",
+        "backToLogin": "返回登录",
+        "verifyEmailTitle": "邮箱验证",
+        "verifyEmailDesc1": "验证码已发送至 {{email}}。",
+        "verifyEmailDesc2": "请输入6位验证码。",
+        "verifyCodeLabel": "验证码",
+        "verifyCodePlaceholder": "6位验证码",
+        "verifySubmit": "验证"
     },
     "profile": {
         "deleteAccount": "注销账号",
@@ -155,12 +180,12 @@
     },
     "buttons": {
         "back": "返回",
-        "newEvent": "新規イベント登録",
-        "edit": "編集",
-        "delete": "削除",
-        "cancel": "キャンセル",
+        "newEvent": "新增活动",
+        "edit": "编辑",
+        "delete": "删除",
+        "cancel": "取消",
         "update": "更新",
-        "close": "閉じる",
+        "close": "关闭",
         "register": "登录",
         "retry": "重试"
     },
@@ -253,15 +278,16 @@
             "viewAllFollowing": "查看全部关注活动",
             "empty": "暂无即将举行的活动",
             "newEventsEmpty": "暂无可显示的新活动",
-            "newEventsEmptyDesc": "请切换为查看全部关注活动，或选择其他日期范围。"
+            "newEventsEmptyDesc": "请切换为查看全部关注活动，或选择其他日期范围。",
+            "emptyDesc": "关注的出演者在所选日期之后没有日程，请选择其他日期。"
         }
     },
     "footer": {
-        "dailyVisits": "本日の訪問"
+        "dailyVisits": "今日访问"
     },
     "seo": {
-        "title": "Event Map - イベントマップ",
-        "description": "イベントマップアプリケーション"
+        "title": "Eventer Map",
+        "description": "活动地图应用"
     },
     "event": {
         "fields": {
@@ -307,7 +333,7 @@
             "officialNamePlaceholder": "出演者官方名称",
             "hiragana": "平假名（读音）",
             "hiraganaPlaceholder": "例: ぱふゅーむ（选填）",
-            "disambiguation": "所属 / 区分说明（同名区分・选填）",
+            "disambiguation": "所属 / 区分说明（用于区分同名者，选填）",
             "disambiguationPlaceholder": "例: 独唱歌手、LE SSERAFIM、声优等",
             "gender": "性别",
             "genderOptions": {
@@ -316,14 +342,16 @@
             },
             "profileImage": "头像图片（选填）",
             "profileImageHint": "仅限 JPG、PNG 格式 / 最大 5MB",
-            "changeImage": "更换图片"
+            "changeImage": "更换图片",
+            "selectImage": "选择图片"
         },
         "invalidImageType": "仅允许上传 JPG 或 PNG 格式的图片。",
         "imageTooLarge": "头像图片大小不能超过 5MB。",
         "missingFields": "官方名称和性别为必填项。",
         "createSuccess": "新出演者已登录并添加到列表。",
         "updateSuccess": "出演者信息已更新。",
-        "updateFail": "更新出演者信息失败。"
+        "updateFail": "更新出演者信息失败。",
+        "createFail": "出演者登录失败。"
     },
     "venueForm": {
         "title": "新会场登录",
@@ -389,7 +417,8 @@
     "artist": {
         "officialName": "官方名称",
         "hiragana": "平假名",
-        "profileImage": "头像图片"
+        "profileImage": "头像图片",
+        "disambiguation": "识别说明"
     },
     "venue": {
         "officialName": "场馆名称",
