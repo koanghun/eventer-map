@@ -456,5 +456,14 @@
         "actionFailed": "요청 처리에 실패했습니다.",
         "applyNow": "관리자 즉시 반영",
         "trustScore": "신뢰 점수"
+    },
+    "points": {
+        "levelShort": "Lv.{{level}}",
+        "levelTitle": "레벨 {{level}}",
+        "experience": "경험치",
+        "experienceProgress": "{{current}} / {{next}}",
+        "nextLevelProgress": "다음 레벨까지 진행도",
+        "tokens": "토큰",
+        "adminBadge": "관리자"
     }
 }

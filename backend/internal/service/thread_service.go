@@ -37,6 +37,8 @@ type ThreadView struct {
 	EventID           uuid.UUID
 	AuthorID          *uuid.UUID
 	AuthorDisplayName string
+	AuthorLevel       int32
+	AuthorIsAdmin     bool
 	Content           string
 	RecommendCount    int32
 	IsRecommended     bool
@@ -107,7 +109,10 @@ func nullableViewer(viewerID *uuid.UUID) uuid.NullUUID {
 func newThreadView(
 	id, eventID uuid.UUID,
 	authorID uuid.NullUUID,
-	authorName, content string,
+	authorName string,
+	authorExperience int32,
+	authorIsAdmin bool,
+	content string,
 	recommendCount int32,
 	isRecommended bool,
 	createdAt, updatedAt time.Time,
@@ -117,6 +122,8 @@ func newThreadView(
 		ID:                id,
 		EventID:           eventID,
 		AuthorDisplayName: authorName,
+		AuthorLevel:       LevelForExperience(authorExperience),
+		AuthorIsAdmin:     authorIsAdmin,
 		Content:           content,
 		RecommendCount:    recommendCount,
 		IsRecommended:     isRecommended,
@@ -207,7 +214,7 @@ func (s *ThreadService) ListThreads(
 	views := make([]ThreadView, 0, len(rows))
 	for _, r := range rows {
 		views = append(views, newThreadView(
-			r.ID, r.EventID, r.AuthorID, r.AuthorDisplayName, r.Content,
+			r.ID, r.EventID, r.AuthorID, r.AuthorDisplayName, r.AuthorExperience, r.AuthorIsAdmin, r.Content,
 			r.RecommendCount, r.IsRecommended, r.CreatedAt, r.UpdatedAt, viewerID,
 		))
 	}
@@ -232,12 +239,19 @@ func (s *ThreadService) CreateThread(ctx context.Context, eventID, authorID uuid
 		return nil, err
 	}
 
-	created, err := s.repo.CreateEventThread(ctx, repository.CreateEventThreadParams{
-		EventID:  eventID,
-		AuthorID: uuid.NullUUID{UUID: authorID, Valid: true},
-		Content:  normalized,
-	})
-	if err != nil {
+	var created repository.EventThread
+	if err := runInTx(ctx, s.db, s.repo, func(q *repository.Queries) error {
+		var err error
+		created, err = q.CreateEventThread(ctx, repository.CreateEventThreadParams{
+			EventID:  eventID,
+			AuthorID: uuid.NullUUID{UUID: authorID, Valid: true},
+			Content:  normalized,
+		})
+		if err != nil {
+			return err
+		}
+		return awardPoints(ctx, q, authorID, PointCreateThread, created.ID)
+	}); err != nil {
 		return nil, err
 	}
 
@@ -251,7 +265,7 @@ func (s *ThreadService) CreateThread(ctx context.Context, eventID, authorID uuid
 	}
 
 	v := newThreadView(
-		row.ID, row.EventID, row.AuthorID, row.AuthorDisplayName, row.Content,
+		row.ID, row.EventID, row.AuthorID, row.AuthorDisplayName, row.AuthorExperience, row.AuthorIsAdmin, row.Content,
 		row.RecommendCount, row.IsRecommended, row.CreatedAt, row.UpdatedAt, &viewer,
 	)
 	return &v, nil
@@ -275,14 +289,16 @@ func (s *ThreadService) DeleteThread(ctx context.Context, threadID, userID uuid.
 		}
 	}
 
-	affected, err := s.repo.DeleteEventThread(ctx, threadID)
-	if err != nil {
-		return err
-	}
-	if affected == 0 {
-		return ErrThreadNotFound
-	}
-	return nil
+	return runInTx(ctx, s.db, s.repo, func(q *repository.Queries) error {
+		affected, err := q.DeleteEventThread(ctx, threadID)
+		if err != nil {
+			return err
+		}
+		if affected == 0 {
+			return ErrThreadNotFound
+		}
+		return revokeTargetPoints(ctx, q, PointCreateThread, threadID)
+	})
 }
 
 // SetRecommendation 은 스레드 추천(recommend=true) 또는 추천 취소(false)를 멱등적으로 수행하고
@@ -337,7 +353,13 @@ func (s *ThreadService) SetRecommendation(ctx context.Context, threadID, userID 
 			Delta: delta,
 			ID:    threadID,
 		})
-		return err
+		if err != nil {
+			return err
+		}
+		if recommend {
+			return awardPoints(ctx, q, userID, PointRecommendThread, threadID)
+		}
+		return revokeUserPoints(ctx, q, userID, PointRecommendThread, threadID)
 	})
 	if err != nil {
 		return 0, err

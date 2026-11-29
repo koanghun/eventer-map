@@ -14,6 +14,14 @@ export interface ModificationRequest {
   authorDisplayName?: string | null;
   /** @nullable */
   authorId?: string | null;
+  /** 작성자 관리자 여부 (관리자는 레벨 대신 관리자 배지 표시) */
+  authorIsAdmin?: boolean;
+  /**
+   * 작성자 레벨 (탈퇴한 유저는 null)
+   * @minimum 1
+   * @nullable
+   */
+  authorLevel?: number | null;
   createdAt: string;
   entityId: string;
   entityType: ModificationEntityType;

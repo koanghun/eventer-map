@@ -39,16 +39,17 @@ type artistFeedRepository interface {
 
 type ArtistService struct {
 	repo     *repository.Queries
+	db       *sql.DB
 	feedRepo artistFeedRepository
 	uploader storage.Uploader
 }
 
-func NewArtistService(repo *repository.Queries, uploader storage.Uploader) *ArtistService {
+func NewArtistService(repo *repository.Queries, db *sql.DB, uploader storage.Uploader) *ArtistService {
 	var feedRepo artistFeedRepository
 	if repo != nil {
 		feedRepo = repo
 	}
-	return &ArtistService{repo: repo, feedRepo: feedRepo, uploader: uploader}
+	return &ArtistService{repo: repo, db: db, feedRepo: feedRepo, uploader: uploader}
 }
 
 func newArtistServiceWithFeedRepo(feedRepo artistFeedRepository) *ArtistService {
@@ -104,8 +105,15 @@ func (s *ArtistService) CreateArtist(ctx context.Context, input CreateArtistInpu
 		params.ProfileImageUrl = sql.NullString{String: imageURL, Valid: true}
 	}
 
-	artist, err := s.repo.CreateArtist(ctx, params)
-	if err != nil {
+	var artist repository.Artist
+	if err := runInTx(ctx, s.db, s.repo, func(q *repository.Queries) error {
+		var err error
+		artist, err = q.CreateArtist(ctx, params)
+		if err != nil {
+			return err
+		}
+		return awardPoints(ctx, q, input.AuthorID, PointCreateArtist, artist.ID)
+	}); err != nil {
 		return nil, err
 	}
 	return &artist, nil
@@ -280,7 +288,12 @@ func (s *ArtistService) DeleteArtist(ctx context.Context, artistID, userID uuid.
 	if inUse {
 		return ErrEntityInUse
 	}
-	return s.repo.DeleteArtist(ctx, artistID)
+	return runInTx(ctx, s.db, s.repo, func(q *repository.Queries) error {
+		if err := q.DeleteArtist(ctx, artistID); err != nil {
+			return err
+		}
+		return revokeTargetPoints(ctx, q, PointCreateArtist, artistID)
+	})
 }
 
 func (s *ArtistService) ApproveArtist(ctx context.Context, artistID, userID uuid.UUID) (*repository.Artist, error) {

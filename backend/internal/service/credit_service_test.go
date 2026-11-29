@@ -304,11 +304,11 @@ func TestCreditServiceAdminImmediateApplyAndMediaCleanup(t *testing.T) {
 						cols: []string{
 							"id", "entity_type", "entity_id", "author_id", "proposed_data",
 							"reason", "status", "trust_score", "trust_count",
-							"high_trust_since", "low_trust_since", "resolved_at", "created_at", "updated_at", "author_display_name",
+							"high_trust_since", "low_trust_since", "resolved_at", "created_at", "updated_at", "author_display_name", "author_experience", "author_is_admin",
 						},
 						data: [][]driver.Value{{
 							reqID.String(), "ARTIST", artistID.String(), userID.String(), storedProposed,
-							"새 프로필", "PENDING", int64(0), int64(0), nil, nil, nil, now, now, "user",
+							"새 프로필", "PENDING", int64(0), int64(0), nil, nil, nil, now, now, "user", int64(60), false,
 						}},
 					}, nil
 				}

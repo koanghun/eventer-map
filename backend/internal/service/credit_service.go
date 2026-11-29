@@ -68,6 +68,8 @@ type ModificationRequestDetail struct {
 	EntityID          uuid.UUID
 	AuthorID          *uuid.UUID
 	AuthorDisplayName *string
+	AuthorLevel       *int32
+	AuthorIsAdmin     bool
 	ProposedData      map[string]interface{}
 	Reason            string
 	Status            string
@@ -154,11 +156,17 @@ func (s *CreditService) ProcessSustainedLifecycle(ctx context.Context) error {
 	}
 	creditCutoff := sql.NullTime{Time: time.Now().UTC().Add(-SustainedCreditDuration), Valid: true}
 	_ = s.repo.PromoteSustainedEvents(ctx, creditCutoff)
-	_ = s.repo.DeleteSustainedLowCreditEvents(ctx, creditCutoff)
+	s.deleteLowCreditAndRevoke(ctx, "events", PointCreateEvent, func(q *repository.Queries) ([]uuid.UUID, error) {
+		return q.DeleteSustainedLowCreditEvents(ctx, creditCutoff)
+	})
 	_ = s.repo.PromoteSustainedArtists(ctx, creditCutoff)
-	_ = s.repo.DeleteSustainedLowCreditArtists(ctx, creditCutoff)
+	s.deleteLowCreditAndRevoke(ctx, "artists", PointCreateArtist, func(q *repository.Queries) ([]uuid.UUID, error) {
+		return q.DeleteSustainedLowCreditArtists(ctx, creditCutoff)
+	})
 	_ = s.repo.PromoteSustainedVenues(ctx, creditCutoff)
-	_ = s.repo.DeleteSustainedLowCreditVenues(ctx, creditCutoff)
+	s.deleteLowCreditAndRevoke(ctx, "venues", PointCreateVenue, func(q *repository.Queries) ([]uuid.UUID, error) {
+		return q.DeleteSustainedLowCreditVenues(ctx, creditCutoff)
+	})
 
 	trustCutoff := sql.NullTime{Time: time.Now().UTC().Add(-SustainedTrustDuration), Valid: true}
 	if highTrustReqs, err := s.repo.ListSustainedHighTrustModificationRequests(ctx, trustCutoff); err == nil {
@@ -176,7 +184,19 @@ func (s *CreditService) ProcessSustainedLifecycle(ctx context.Context) error {
 			}
 		}
 	}
-	if lowTrustRows, err := s.repo.DeleteSustainedLowTrustModificationRequests(ctx, trustCutoff); err != nil {
+	var lowTrustRows []repository.ModificationRequest
+	if err := runInTx(ctx, s.db, s.repo, func(q *repository.Queries) error {
+		var err error
+		lowTrustRows, err = q.DeleteSustainedLowTrustModificationRequests(ctx, trustCutoff)
+		if err != nil {
+			return err
+		}
+		ids := make([]uuid.UUID, 0, len(lowTrustRows))
+		for _, r := range lowTrustRows {
+			ids = append(ids, r.ID)
+		}
+		return revokeTargetPoints(ctx, q, PointCreateModificationRequest, ids...)
+	}); err != nil {
 		log.Printf("[ProcessSustainedLifecycle] DeleteSustainedLowTrustModificationRequests error: %v", err)
 	} else {
 		s.cleanupDeletedRequestsMedia(ctx, lowTrustRows)
@@ -187,6 +207,19 @@ func (s *CreditService) ProcessSustainedLifecycle(ctx context.Context) error {
 		s.cleanupDeletedRequestsMedia(ctx, expiredRows)
 	}
 	return nil
+}
+
+// deleteLowCreditAndRevoke 는 투표로 삭제된 PENDING 엔티티의 작성자 포인트를 같은 트랜잭션에서 회수합니다.
+func (s *CreditService) deleteLowCreditAndRevoke(ctx context.Context, label string, action PointAction, del func(q *repository.Queries) ([]uuid.UUID, error)) {
+	if err := runInTx(ctx, s.db, s.repo, func(q *repository.Queries) error {
+		ids, err := del(q)
+		if err != nil {
+			return err
+		}
+		return revokeTargetPoints(ctx, q, action, ids...)
+	}); err != nil {
+		log.Printf("[ProcessSustainedLifecycle] delete low-credit %s error: %v", label, err)
+	}
 }
 
 func (s *CreditService) VoteEntityCredit(ctx context.Context, entityType string, entityID, userID uuid.UUID, score int32) (*CreditVoteResult, error) {
@@ -327,7 +360,10 @@ func (s *CreditService) VoteEntityCredit(ctx context.Context, entityType string,
 			}
 			setCreditState(state.ID, state.Status, state.CreditScore, state.CreditCount, state.HighCreditSince, state.LowCreditSince)
 		}
-		return nil
+		if score == 0 {
+			return revokeUserPoints(ctx, q, userID, PointVoteCredit, entityID)
+		}
+		return awardPoints(ctx, q, userID, PointVoteCredit, entityID)
 	}
 
 	if err := runInTx(ctx, s.db, s.repo, runVote); err != nil {
@@ -684,12 +720,15 @@ func (s *CreditService) CreateModificationRequest(ctx context.Context, input Cre
 		}
 		now := time.Now().UTC()
 		authorName := user.DisplayName
+		authorLevel := LevelForExperience(user.Experience)
 		return &ModificationRequestDetail{
 			ID:                uuid.New(),
 			EntityType:        input.EntityType,
 			EntityID:          input.EntityID,
 			AuthorID:          &input.AuthorID,
 			AuthorDisplayName: &authorName,
+			AuthorLevel:       &authorLevel,
+			AuthorIsAdmin:     true,
 			ProposedData:      mergedData,
 			Reason:            trimmedReason,
 			Status:            "APPLIED",
@@ -742,6 +781,9 @@ func (s *CreditService) CreateModificationRequest(ctx context.Context, input Cre
 				Reason:       trimmedReason,
 			})
 			if err != nil {
+				return nil, err
+			}
+			if err := awardPoints(ctx, q, input.AuthorID, PointCreateModificationRequest, mr.ID); err != nil {
 				return nil, err
 			}
 			created = append(created, mr)
@@ -797,6 +839,7 @@ func (s *CreditService) CreateArtistProfileImageModificationRequest(
 	trimmedReason := strings.TrimSpace(reason)
 	now := time.Now().UTC()
 	authorName := user.DisplayName
+	authorLevel := LevelForExperience(user.Experience)
 
 	if user.Role == "ADMIN" {
 		if err := runInTx(ctx, s.db, s.repo, func(q *repository.Queries) error {
@@ -818,6 +861,8 @@ func (s *CreditService) CreateArtistProfileImageModificationRequest(
 			EntityID:          artistID,
 			AuthorID:          &authorID,
 			AuthorDisplayName: &authorName,
+			AuthorLevel:       &authorLevel,
+			AuthorIsAdmin:     true,
 			ProposedData:      map[string]interface{}{"profileImageUrl": imageURL},
 			Reason:            trimmedReason,
 			Status:            "APPLIED",
@@ -852,7 +897,10 @@ func (s *CreditService) CreateArtistProfileImageModificationRequest(
 			ProposedData: raw,
 			Reason:       trimmedReason,
 		})
-		return err
+		if err != nil {
+			return err
+		}
+		return awardPoints(ctx, q, authorID, PointCreateModificationRequest, created.ID)
 	}); err != nil {
 		s.deleteProfileImageBestEffort(ctx, imageURL)
 		return nil, err
@@ -900,7 +948,12 @@ func (s *CreditService) DeleteModificationRequest(ctx context.Context, requestID
 	if err := canMutateEntity(user, req.Status, req.AuthorID); err != nil {
 		return err
 	}
-	if err := s.repo.DeleteModificationRequest(ctx, requestID); err != nil {
+	if err := runInTx(ctx, s.db, s.repo, func(q *repository.Queries) error {
+		if err := q.DeleteModificationRequest(ctx, requestID); err != nil {
+			return err
+		}
+		return revokeTargetPoints(ctx, q, PointCreateModificationRequest, requestID)
+	}); err != nil {
 		return err
 	}
 	s.deleteProfileImageBestEffort(ctx, extractProposedProfileImageURL(req.ProposedData))
@@ -948,6 +1001,14 @@ func (s *CreditService) VoteModificationRequestTrust(ctx context.Context, reques
 		if err != nil {
 			return err
 		}
+		if score == 0 {
+			err = revokeUserPoints(ctx, q, userID, PointVoteModificationRequest, requestID)
+		} else {
+			err = awardPoints(ctx, q, userID, PointVoteModificationRequest, requestID)
+		}
+		if err != nil {
+			return err
+		}
 		updated, err = q.RecalculateModificationRequestTrust(ctx, repository.RecalculateModificationRequestTrustParams{
 			ID:              requestID,
 			MinVotes:        MinTrustVotes,
@@ -980,6 +1041,9 @@ func (s *CreditService) VoteModificationRequestTrust(ctx context.Context, reques
 				if err := q.DeleteModificationRequest(ctx, requestID); err != nil {
 					return err
 				}
+				if err := revokeTargetPoints(ctx, q, PointCreateModificationRequest, requestID); err != nil {
+					return err
+				}
 				rejectedMediaURL = extractProposedProfileImageURL(updated.ProposedData)
 			}
 		}
@@ -1000,7 +1064,10 @@ func (s *CreditService) VoteModificationRequestTrust(ctx context.Context, reques
 	if reqRow.AuthorDisplayName.Valid {
 		authorName = &reqRow.AuthorDisplayName.String
 	}
-	return mapModificationRequestToDetail(updated, authorName, score), nil
+	detail := mapModificationRequestToDetail(updated, authorName, score)
+	detail.AuthorLevel = levelFromNullExperience(reqRow.AuthorExperience)
+	detail.AuthorIsAdmin = reqRow.AuthorIsAdmin
+	return detail, nil
 }
 
 func (s *CreditService) ApplyModificationRequestByAdmin(ctx context.Context, requestID, adminUserID uuid.UUID) (*ModificationRequestDetail, error) {
@@ -1031,7 +1098,10 @@ func (s *CreditService) ApplyModificationRequestByAdmin(ctx context.Context, req
 	if reqRow.AuthorDisplayName.Valid {
 		authorName = &reqRow.AuthorDisplayName.String
 	}
-	return mapModificationRequestToDetail(mr, authorName, 0), nil
+	detail := mapModificationRequestToDetail(mr, authorName, 0)
+	detail.AuthorLevel = levelFromNullExperience(reqRow.AuthorExperience)
+	detail.AuthorIsAdmin = reqRow.AuthorIsAdmin
+	return detail, nil
 }
 
 func applyModificationDataWithQueries(ctx context.Context, q *repository.Queries, entityType string, entityID uuid.UUID, data map[string]interface{}) (string, error) {
@@ -1313,7 +1383,18 @@ func mapGetModificationRequestRowToDetail(row repository.GetModificationRequestR
 	if row.AuthorDisplayName.Valid {
 		authorName = &row.AuthorDisplayName.String
 	}
-	return mapModificationRequestToDetail(modificationRequestFromGetRow(row), authorName, 0)
+	detail := mapModificationRequestToDetail(modificationRequestFromGetRow(row), authorName, 0)
+	detail.AuthorLevel = levelFromNullExperience(row.AuthorExperience)
+	detail.AuthorIsAdmin = row.AuthorIsAdmin
+	return detail
+}
+
+func levelFromNullExperience(exp sql.NullInt32) *int32 {
+	if !exp.Valid {
+		return nil
+	}
+	level := LevelForExperience(exp.Int32)
+	return &level
 }
 
 func mapListModificationRequestRowToDetail(row repository.ListModificationRequestsByEntityRow) *ModificationRequestDetail {
@@ -1321,7 +1402,7 @@ func mapListModificationRequestRowToDetail(row repository.ListModificationReques
 	if row.AuthorDisplayName.Valid {
 		authorName = &row.AuthorDisplayName.String
 	}
-	return mapModificationRequestToDetail(repository.ModificationRequest{
+	detail := mapModificationRequestToDetail(repository.ModificationRequest{
 		ID:             row.ID,
 		EntityType:     row.EntityType,
 		EntityID:       row.EntityID,
@@ -1337,6 +1418,9 @@ func mapListModificationRequestRowToDetail(row repository.ListModificationReques
 		CreatedAt:      row.CreatedAt,
 		UpdatedAt:      row.UpdatedAt,
 	}, authorName, row.MyTrustScore)
+	detail.AuthorLevel = levelFromNullExperience(row.AuthorExperience)
+	detail.AuthorIsAdmin = row.AuthorIsAdmin
+	return detail
 }
 
 func mapModificationRequestToDetail(mr repository.ModificationRequest, authorName *string, myTrustScore int32) *ModificationRequestDetail {

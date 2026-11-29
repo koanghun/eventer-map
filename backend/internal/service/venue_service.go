@@ -164,7 +164,7 @@ func (s *VenueService) CreateVenue(ctx context.Context, input CreateVenueInput) 
 			return err
 		}
 		venue = created
-		return nil
+		return awardPoints(ctx, q, input.AuthorID, PointCreateVenue, created.ID)
 	})
 	if err != nil {
 		return nil, err
@@ -255,7 +255,12 @@ func (s *VenueService) DeleteVenue(ctx context.Context, venueID, userID uuid.UUI
 	if inUse {
 		return ErrEntityInUse
 	}
-	return s.repo.DeleteVenue(ctx, venueID)
+	return runInTx(ctx, s.db, s.repo, func(q *repository.Queries) error {
+		if err := q.DeleteVenue(ctx, venueID); err != nil {
+			return err
+		}
+		return revokeTargetPoints(ctx, q, PointCreateVenue, venueID)
+	})
 }
 
 func (s *VenueService) ApproveVenue(ctx context.Context, venueID, userID uuid.UUID) (*repository.Venue, error) {

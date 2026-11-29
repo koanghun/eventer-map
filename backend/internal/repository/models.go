@@ -138,6 +138,8 @@ type User struct {
 	Role                    string
 	XID                     sql.NullString
 	XUsername               sql.NullString
+	Experience              int32
+	Tokens                  int32
 }
 
 type UserArtistFollow struct {
@@ -161,6 +163,15 @@ type UserEventRating struct {
 type UserFollow struct {
 	FollowerID uuid.UUID
 	FolloweeID uuid.UUID
+	CreatedAt  time.Time
+}
+
+type UserPointLedger struct {
+	UserID     uuid.UUID
+	Action     string
+	TargetID   uuid.UUID
+	ExpDelta   int32
+	TokenDelta int32
 	CreatedAt  time.Time
 }
 

@@ -9,6 +9,11 @@ import type { UserProfileRole } from './userProfileRole';
 export interface UserProfile {
   /** 가입일시 */
   createdAt?: string;
+  /**
+   * 현재 레벨 도달에 필요한 누적 경험치
+   * @minimum 0
+   */
+  currentLevelExperience?: number;
   /** 표시 이름 (닉네임) */
   displayName?: string;
   /**
@@ -16,6 +21,11 @@ export interface UserProfile {
    * @nullable
    */
   email?: string | null;
+  /**
+   * 누적 경험치 (소모되지 않음)
+   * @minimum 0
+   */
+  experience?: number;
   /** 비밀번호 설정 여부 */
   hasPassword?: boolean;
   /** 사용자 고유 식별자 */
@@ -24,8 +34,23 @@ export interface UserProfile {
   isGoogleLinked?: boolean;
   /** X 연동 여부 */
   isXLinked?: boolean;
+  /**
+   * 경험치로 산정한 유저 레벨
+   * @minimum 1
+   */
+  level?: number;
+  /**
+   * 다음 레벨 도달에 필요한 누적 경험치
+   * @minimum 0
+   */
+  nextLevelExperience?: number;
   /** 사용자 권한 */
   role?: UserProfileRole;
+  /**
+   * 보유 토큰 (소모 가능)
+   * @minimum 0
+   */
+  tokens?: number;
   /**
    * 연동된 X 사용자 핸들
    * @nullable

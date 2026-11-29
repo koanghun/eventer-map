@@ -172,11 +172,11 @@ func TestPutArtistsArtistIdProfileImage(t *testing.T) {
 						cols: []string{
 							"id", "email", "display_name", "password_hash", "google_id",
 							"is_banned", "created_at", "updated_at", "is_email_verified",
-							"last_artist_feed_checked_at", "role", "x_id", "x_username",
+							"last_artist_feed_checked_at", "role", "x_id", "x_username", "experience", "tokens",
 						},
 						data: [][]driver.Value{{
 							uid.String(), "u@example.com", "tester", nil, nil,
-							false, now, now, true, now, role, nil, nil,
+							false, now, now, true, now, role, nil, nil, int64(0), int64(0),
 						}},
 					}, nil
 				}
@@ -226,7 +226,7 @@ func TestPutArtistsArtistIdProfileImage(t *testing.T) {
 		t.Cleanup(func() { _ = db.Close() })
 
 		srv := NewServer(&service.Services{
-			Artist: service.NewArtistService(repository.New(db), uploader),
+			Artist: service.NewArtistService(repository.New(db), nil, uploader),
 		})
 		mux := http.NewServeMux()
 		HandlerFromMux(srv, mux)
@@ -350,11 +350,11 @@ func TestCreateArtistProfileImageModificationRequest(t *testing.T) {
 						cols: []string{
 							"id", "email", "display_name", "password_hash", "google_id",
 							"is_banned", "created_at", "updated_at", "is_email_verified",
-							"last_artist_feed_checked_at", "role", "x_id", "x_username",
+							"last_artist_feed_checked_at", "role", "x_id", "x_username", "experience", "tokens",
 						},
 						data: [][]driver.Value{{
 							uid.String(), "u@example.com", "tester", nil, nil,
-							false, now, now, true, now, role, nil, nil,
+							false, now, now, true, now, role, nil, nil, int64(0), int64(0),
 						}},
 					}, nil
 				}
@@ -645,11 +645,11 @@ func TestPostArtistsAndPostVenuesBannedReturns403AndMissingReturns404(t *testing
 					cols: []string{
 						"id", "email", "display_name", "password_hash", "google_id",
 						"is_banned", "created_at", "updated_at", "is_email_verified",
-						"last_artist_feed_checked_at", "role", "x_id", "x_username",
+						"last_artist_feed_checked_at", "role", "x_id", "x_username", "experience", "tokens",
 					},
 					data: [][]driver.Value{{
 						uid.String(), "u@example.com", "tester", nil, nil,
-						isBanned, now, now, true, now, "USER", nil, nil,
+						isBanned, now, now, true, now, "USER", nil, nil, int64(0), int64(0),
 					}},
 				}, nil
 			}
@@ -661,7 +661,7 @@ func TestPostArtistsAndPostVenuesBannedReturns403AndMissingReturns404(t *testing
 
 	repo := repository.New(db)
 	srv := NewServer(&service.Services{
-		Artist: service.NewArtistService(repo, nil),
+		Artist: service.NewArtistService(repo, nil, nil),
 		Venue:  service.NewVenueService(repo, db),
 		Event:  service.NewEventService(repo, db),
 	})
@@ -852,11 +852,11 @@ func TestVenueConflictReturns409WithExistingVenue(t *testing.T) {
 					cols: []string{
 						"id", "email", "display_name", "password_hash", "google_id",
 						"is_banned", "created_at", "updated_at", "is_email_verified",
-						"last_artist_feed_checked_at", "role", "x_id", "x_username",
+						"last_artist_feed_checked_at", "role", "x_id", "x_username", "experience", "tokens",
 					},
 					data: [][]driver.Value{{
 						userID.String(), "u@example.com", "tester", nil, nil,
-						false, now, now, true, now, "USER", nil, nil,
+						false, now, now, true, now, "USER", nil, nil, int64(0), int64(0),
 					}},
 				}, nil
 			case strings.Contains(query, "GetVenue"):

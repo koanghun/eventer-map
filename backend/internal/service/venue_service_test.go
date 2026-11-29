@@ -406,8 +406,8 @@ func modificationRequestStubRows(mr repository.ModificationRequest, withAuthorNa
 		now, nil, nil, now, now,
 	}
 	if withAuthorName {
-		cols = append(cols, "author_display_name")
-		row = append(row, "author")
+		cols = append(cols, "author_display_name", "author_experience", "author_is_admin")
+		row = append(row, "author", int64(0), false)
 	}
 	return &stubRows{cols: cols, data: [][]driver.Value{row}}
 }

@@ -70,12 +70,20 @@ func mapModificationRequestDetailToResponse(d *service.ModificationRequestDetail
 		v := openapi_types.UUID(*d.AuthorID)
 		authorID = &v
 	}
+	authorIsAdmin := d.AuthorIsAdmin
+	var authorLevel *int
+	if d.AuthorLevel != nil {
+		v := int(*d.AuthorLevel)
+		authorLevel = &v
+	}
 	return ModificationRequest{
 		Id:                openapi_types.UUID(d.ID),
 		EntityType:        ModificationEntityType(d.EntityType),
 		EntityId:          openapi_types.UUID(d.EntityID),
 		AuthorId:          authorID,
 		AuthorDisplayName: d.AuthorDisplayName,
+		AuthorLevel:       authorLevel,
+		AuthorIsAdmin:     &authorIsAdmin,
 		ProposedData:      d.ProposedData,
 		Reason:            d.Reason,
 		Status:            ModificationRequestStatus(d.Status),

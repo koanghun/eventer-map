@@ -459,5 +459,14 @@
         "actionFailed": "Failed to process request.",
         "applyNow": "Apply Immediately (Admin)",
         "trustScore": "Trust Score"
+    },
+    "points": {
+        "levelShort": "Lv.{{level}}",
+        "levelTitle": "Level {{level}}",
+        "experience": "EXP",
+        "experienceProgress": "{{current}} / {{next}}",
+        "nextLevelProgress": "Progress to next level",
+        "tokens": "Tokens",
+        "adminBadge": "Admin"
     }
 }

@@ -26,7 +26,7 @@ func (q *Queries) CheckNicknameExists(ctx context.Context, displayName string) (
 const createUser = `-- name: CreateUser :one
 INSERT INTO users (email, display_name, password_hash, google_id, x_id, x_username, is_email_verified)
 VALUES ($1, $2, $3, $4, $5, $6, $7)
-RETURNING id, email, display_name, password_hash, google_id, is_banned, created_at, updated_at, is_email_verified, last_artist_feed_checked_at, role, x_id, x_username
+RETURNING id, email, display_name, password_hash, google_id, is_banned, created_at, updated_at, is_email_verified, last_artist_feed_checked_at, role, x_id, x_username, experience, tokens
 `
 
 type CreateUserParams struct {
@@ -64,6 +64,8 @@ func (q *Queries) CreateUser(ctx context.Context, arg CreateUserParams) (User, e
 		&i.Role,
 		&i.XID,
 		&i.XUsername,
+		&i.Experience,
+		&i.Tokens,
 	)
 	return i, err
 }
@@ -79,7 +81,7 @@ func (q *Queries) DeleteUser(ctx context.Context, id uuid.UUID) error {
 }
 
 const getUserByEmail = `-- name: GetUserByEmail :one
-SELECT id, email, display_name, password_hash, google_id, is_banned, created_at, updated_at, is_email_verified, last_artist_feed_checked_at, role, x_id, x_username FROM users
+SELECT id, email, display_name, password_hash, google_id, is_banned, created_at, updated_at, is_email_verified, last_artist_feed_checked_at, role, x_id, x_username, experience, tokens FROM users
 WHERE email = $1 LIMIT 1
 `
 
@@ -100,12 +102,14 @@ func (q *Queries) GetUserByEmail(ctx context.Context, email sql.NullString) (Use
 		&i.Role,
 		&i.XID,
 		&i.XUsername,
+		&i.Experience,
+		&i.Tokens,
 	)
 	return i, err
 }
 
 const getUserByGoogleID = `-- name: GetUserByGoogleID :one
-SELECT id, email, display_name, password_hash, google_id, is_banned, created_at, updated_at, is_email_verified, last_artist_feed_checked_at, role, x_id, x_username FROM users
+SELECT id, email, display_name, password_hash, google_id, is_banned, created_at, updated_at, is_email_verified, last_artist_feed_checked_at, role, x_id, x_username, experience, tokens FROM users
 WHERE google_id = $1 LIMIT 1
 `
 
@@ -126,12 +130,14 @@ func (q *Queries) GetUserByGoogleID(ctx context.Context, googleID sql.NullString
 		&i.Role,
 		&i.XID,
 		&i.XUsername,
+		&i.Experience,
+		&i.Tokens,
 	)
 	return i, err
 }
 
 const getUserByID = `-- name: GetUserByID :one
-SELECT id, email, display_name, password_hash, google_id, is_banned, created_at, updated_at, is_email_verified, last_artist_feed_checked_at, role, x_id, x_username FROM users
+SELECT id, email, display_name, password_hash, google_id, is_banned, created_at, updated_at, is_email_verified, last_artist_feed_checked_at, role, x_id, x_username, experience, tokens FROM users
 WHERE id = $1 LIMIT 1
 `
 
@@ -152,12 +158,14 @@ func (q *Queries) GetUserByID(ctx context.Context, id uuid.UUID) (User, error) {
 		&i.Role,
 		&i.XID,
 		&i.XUsername,
+		&i.Experience,
+		&i.Tokens,
 	)
 	return i, err
 }
 
 const getUserByXID = `-- name: GetUserByXID :one
-SELECT id, email, display_name, password_hash, google_id, is_banned, created_at, updated_at, is_email_verified, last_artist_feed_checked_at, role, x_id, x_username FROM users
+SELECT id, email, display_name, password_hash, google_id, is_banned, created_at, updated_at, is_email_verified, last_artist_feed_checked_at, role, x_id, x_username, experience, tokens FROM users
 WHERE x_id = $1 LIMIT 1
 `
 
@@ -178,6 +186,8 @@ func (q *Queries) GetUserByXID(ctx context.Context, xID sql.NullString) (User, e
 		&i.Role,
 		&i.XID,
 		&i.XUsername,
+		&i.Experience,
+		&i.Tokens,
 	)
 	return i, err
 }
@@ -254,7 +264,7 @@ const updateUserProfile = `-- name: UpdateUserProfile :one
 UPDATE users
 SET display_name = $2, updated_at = NOW()
 WHERE id = $1
-RETURNING id, email, display_name, password_hash, google_id, is_banned, created_at, updated_at, is_email_verified, last_artist_feed_checked_at, role, x_id, x_username
+RETURNING id, email, display_name, password_hash, google_id, is_banned, created_at, updated_at, is_email_verified, last_artist_feed_checked_at, role, x_id, x_username, experience, tokens
 `
 
 type UpdateUserProfileParams struct {
@@ -279,6 +289,8 @@ func (q *Queries) UpdateUserProfile(ctx context.Context, arg UpdateUserProfilePa
 		&i.Role,
 		&i.XID,
 		&i.XUsername,
+		&i.Experience,
+		&i.Tokens,
 	)
 	return i, err
 }

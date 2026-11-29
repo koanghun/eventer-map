@@ -55,7 +55,7 @@ func NewServices(repo *repository.Queries, db *sql.DB) *Services {
 		Auth:   NewAuthServiceWithXOAuth(repo, m, xProvider, stateStore),
 		Event:  NewEventService(repo, db),
 		User:   NewUserService(repo),
-		Artist: NewArtistService(repo, uploader),
+		Artist: NewArtistService(repo, db, uploader),
 		Venue:  NewVenueService(repo, db),
 		Stats:  NewStatsService(repo),
 		Thread: NewThreadService(repo, db),

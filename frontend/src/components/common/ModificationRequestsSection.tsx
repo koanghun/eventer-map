@@ -26,6 +26,7 @@ import {
     getGetUsersMeFollowingArtistsQueryKey,
 } from '../../api/generated/user/user';
 import type { ModificationEntityType, ModificationRequest } from '../../api/generated/model';
+import LevelBadge from './LevelBadge';
 
 const MAX_PROFILE_IMAGE_SIZE = 5 * 1024 * 1024; // 5MB
 const ALLOWED_IMAGE_TYPES = ['image/jpeg', 'image/png'];
@@ -737,8 +738,11 @@ function ModificationProposalForm({
                                                                 {req.reason}
                                                             </p>
                                                         )}
-                                                        <div className="text-[10px] text-muted-foreground/80 truncate">
-                                                            {req.authorDisplayName || t('common.anonymous', 'Anonymous')}
+                                                        <div className="flex items-center gap-1 text-[10px] text-muted-foreground/80 min-w-0">
+                                                            {req.authorLevel != null && <LevelBadge level={req.authorLevel} isAdmin={req.authorIsAdmin} />}
+                                                            <span className="truncate">
+                                                                {req.authorDisplayName || t('common.anonymous', 'Anonymous')}
+                                                            </span>
                                                         </div>
                                                     </div>
                                                     <div className="flex items-center gap-1 shrink-0">

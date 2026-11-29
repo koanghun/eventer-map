@@ -456,5 +456,14 @@
         "actionFailed": "处理请求失败。",
         "applyNow": "管理员立即应用",
         "trustScore": "信任评分"
+    },
+    "points": {
+        "levelShort": "Lv.{{level}}",
+        "levelTitle": "等级 {{level}}",
+        "experience": "经验值",
+        "experienceProgress": "{{current}} / {{next}}",
+        "nextLevelProgress": "距下一级的进度",
+        "tokens": "代币",
+        "adminBadge": "管理员"
     }
 }

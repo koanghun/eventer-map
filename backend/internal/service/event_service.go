@@ -354,7 +354,7 @@ func (s *EventService) CreateEvent(ctx context.Context, input CreateEventInput) 
 				return err
 			}
 		}
-		return nil
+		return awardPoints(ctx, q, input.AuthorID, PointCreateEvent, createdEvent.ID)
 	}); err != nil {
 		return nil, err
 	}
@@ -523,7 +523,7 @@ func (s *EventService) RateEvent(ctx context.Context, eventID, userID uuid.UUID,
 			}
 		}
 
-		return nil
+		return awardPoints(ctx, q, userID, PointRateEvent, eventID)
 	})
 }
 
@@ -554,6 +554,10 @@ func removeUserEventRatingTx(ctx context.Context, q *repository.Queries, eventID
 		return err
 	}
 
+	if err := revokeUserPoints(ctx, q, userID, PointRateEvent, eventID); err != nil {
+		return err
+	}
+
 	event, err := q.GetEvent(ctx, eventID)
 	if err == nil {
 		if event.VenueID.Valid {
@@ -578,6 +582,9 @@ func (s *EventService) PutEventAction(ctx context.Context, userID, eventID uuid.
 			if err := removeUserEventRatingTx(ctx, q, eventID, userID); err != nil {
 				return err
 			}
+			if err := revokeUserPoints(ctx, q, userID, PointAttendEvent, eventID); err != nil {
+				return err
+			}
 		}
 
 		if status == 0 {
@@ -586,11 +593,17 @@ func (s *EventService) PutEventAction(ctx context.Context, userID, eventID uuid.
 				EventID: eventID,
 			})
 		}
-		return q.UpsertUserEventAction(ctx, repository.UpsertUserEventActionParams{
+		if err := q.UpsertUserEventAction(ctx, repository.UpsertUserEventActionParams{
 			UserID:  userID,
 			EventID: eventID,
 			Status:  status,
-		})
+		}); err != nil {
+			return err
+		}
+		if status == 2 {
+			return awardPoints(ctx, q, userID, PointAttendEvent, eventID)
+		}
+		return nil
 	})
 }
 
@@ -620,6 +633,9 @@ func (s *EventService) DeleteEvent(ctx context.Context, eventID, userID uuid.UUI
 		oldArtists, _ := q.GetArtistsForEvent(ctx, eventID)
 
 		if err := q.DeleteEvent(ctx, eventID); err != nil {
+			return err
+		}
+		if err := revokeTargetPoints(ctx, q, PointCreateEvent, eventID); err != nil {
 			return err
 		}
 

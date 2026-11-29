@@ -213,7 +213,7 @@ func TestArtistServiceUpdateArtistProfileImageAuthorization(t *testing.T) {
 		defer db.Close()
 
 		uploader := &fakeArtistImageUploader{returnURL: "https://cdn.example.com/artists/profiles/new.png"}
-		svc := NewArtistService(repository.New(db), uploader)
+		svc := NewArtistService(repository.New(db), nil, uploader)
 
 		updated, err := svc.UpdateArtist(ctx, artistID, CreateArtistInput{
 			OfficialName:            "Perfume Updated",
@@ -248,7 +248,7 @@ func TestArtistServiceUpdateArtistProfileImageAuthorization(t *testing.T) {
 		db := newTestDB(existing, nil)
 		defer db.Close()
 
-		svc := NewArtistService(repository.New(db), nil)
+		svc := NewArtistService(repository.New(db), nil, nil)
 		_, err := svc.UpdateArtist(ctx, artistID, CreateArtistInput{
 			OfficialName:            "Perfume Updated",
 			Gender:                  "FEMALE",
@@ -277,7 +277,7 @@ func TestArtistServiceUpdateArtistProfileImageAuthorization(t *testing.T) {
 		defer db.Close()
 
 		uploader := &fakeArtistImageUploader{returnURL: "https://cdn.example.com/artists/profiles/author-new.png"}
-		svc := NewArtistService(repository.New(db), uploader)
+		svc := NewArtistService(repository.New(db), nil, uploader)
 
 		updated, err := svc.UpdateArtist(ctx, artistID, CreateArtistInput{
 			OfficialName:            "Pending Artist Edited",
@@ -317,7 +317,7 @@ func TestArtistServiceUpdateArtistProfileImageAuthorization(t *testing.T) {
 		defer db.Close()
 
 		uploader := &fakeArtistImageUploader{returnURL: "https://cdn.example.com/should-not-upload.png"}
-		svc := NewArtistService(repository.New(db), uploader)
+		svc := NewArtistService(repository.New(db), nil, uploader)
 
 		_, err := svc.UpdateArtist(ctx, artistID, CreateArtistInput{
 			OfficialName:            "Approved Artist Edited",
@@ -350,7 +350,7 @@ func TestArtistServiceUpdateArtistProfileImageAuthorization(t *testing.T) {
 		defer db.Close()
 
 		uploader := &fakeArtistImageUploader{returnURL: "https://cdn.example.com/unused.png"}
-		svc := NewArtistService(repository.New(db), uploader)
+		svc := NewArtistService(repository.New(db), nil, uploader)
 
 		updated, err := svc.UpdateArtist(ctx, artistID, CreateArtistInput{
 			OfficialName: "Pending Artist Renamed",

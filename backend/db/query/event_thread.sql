@@ -19,6 +19,8 @@ SELECT
     t.created_at,
     t.updated_at,
     COALESCE(u.display_name, '')::text AS author_display_name,
+    COALESCE(u.experience, 0)::int AS author_experience,
+    COALESCE(u.role = 'ADMIN', false)::bool AS author_is_admin,
     EXISTS (
         SELECT 1 FROM thread_recommendations r
         WHERE r.thread_id = t.id AND r.user_id = sqlc.narg('viewer_id')::uuid
@@ -40,6 +42,8 @@ SELECT
     t.created_at,
     t.updated_at,
     COALESCE(u.display_name, '')::text AS author_display_name,
+    COALESCE(u.experience, 0)::int AS author_experience,
+    COALESCE(u.role = 'ADMIN', false)::bool AS author_is_admin,
     EXISTS (
         SELECT 1 FROM thread_recommendations r
         WHERE r.thread_id = t.id AND r.user_id = sqlc.narg('viewer_id')::uuid

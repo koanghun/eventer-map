@@ -26,10 +26,11 @@ type stubTxState struct {
 type stubConnector struct {
 	state   *stubTxState
 	queryFn func(query string, args []driver.NamedValue) (driver.Rows, error)
+	execFn  func(query string, args []driver.NamedValue)
 }
 
 func (c *stubConnector) Connect(context.Context) (driver.Conn, error) {
-	return &stubConn{state: c.state, queryFn: c.queryFn}, nil
+	return &stubConn{state: c.state, queryFn: c.queryFn, execFn: c.execFn}, nil
 }
 
 func (c *stubConnector) Driver() driver.Driver { return nil }
@@ -37,6 +38,7 @@ func (c *stubConnector) Driver() driver.Driver { return nil }
 type stubConn struct {
 	state   *stubTxState
 	queryFn func(query string, args []driver.NamedValue) (driver.Rows, error)
+	execFn  func(query string, args []driver.NamedValue)
 }
 
 func (c *stubConn) Prepare(string) (driver.Stmt, error) { return nil, errors.New("not implemented") }
@@ -59,7 +61,10 @@ func (c *stubConn) QueryContext(_ context.Context, query string, args []driver.N
 	return &stubRows{}, nil
 }
 
-func (c *stubConn) ExecContext(_ context.Context, _ string, _ []driver.NamedValue) (driver.Result, error) {
+func (c *stubConn) ExecContext(_ context.Context, query string, args []driver.NamedValue) (driver.Result, error) {
+	if c.execFn != nil {
+		c.execFn(query, args)
+	}
 	return driver.RowsAffected(1), nil
 }
 
@@ -120,12 +125,12 @@ func userStubRows(u repository.User) driver.Rows {
 		cols: []string{
 			"id", "email", "display_name", "password_hash", "google_id",
 			"is_banned", "created_at", "updated_at", "is_email_verified",
-			"last_artist_feed_checked_at", "role", "x_id", "x_username",
+			"last_artist_feed_checked_at", "role", "x_id", "x_username", "experience", "tokens",
 		},
 		data: [][]driver.Value{{
 			u.ID.String(), email, u.DisplayName, pw, googleID,
 			u.IsBanned, now, now, u.IsEmailVerified,
-			now, u.Role, xID, xUsername,
+			now, u.Role, xID, xUsername, int64(u.Experience), int64(u.Tokens),
 		}},
 	}
 }
@@ -302,7 +307,7 @@ func TestArtistAndVenueMissingEntityReturnsErrNoRowsNotForbidden(t *testing.T) {
 	defer db.Close()
 
 	repo := repository.New(db)
-	artistSvc := NewArtistService(repo, nil)
+	artistSvc := NewArtistService(repo, nil, nil)
 	venueSvc := NewVenueService(repo, db)
 
 	if _, err := artistSvc.UpdateArtist(ctx, uuid.New(), CreateArtistInput{

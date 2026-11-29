@@ -42,40 +42,97 @@ func (q *Queries) DeleteEventCreditVote(ctx context.Context, arg DeleteEventCred
 	return err
 }
 
-const deleteSustainedLowCreditArtists = `-- name: DeleteSustainedLowCreditArtists :exec
+const deleteSustainedLowCreditArtists = `-- name: DeleteSustainedLowCreditArtists :many
 DELETE FROM artists
 WHERE status = 'PENDING'
   AND low_credit_since IS NOT NULL
   AND low_credit_since <= $1
+RETURNING id
 `
 
-func (q *Queries) DeleteSustainedLowCreditArtists(ctx context.Context, lowCreditSince sql.NullTime) error {
-	_, err := q.db.ExecContext(ctx, deleteSustainedLowCreditArtists, lowCreditSince)
-	return err
+func (q *Queries) DeleteSustainedLowCreditArtists(ctx context.Context, lowCreditSince sql.NullTime) ([]uuid.UUID, error) {
+	rows, err := q.db.QueryContext(ctx, deleteSustainedLowCreditArtists, lowCreditSince)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []uuid.UUID
+	for rows.Next() {
+		var id uuid.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
-const deleteSustainedLowCreditEvents = `-- name: DeleteSustainedLowCreditEvents :exec
+const deleteSustainedLowCreditEvents = `-- name: DeleteSustainedLowCreditEvents :many
 DELETE FROM events
 WHERE status = 'PENDING'
   AND low_credit_since IS NOT NULL
   AND low_credit_since <= $1
+RETURNING id
 `
 
-func (q *Queries) DeleteSustainedLowCreditEvents(ctx context.Context, lowCreditSince sql.NullTime) error {
-	_, err := q.db.ExecContext(ctx, deleteSustainedLowCreditEvents, lowCreditSince)
-	return err
+func (q *Queries) DeleteSustainedLowCreditEvents(ctx context.Context, lowCreditSince sql.NullTime) ([]uuid.UUID, error) {
+	rows, err := q.db.QueryContext(ctx, deleteSustainedLowCreditEvents, lowCreditSince)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []uuid.UUID
+	for rows.Next() {
+		var id uuid.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
-const deleteSustainedLowCreditVenues = `-- name: DeleteSustainedLowCreditVenues :exec
+const deleteSustainedLowCreditVenues = `-- name: DeleteSustainedLowCreditVenues :many
 DELETE FROM venues
 WHERE status = 'PENDING'
   AND low_credit_since IS NOT NULL
   AND low_credit_since <= $1
+RETURNING id
 `
 
-func (q *Queries) DeleteSustainedLowCreditVenues(ctx context.Context, lowCreditSince sql.NullTime) error {
-	_, err := q.db.ExecContext(ctx, deleteSustainedLowCreditVenues, lowCreditSince)
-	return err
+func (q *Queries) DeleteSustainedLowCreditVenues(ctx context.Context, lowCreditSince sql.NullTime) ([]uuid.UUID, error) {
+	rows, err := q.db.QueryContext(ctx, deleteSustainedLowCreditVenues, lowCreditSince)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []uuid.UUID
+	for rows.Next() {
+		var id uuid.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const deleteVenueCreditVote = `-- name: DeleteVenueCreditVote :exec

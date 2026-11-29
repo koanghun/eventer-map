@@ -6,7 +6,9 @@ RETURNING *;
 -- name: GetModificationRequest :one
 SELECT
     mr.*,
-    u.display_name AS author_display_name
+    u.display_name AS author_display_name,
+    u.experience AS author_experience,
+    COALESCE(u.role = 'ADMIN', false)::bool AS author_is_admin
 FROM modification_requests mr
 LEFT JOIN users u ON mr.author_id = u.id
 WHERE mr.id = $1 LIMIT 1;
@@ -15,6 +17,8 @@ WHERE mr.id = $1 LIMIT 1;
 SELECT
     mr.*,
     u.display_name AS author_display_name,
+    u.experience AS author_experience,
+    COALESCE(u.role = 'ADMIN', false)::bool AS author_is_admin,
     COALESCE(v.score, 0)::int AS my_trust_score
 FROM modification_requests mr
 LEFT JOIN users u ON mr.author_id = u.id

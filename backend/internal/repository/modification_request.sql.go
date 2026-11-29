@@ -175,7 +175,9 @@ func (q *Queries) DeleteSustainedLowTrustModificationRequests(ctx context.Contex
 const getModificationRequest = `-- name: GetModificationRequest :one
 SELECT
     mr.id, mr.entity_type, mr.entity_id, mr.author_id, mr.proposed_data, mr.reason, mr.status, mr.trust_score, mr.trust_count, mr.high_trust_since, mr.low_trust_since, mr.resolved_at, mr.created_at, mr.updated_at,
-    u.display_name AS author_display_name
+    u.display_name AS author_display_name,
+    u.experience AS author_experience,
+    COALESCE(u.role = 'ADMIN', false)::bool AS author_is_admin
 FROM modification_requests mr
 LEFT JOIN users u ON mr.author_id = u.id
 WHERE mr.id = $1 LIMIT 1
@@ -197,6 +199,8 @@ type GetModificationRequestRow struct {
 	CreatedAt         time.Time
 	UpdatedAt         time.Time
 	AuthorDisplayName sql.NullString
+	AuthorExperience  sql.NullInt32
+	AuthorIsAdmin     bool
 }
 
 func (q *Queries) GetModificationRequest(ctx context.Context, id uuid.UUID) (GetModificationRequestRow, error) {
@@ -218,6 +222,8 @@ func (q *Queries) GetModificationRequest(ctx context.Context, id uuid.UUID) (Get
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.AuthorDisplayName,
+		&i.AuthorExperience,
+		&i.AuthorIsAdmin,
 	)
 	return i, err
 }
@@ -226,6 +232,8 @@ const listModificationRequestsByEntity = `-- name: ListModificationRequestsByEnt
 SELECT
     mr.id, mr.entity_type, mr.entity_id, mr.author_id, mr.proposed_data, mr.reason, mr.status, mr.trust_score, mr.trust_count, mr.high_trust_since, mr.low_trust_since, mr.resolved_at, mr.created_at, mr.updated_at,
     u.display_name AS author_display_name,
+    u.experience AS author_experience,
+    COALESCE(u.role = 'ADMIN', false)::bool AS author_is_admin,
     COALESCE(v.score, 0)::int AS my_trust_score
 FROM modification_requests mr
 LEFT JOIN users u ON mr.author_id = u.id
@@ -259,6 +267,8 @@ type ListModificationRequestsByEntityRow struct {
 	CreatedAt         time.Time
 	UpdatedAt         time.Time
 	AuthorDisplayName sql.NullString
+	AuthorExperience  sql.NullInt32
+	AuthorIsAdmin     bool
 	MyTrustScore      int32
 }
 
@@ -292,6 +302,8 @@ func (q *Queries) ListModificationRequestsByEntity(ctx context.Context, arg List
 			&i.CreatedAt,
 			&i.UpdatedAt,
 			&i.AuthorDisplayName,
+			&i.AuthorExperience,
+			&i.AuthorIsAdmin,
 			&i.MyTrustScore,
 		); err != nil {
 			return nil, err

@@ -8,4 +8,11 @@
 export interface EventThreadAuthor {
   displayName: string;
   id: string;
+  /** 관리자 여부 (관리자는 레벨 대신 관리자 배지 표시) */
+  isAdmin: boolean;
+  /**
+   * 작성자 레벨 (경험치 기준)
+   * @minimum 1
+   */
+  level: number;
 }

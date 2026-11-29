@@ -22,7 +22,7 @@
 | `POST` | `/auth/x/login` | **X 로그인/회원가입 완료**: 콜백 `code`와 `state`를 1회 소비 검증 후 로그인(또는 이메일 없는/있는 신규 가입)을 처리하고 JWT를 발급합니다. | ❌ |
 | `POST` | `/auth/refresh` | **토큰 갱신**: `HttpOnly` 쿠키의 Refresh Token으로 새 Access Token을 발급받습니다. | ❌ |
 | `POST` | `/auth/logout` | **로그아웃**: Refresh Token 쿠키를 만료시킵니다. | ❌ |
-| `GET` | `/users/me` | **내 프로필 조회**: `id`, `email`(이메일 없는 X 계정은 생략/null), `displayName`, `isGoogleLinked`, `isXLinked`, `xUsername`, `hasPassword`, `role`을 조회합니다. | 🟢 |
+| `GET` | `/users/me` | **내 프로필 조회**: `id`, `email`(이메일 없는 X 계정은 생략/null), `displayName`, `isGoogleLinked`, `isXLinked`, `xUsername`, `hasPassword`, `role`과 포인트 정보(`level`, `experience`, `currentLevelExperience`, `nextLevelExperience`, `tokens`)를 조회합니다. 스레드 작성자(`author.level`, `author.isAdmin`)와 수정 리퀘스트(`authorLevel`, `authorIsAdmin`)에도 레벨/관리자 여부가 포함되며, 관리자는 레벨 대신 관리자 배지로 표시됩니다. | 🟢 |
 | `PATCH` | `/users/me` | **프로필 수정**: 표시 이름(닉네임)을 변경하고 갱신된 `UserProfile`을 반환합니다. | 🟢 |
 | `DELETE` | `/users/me` | **회원 탈퇴**: 비밀번호 확인 또는 Google(`googleAccessToken`) / X(`xReauthToken`) 재인증 후 계정을 삭제합니다. | 🟢 |
 | `PUT` | `/users/me/password` | **비밀번호 변경/설정**: 이메일이 등록된 계정에서 비밀번호를 변경·설정합니다 (이메일 없는 X 계정은 `400 EMAIL_REQUIRED_FOR_PASSWORD`). | 🟢 |

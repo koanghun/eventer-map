@@ -2236,12 +2236,21 @@ components:
       required:
         - id
         - displayName
+        - level
+        - isAdmin
       properties:
         id:
           type: string
           format: uuid
         displayName:
           type: string
+        level:
+          type: integer
+          minimum: 1
+          description: 작성자 레벨 (경험치 기준)
+        isAdmin:
+          type: boolean
+          description: 관리자 여부 (관리자는 레벨 대신 관리자 배지 표시)
     EventThread:
       type: object
       required:
@@ -2469,6 +2478,26 @@ components:
         hasPassword:
           type: boolean
           description: 비밀번호 설정 여부
+        level:
+          type: integer
+          minimum: 1
+          description: 경험치로 산정한 유저 레벨
+        experience:
+          type: integer
+          minimum: 0
+          description: 누적 경험치 (소모되지 않음)
+        currentLevelExperience:
+          type: integer
+          minimum: 0
+          description: 현재 레벨 도달에 필요한 누적 경험치
+        nextLevelExperience:
+          type: integer
+          minimum: 0
+          description: 다음 레벨 도달에 필요한 누적 경험치
+        tokens:
+          type: integer
+          minimum: 0
+          description: 보유 토큰 (소모 가능)
 
     UpdateProfileRequest:
       type: object
@@ -2839,6 +2868,14 @@ components:
         authorDisplayName:
           type: string
           nullable: true
+        authorLevel:
+          type: integer
+          minimum: 1
+          nullable: true
+          description: 작성자 레벨 (탈퇴한 유저는 null)
+        authorIsAdmin:
+          type: boolean
+          description: 작성자 관리자 여부 (관리자는 레벨 대신 관리자 배지 표시)
         proposedData:
           type: object
           additionalProperties: true

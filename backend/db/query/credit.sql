@@ -120,11 +120,12 @@ WHERE status = 'PENDING'
   AND high_credit_since IS NOT NULL
   AND high_credit_since <= $1;
 
--- name: DeleteSustainedLowCreditEvents :exec
+-- name: DeleteSustainedLowCreditEvents :many
 DELETE FROM events
 WHERE status = 'PENDING'
   AND low_credit_since IS NOT NULL
-  AND low_credit_since <= $1;
+  AND low_credit_since <= $1
+RETURNING id;
 
 -- name: PromoteSustainedArtists :exec
 UPDATE artists
@@ -133,11 +134,12 @@ WHERE status = 'PENDING'
   AND high_credit_since IS NOT NULL
   AND high_credit_since <= $1;
 
--- name: DeleteSustainedLowCreditArtists :exec
+-- name: DeleteSustainedLowCreditArtists :many
 DELETE FROM artists
 WHERE status = 'PENDING'
   AND low_credit_since IS NOT NULL
-  AND low_credit_since <= $1;
+  AND low_credit_since <= $1
+RETURNING id;
 
 -- name: PromoteSustainedVenues :exec
 UPDATE venues
@@ -146,8 +148,9 @@ WHERE status = 'PENDING'
   AND high_credit_since IS NOT NULL
   AND high_credit_since <= $1;
 
--- name: DeleteSustainedLowCreditVenues :exec
+-- name: DeleteSustainedLowCreditVenues :many
 DELETE FROM venues
 WHERE status = 'PENDING'
   AND low_credit_since IS NOT NULL
-  AND low_credit_since <= $1;
+  AND low_credit_since <= $1
+RETURNING id;

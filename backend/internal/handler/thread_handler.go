@@ -31,6 +31,8 @@ func mapThreadViewToResponse(v service.ThreadView) EventThread {
 		t.Author = &EventThreadAuthor{
 			Id:          openapi_types.UUID(*v.AuthorID),
 			DisplayName: v.AuthorDisplayName,
+			Level:       int(v.AuthorLevel),
+			IsAdmin:     v.AuthorIsAdmin,
 		}
 	}
 	return t

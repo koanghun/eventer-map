@@ -17,6 +17,7 @@ import {
     useUnrecommendEventThread,
 } from '../../api/generated/threads/threads';
 import type { EventThread, EventThreadListResponse } from '../../api/generated/model';
+import LevelBadge from '../common/LevelBadge';
 
 // 백엔드(service.MaxThreadContentLength) 및 OpenAPI maxLength 와 동일
 const MAX_CONTENT_LENGTH = 1000;
@@ -337,6 +338,7 @@ function ThreadItem({ thread, isBest, isAuthenticated, threadsQueryKey, dateLoca
                         BEST
                     </span>
                 )}
+                {thread.author && <LevelBadge level={thread.author.level} isAdmin={thread.author.isAdmin} />}
                 <span className={cn('font-semibold truncate min-w-0', thread.author ? 'text-foreground' : 'italic')}>
                     {authorName}
                 </span>

@@ -456,5 +456,14 @@
         "actionFailed": "リクエストの処理に失敗しました。",
         "applyNow": "管理者即時反映",
         "trustScore": "信頼スコア"
+    },
+    "points": {
+        "levelShort": "Lv.{{level}}",
+        "levelTitle": "レベル {{level}}",
+        "experience": "経験値",
+        "experienceProgress": "{{current}} / {{next}}",
+        "nextLevelProgress": "次のレベルまでの進捗",
+        "tokens": "トークン",
+        "adminBadge": "管理者"
     }
 }

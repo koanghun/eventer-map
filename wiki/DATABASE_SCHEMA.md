@@ -142,6 +142,8 @@ erDiagram
 | `is_email_verified` | `BOOLEAN` | `NOT NULL` (`000003`) | `false` | 이메일 인증 완료 여부 |
 | `last_artist_feed_checked_at` | `TIMESTAMPTZ` | `NOT NULL` (`000006`, `000020`) | `NOW()` | 팔로우 아티스트 피드 마지막 확인 시각 (`000020`에서 기본값을 `'1970-01-01'` ➔ `NOW()`로 변경 및 기존 미체크 행 보정; `CountUnreadFollowingArtistEvents`, `ListFollowingArtistEvents`, `GetLastArtistFeedCheckedAt`, `UpdateLastArtistFeedCheckedAt`에 사용) |
 | `role` | `VARCHAR` | `NOT NULL` (`000008`) | `'USER'` | 권한 (`USER`, `ADMIN`) |
+| `experience` | `INTEGER` | `NOT NULL`, `CHECK (>= 0)` (`000023`) | `0` | 누적 경험치 (소모 불가, 레벨 산정 기준) |
+| `tokens` | `INTEGER` | `NOT NULL`, `CHECK (>= 0)` (`000023`) | `0` | 보유 토큰 (소모 가능) |
 | `created_at` | `TIMESTAMPTZ` | `NOT NULL` | `NOW()` | 가입 시각 |
 | `updated_at` | `TIMESTAMPTZ` | `NOT NULL` | `NOW()` | 프로필/비밀번호 수정 시각 |
 
@@ -384,3 +386,16 @@ erDiagram
 3. **수정 요청 및 신뢰 투표 테이블 (`modification_requests`, `modification_request_votes`)**:
    - `modification_requests`: `entity_type IN ('EVENT', 'ARTIST', 'VENUE')`, `entity_id`, `author_id (ON DELETE SET NULL)`, `proposed_data (JSONB)`, `reason`, `status IN ('PENDING', 'APPLIED')`, `trust_score`, `trust_count`, `high_trust_since`, `low_trust_since`, `resolved_at`.
    - `modification_request_votes`: `(user_id, request_id)` 복합 PK 및 `score IN (1, -1)` 제약조건.
+
+## 8. 🏅 `000023` 유저 포인트(경험치·토큰) 내역
+
+1. **`users.experience` / `users.tokens`**: 액션마다 같은 양이 쌓입니다. 경험치는 소모되지 않고, 레벨은 서버에서 `25·L·(L−1)` 누적 경험치 기준으로 계산합니다(`service.LevelForExperience`).
+2. **`user_point_ledger`** — 현재 유효한 지급 내역
+   | 컬럼명 | 데이터 타입 | 제약 조건 | 설명 |
+   | :--- | :--- | :--- | :--- |
+   | `user_id` | `UUID` | `PK`, `FK users ON DELETE CASCADE` | 지급 대상 유저 |
+   | `action` | `VARCHAR` | `PK` | `CREATE_EVENT`, `CREATE_ARTIST`, `CREATE_VENUE`, `CREATE_MODIFICATION_REQUEST`, `CREATE_THREAD`, `ATTEND_EVENT`, `RATE_EVENT`, `VOTE_MODIFICATION_REQUEST`, `VOTE_CREDIT`, `RECOMMEND_THREAD` |
+   | `target_id` | `UUID` | `PK` | 액션 대상 ID (FK 없음, 다형) |
+   | `exp_delta` / `token_delta` | `INTEGER` | `NOT NULL` | 지급량 |
+   | `created_at` | `TIMESTAMPTZ` | `NOT NULL` | 지급 시각 |
+3. **정책**: `(user, action, target)`당 1회만 지급합니다(`AwardUserPoints`, `ON CONFLICT DO NOTHING`). 액션을 취소하면(추천 취소, 투표 0, 참가 해제, 평가 삭제) 회수하고, 작성 콘텐츠가 본인·관리자·투표에 의해 삭제돼도 회수합니다(`RevokeUserPoints`). 잔액은 0 아래로 내려가지 않습니다. 수정 리퀘스트가 반영(APPLIED)되거나 기간 만료, 적용 불가로 정리될 때는 회수하지 않습니다.

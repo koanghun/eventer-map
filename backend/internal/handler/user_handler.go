@@ -29,6 +29,12 @@ func respondUserProfile(w http.ResponseWriter, user *repository.User) {
 	isGoogleLinked := user.GoogleID.Valid
 	isXLinked := user.XID.Valid
 	hasPassword := user.PasswordHash.Valid
+	level := service.LevelForExperience(user.Experience)
+	levelInt := int(level)
+	experience := int(user.Experience)
+	currentLevelExperience := int(service.ExperienceForLevel(level))
+	nextLevelExperience := int(service.ExperienceForLevel(level + 1))
+	tokens := int(user.Tokens)
 
 	resp := UserProfile{
 		Id:             &id,
@@ -39,6 +45,12 @@ func respondUserProfile(w http.ResponseWriter, user *repository.User) {
 		IsXLinked:      &isXLinked,
 		XUsername:      nullableNonEmptyStringPtr(user.XUsername),
 		HasPassword:    &hasPassword,
+
+		Level:                  &levelInt,
+		Experience:             &experience,
+		CurrentLevelExperience: &currentLevelExperience,
+		NextLevelExperience:    &nextLevelExperience,
+		Tokens:                 &tokens,
 	}
 	if role := UserProfileRole(user.Role); role.Valid() {
 		resp.Role = &role

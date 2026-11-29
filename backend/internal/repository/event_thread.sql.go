@@ -121,6 +121,8 @@ SELECT
     t.created_at,
     t.updated_at,
     COALESCE(u.display_name, '')::text AS author_display_name,
+    COALESCE(u.experience, 0)::int AS author_experience,
+    COALESCE(u.role = 'ADMIN', false)::bool AS author_is_admin,
     EXISTS (
         SELECT 1 FROM thread_recommendations r
         WHERE r.thread_id = t.id AND r.user_id = $1::uuid
@@ -145,6 +147,8 @@ type GetEventThreadViewRow struct {
 	CreatedAt         time.Time
 	UpdatedAt         time.Time
 	AuthorDisplayName string
+	AuthorExperience  int32
+	AuthorIsAdmin     bool
 	IsRecommended     bool
 }
 
@@ -161,6 +165,8 @@ func (q *Queries) GetEventThreadView(ctx context.Context, arg GetEventThreadView
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.AuthorDisplayName,
+		&i.AuthorExperience,
+		&i.AuthorIsAdmin,
 		&i.IsRecommended,
 	)
 	return i, err
@@ -195,6 +201,8 @@ SELECT
     t.created_at,
     t.updated_at,
     COALESCE(u.display_name, '')::text AS author_display_name,
+    COALESCE(u.experience, 0)::int AS author_experience,
+    COALESCE(u.role = 'ADMIN', false)::bool AS author_is_admin,
     EXISTS (
         SELECT 1 FROM thread_recommendations r
         WHERE r.thread_id = t.id AND r.user_id = $1::uuid
@@ -241,6 +249,8 @@ type ListEventThreadsRow struct {
 	CreatedAt         time.Time
 	UpdatedAt         time.Time
 	AuthorDisplayName string
+	AuthorExperience  int32
+	AuthorIsAdmin     bool
 	IsRecommended     bool
 }
 
@@ -271,6 +281,8 @@ func (q *Queries) ListEventThreads(ctx context.Context, arg ListEventThreadsPara
 			&i.CreatedAt,
 			&i.UpdatedAt,
 			&i.AuthorDisplayName,
+			&i.AuthorExperience,
+			&i.AuthorIsAdmin,
 			&i.IsRecommended,
 		); err != nil {
 			return nil, err
