@@ -1,11 +1,18 @@
 package service
 
 import (
+	"bytes"
 	"context"
+	"database/sql"
+	"database/sql/driver"
 	"errors"
+	"log"
 	"reflect"
+	"strings"
 	"testing"
 	"time"
+
+	"eventer-map-backend/internal/repository"
 
 	"github.com/google/uuid"
 )
@@ -35,7 +42,7 @@ func TestCreditServiceConstants(t *testing.T) {
 }
 
 func TestVoteEntityCreditRejectsInvalidScore(t *testing.T) {
-	svc := NewCreditService(nil, nil)
+	svc := NewCreditService(nil, nil, nil)
 	for _, bad := range []int32{2, -2, 99} {
 		_, err := svc.VoteEntityCredit(context.Background(), "EVENT", uuid.New(), uuid.New(), bad)
 		if !errors.Is(err, ErrInvalidCreditScore) {
@@ -165,6 +172,315 @@ func TestFilterNonDuplicateFieldItems(t *testing.T) {
 		filtered := filterNonDuplicateFieldItems(candidates, existingRaw)
 		if len(filtered) != 0 {
 			t.Fatalf("expected 0 items, got %+v", filtered)
+		}
+	})
+}
+
+func TestCreditServiceAdminImmediateApplyAndMediaCleanup(t *testing.T) {
+	ctx := context.Background()
+	now := time.Now().UTC()
+	adminID := uuid.New()
+	userID := uuid.New()
+	artistID := uuid.New()
+	reqID := uuid.New()
+
+	adminUser := repository.User{ID: adminID, DisplayName: "admin", Role: "ADMIN"}
+	regularUser := repository.User{ID: userID, DisplayName: "user", Role: "USER"}
+
+	t.Run("admin CreateModificationRequest applies immediately without inserting pending row", func(t *testing.T) {
+		var updatedName string
+		var insertedPending bool
+		db := sql.OpenDB(&stubConnector{
+			queryFn: func(query string, args []driver.NamedValue) (driver.Rows, error) {
+				if strings.Contains(query, "FROM users") {
+					return userStubRows(adminUser), nil
+				}
+				if strings.Contains(query, "FROM artists") {
+					return artistStubRows(repository.Artist{
+						ID: artistID, OfficialName: "Old Name", Gender: "FEMALE", Status: "APPROVED", CreatedAt: now, UpdatedAt: now,
+					}), nil
+				}
+				if strings.Contains(query, "UPDATE artists") {
+					if len(args) >= 1 {
+						if s, ok := args[0].Value.(string); ok {
+							updatedName = s
+						}
+					}
+					return artistStubRows(repository.Artist{
+						ID: artistID, OfficialName: updatedName, Gender: "FEMALE", Status: "APPROVED", CreatedAt: now, UpdatedAt: now,
+					}), nil
+				}
+				if strings.Contains(query, "INSERT INTO modification_requests") {
+					insertedPending = true
+				}
+				return &stubRows{}, nil
+			},
+		})
+		defer db.Close()
+
+		svc := NewCreditService(repository.New(db), nil, nil)
+		detail, err := svc.CreateModificationRequest(ctx, CreateModificationRequestInput{
+			EntityType:   "ARTIST",
+			EntityID:     artistID,
+			AuthorID:     adminID,
+			ProposedData: map[string]interface{}{"officialName": "Admin Applied Name"},
+			Reason:       "오탈자 수정",
+		})
+		if err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		if detail.Status != "APPLIED" || detail.ResolvedAt == nil {
+			t.Fatalf("expected APPLIED status with ResolvedAt, got %+v", detail)
+		}
+		if updatedName != "Admin Applied Name" {
+			t.Fatalf("expected target artist updated, got %q", updatedName)
+		}
+		if insertedPending {
+			t.Fatal("admin modification request must not insert a PENDING modification_requests row")
+		}
+	})
+
+	t.Run("regular user CreateModificationRequest ignores raw profileImageUrl injection", func(t *testing.T) {
+		db := sql.OpenDB(&stubConnector{
+			queryFn: func(query string, args []driver.NamedValue) (driver.Rows, error) {
+				if strings.Contains(query, "FROM users") {
+					return userStubRows(regularUser), nil
+				}
+				if strings.Contains(query, "FROM artists") {
+					return artistStubRows(repository.Artist{
+						ID: artistID, OfficialName: "Perfume", Gender: "FEMALE", Status: "APPROVED", CreatedAt: now, UpdatedAt: now,
+					}), nil
+				}
+				return &stubRows{}, nil
+			},
+		})
+		defer db.Close()
+
+		svc := NewCreditService(repository.New(db), nil, nil)
+		_, err := svc.CreateModificationRequest(ctx, CreateModificationRequestInput{
+			EntityType:   "ARTIST",
+			EntityID:     artistID,
+			AuthorID:     userID,
+			ProposedData: map[string]interface{}{"profileImageUrl": "https://evil.example.com/x.png"},
+		})
+		if !errors.Is(err, ErrEmptyModification) {
+			t.Fatalf("expected ErrEmptyModification, got %v", err)
+		}
+	})
+
+	t.Run("regular user image modification request and DeleteModificationRequest S3 cleanup", func(t *testing.T) {
+		proposedURL := "https://cdn.example.com/artists/profiles/proposed.png"
+		var storedProposed []byte
+		db := sql.OpenDB(&stubConnector{
+			queryFn: func(query string, args []driver.NamedValue) (driver.Rows, error) {
+				if strings.Contains(query, "FROM users") {
+					return userStubRows(regularUser), nil
+				}
+				if strings.Contains(query, "FROM artists") {
+					return artistStubRows(repository.Artist{
+						ID: artistID, OfficialName: "Perfume", Gender: "FEMALE", Status: "APPROVED", CreatedAt: now, UpdatedAt: now,
+					}), nil
+				}
+				if strings.Contains(query, "INSERT INTO modification_requests") {
+					if len(args) >= 4 {
+						if b, ok := args[3].Value.([]byte); ok {
+							storedProposed = b
+						}
+					}
+					return &stubRows{
+						cols: []string{
+							"id", "entity_type", "entity_id", "author_id", "proposed_data",
+							"reason", "status", "trust_score", "trust_count",
+							"high_trust_since", "low_trust_since", "resolved_at", "created_at", "updated_at",
+						},
+						data: [][]driver.Value{{
+							reqID.String(), "ARTIST", artistID.String(), userID.String(), storedProposed,
+							"새 프로필", "PENDING", int64(0), int64(0), nil, nil, nil, now, now,
+						}},
+					}, nil
+				}
+				if strings.Contains(query, "FROM modification_requests mr") {
+					return &stubRows{
+						cols: []string{
+							"id", "entity_type", "entity_id", "author_id", "proposed_data",
+							"reason", "status", "trust_score", "trust_count",
+							"high_trust_since", "low_trust_since", "resolved_at", "created_at", "updated_at", "author_display_name",
+						},
+						data: [][]driver.Value{{
+							reqID.String(), "ARTIST", artistID.String(), userID.String(), storedProposed,
+							"새 프로필", "PENDING", int64(0), int64(0), nil, nil, nil, now, now, "user",
+						}},
+					}, nil
+				}
+				return &stubRows{}, nil
+			},
+		})
+		defer db.Close()
+
+		uploader := &fakeArtistImageUploader{returnURL: proposedURL}
+		svc := NewCreditService(repository.New(db), nil, uploader)
+
+		detail, err := svc.CreateArtistProfileImageModificationRequest(ctx, artistID, userID, bytes.NewReader([]byte("png")), "image/png", "새 프로필")
+		if err != nil {
+			t.Fatalf("CreateArtistProfileImageModificationRequest failed: %v", err)
+		}
+		if detail.Status != "PENDING" || detail.ProposedData["profileImageUrl"] != proposedURL {
+			t.Fatalf("unexpected detail: %+v", detail)
+		}
+
+		if err := svc.DeleteModificationRequest(ctx, reqID, userID); err != nil {
+			t.Fatalf("DeleteModificationRequest failed: %v", err)
+		}
+		if len(uploader.deletedURLs) != 1 || uploader.deletedURLs[0] != proposedURL {
+			t.Fatalf("expected proposed S3 image cleanup on delete, got %+v", uploader.deletedURLs)
+		}
+	})
+
+	t.Run("admin image modification request applies immediately and deletes replaced S3 image", func(t *testing.T) {
+		oldURL := "https://cdn.example.com/artists/profiles/old.png"
+		newURL := "https://cdn.example.com/artists/profiles/new.png"
+		var updatedProfileArg driver.Value
+		db := sql.OpenDB(&stubConnector{
+			queryFn: func(query string, args []driver.NamedValue) (driver.Rows, error) {
+				if strings.Contains(query, "FROM users") {
+					return userStubRows(adminUser), nil
+				}
+				if strings.Contains(query, "FROM artists") {
+					return artistStubRows(repository.Artist{
+						ID: artistID, OfficialName: "Perfume", Gender: "FEMALE", Status: "APPROVED",
+						ProfileImageUrl: sql.NullString{String: oldURL, Valid: true}, CreatedAt: now, UpdatedAt: now,
+					}), nil
+				}
+				if strings.Contains(query, "UPDATE artists") {
+					if len(args) >= 5 {
+						updatedProfileArg = args[4].Value
+					}
+					return artistStubRows(repository.Artist{
+						ID: artistID, OfficialName: "Perfume", Gender: "FEMALE", Status: "APPROVED",
+						ProfileImageUrl: sql.NullString{String: newURL, Valid: true}, CreatedAt: now, UpdatedAt: now,
+					}), nil
+				}
+				return &stubRows{}, nil
+			},
+		})
+		defer db.Close()
+
+		uploader := &fakeArtistImageUploader{returnURL: newURL}
+		svc := NewCreditService(repository.New(db), nil, uploader)
+
+		detail, err := svc.CreateArtistProfileImageModificationRequest(ctx, artistID, adminID, bytes.NewReader([]byte("png")), "image/png", "관리자 교체")
+		if err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		if detail.Status != "APPLIED" || updatedProfileArg != newURL {
+			t.Fatalf("expected immediate apply with new URL, got detail=%+v arg=%v", detail, updatedProfileArg)
+		}
+		if len(uploader.deletedURLs) != 1 || uploader.deletedURLs[0] != oldURL {
+			t.Fatalf("expected old image cleanup, got %+v", uploader.deletedURLs)
+		}
+	})
+
+	t.Run("ProcessSustainedLifecycle cleans up S3 images from low-trust and expired modification requests", func(t *testing.T) {
+		lowTrustURL := "https://cdn.example.com/artists/profiles/low-trust.png"
+		expiredURL := "https://cdn.example.com/artists/profiles/expired.png"
+		db := sql.OpenDB(&stubConnector{
+			queryFn: func(query string, args []driver.NamedValue) (driver.Rows, error) {
+				if strings.Contains(query, "DELETE FROM modification_requests") && strings.Contains(query, "low_trust_since IS NOT NULL") {
+					return &stubRows{
+						cols: []string{
+							"id", "entity_type", "entity_id", "author_id", "proposed_data",
+							"reason", "status", "trust_score", "trust_count",
+							"high_trust_since", "low_trust_since", "resolved_at", "created_at", "updated_at",
+						},
+						data: [][]driver.Value{{
+							uuid.NewString(), "ARTIST", artistID.String(), userID.String(),
+							[]byte(`{"profileImageUrl":"` + lowTrustURL + `"}`),
+							"", "PENDING", int64(-5), int64(5), nil, now, nil, now, now,
+						}},
+					}, nil
+				}
+				if strings.Contains(query, "DELETE FROM modification_requests") && strings.Contains(query, "created_at <=") {
+					return &stubRows{
+						cols: []string{
+							"id", "entity_type", "entity_id", "author_id", "proposed_data",
+							"reason", "status", "trust_score", "trust_count",
+							"high_trust_since", "low_trust_since", "resolved_at", "created_at", "updated_at",
+						},
+						data: [][]driver.Value{{
+							uuid.NewString(), "ARTIST", artistID.String(), userID.String(),
+							[]byte(`{"profileImageUrl":"` + expiredURL + `"}`),
+							"", "PENDING", int64(0), int64(0), nil, nil, nil, now.Add(-8 * 24 * time.Hour), now,
+						}},
+					}, nil
+				}
+				return &stubRows{}, nil
+			},
+		})
+		defer db.Close()
+
+		uploader := &fakeArtistImageUploader{}
+		svc := NewCreditService(repository.New(db), nil, uploader)
+
+		if err := svc.ProcessSustainedLifecycle(ctx); err != nil {
+			t.Fatalf("ProcessSustainedLifecycle failed: %v", err)
+		}
+		if len(uploader.deletedURLs) != 2 || uploader.deletedURLs[0] != lowTrustURL || uploader.deletedURLs[1] != expiredURL {
+			t.Fatalf("expected cleanup of both low-trust and expired images, got %+v", uploader.deletedURLs)
+		}
+	})
+
+	t.Run("logs S3 delete failures in deleteProfileImageBestEffort and cleanupDeletedRequestsMedia", func(t *testing.T) {
+		var logBuf bytes.Buffer
+		origOutput := log.Writer()
+		log.SetOutput(&logBuf)
+		defer log.SetOutput(origOutput)
+
+		uploader := &fakeArtistImageUploader{deleteErr: errors.New("s3 delete timeout")}
+		svc := NewCreditService(nil, nil, uploader)
+
+		directURL := "https://cdn.example.com/artists/profiles/orphan-direct.png"
+		batchURL := "https://cdn.example.com/artists/profiles/orphan-batch.png"
+		svc.deleteProfileImageBestEffort(ctx, directURL)
+		svc.cleanupDeletedRequestsMedia(ctx, []repository.ModificationRequest{
+			{ID: uuid.New(), ProposedData: []byte(`{"profileImageUrl":"` + batchURL + `"}`)},
+		})
+
+		logged := logBuf.String()
+		if !strings.Contains(logged, directURL) || !strings.Contains(logged, batchURL) || !strings.Contains(logged, "s3 delete timeout") {
+			t.Fatalf("expected S3 delete failures to be logged, got: %q", logged)
+		}
+	})
+
+	t.Run("ProcessSustainedLifecycle logs low-trust and expired delete query errors", func(t *testing.T) {
+		var logBuf bytes.Buffer
+		origOutput := log.Writer()
+		log.SetOutput(&logBuf)
+		defer log.SetOutput(origOutput)
+
+		db := sql.OpenDB(&stubConnector{
+			queryFn: func(query string, args []driver.NamedValue) (driver.Rows, error) {
+				if strings.Contains(query, "DELETE FROM modification_requests") && strings.Contains(query, "low_trust_since IS NOT NULL") {
+					return nil, errors.New("low-trust delete failed")
+				}
+				if strings.Contains(query, "DELETE FROM modification_requests") && strings.Contains(query, "created_at <=") {
+					return nil, errors.New("expired delete failed")
+				}
+				return &stubRows{}, nil
+			},
+		})
+		defer db.Close()
+
+		svc := NewCreditService(repository.New(db), nil, &fakeArtistImageUploader{})
+		if err := svc.ProcessSustainedLifecycle(ctx); err != nil {
+			t.Fatalf("ProcessSustainedLifecycle failed: %v", err)
+		}
+
+		logged := logBuf.String()
+		if !strings.Contains(logged, "DeleteSustainedLowTrustModificationRequests error: low-trust delete failed") {
+			t.Fatalf("expected low-trust delete error log, got: %q", logged)
+		}
+		if !strings.Contains(logged, "DeleteExpiredModificationRequests error: expired delete failed") {
+			t.Fatalf("expected expired delete error log, got: %q", logged)
 		}
 	})
 }

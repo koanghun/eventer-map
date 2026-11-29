@@ -59,6 +59,10 @@ func (c *stubConn) QueryContext(_ context.Context, query string, args []driver.N
 	return &stubRows{}, nil
 }
 
+func (c *stubConn) ExecContext(_ context.Context, _ string, _ []driver.NamedValue) (driver.Result, error) {
+	return driver.RowsAffected(1), nil
+}
+
 type stubTx struct {
 	state *stubTxState
 }

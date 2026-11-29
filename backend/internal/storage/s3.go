@@ -13,9 +13,10 @@ import (
 	"github.com/google/uuid"
 )
 
-// Uploader defines the interface for uploading files and returning their public URL.
+// Uploader defines the interface for uploading/deleting artist profile images.
 type Uploader interface {
 	UploadArtistProfileImage(ctx context.Context, body io.Reader, contentType string) (string, error)
+	DeleteArtistProfileImageByURL(ctx context.Context, imageURL string) error
 }
 
 // S3Storage implements Uploader using AWS S3.
@@ -106,3 +107,56 @@ func (s *S3Storage) UploadArtistProfileImage(ctx context.Context, body io.Reader
 	return fmt.Sprintf("https://%s.s3.%s.amazonaws.com/%s", s.bucketName, s.region, objectKey), nil
 }
 
+func (s *S3Storage) extractArtistProfileObjectKey(imageURL string) (string, bool) {
+	if s == nil {
+		return "", false
+	}
+	trimmed := strings.TrimSpace(imageURL)
+	if trimmed == "" {
+		return "", false
+	}
+
+	var prefixes []string
+	if s.publicBaseURL != "" {
+		prefixes = append(prefixes, strings.TrimRight(s.publicBaseURL, "/")+"/")
+	}
+	if s.bucketName != "" && s.region != "" {
+		prefixes = append(prefixes, fmt.Sprintf("https://%s.s3.%s.amazonaws.com/", s.bucketName, s.region))
+	}
+
+	for _, prefix := range prefixes {
+		if !strings.HasPrefix(trimmed, prefix) {
+			continue
+		}
+		key := strings.TrimPrefix(trimmed, prefix)
+		if idx := strings.IndexAny(key, "?#"); idx >= 0 {
+			key = key[:idx]
+		}
+		if strings.HasPrefix(key, "artists/profiles/") &&
+			!strings.Contains(key, "..") &&
+			len(key) > len("artists/profiles/") {
+			return key, true
+		}
+	}
+
+	return "", false
+}
+
+// DeleteArtistProfileImageByURL removes an S3 object previously uploaded to artists/profiles/ if it matches this bucket.
+func (s *S3Storage) DeleteArtistProfileImageByURL(ctx context.Context, imageURL string) error {
+	if s == nil || s.client == nil || s.bucketName == "" {
+		return nil
+	}
+	objectKey, ok := s.extractArtistProfileObjectKey(imageURL)
+	if !ok {
+		return nil
+	}
+	_, err := s.client.DeleteObject(ctx, &s3.DeleteObjectInput{
+		Bucket: aws.String(s.bucketName),
+		Key:    aws.String(objectKey),
+	})
+	if err != nil {
+		return fmt.Errorf("failed to delete image from S3: %w", err)
+	}
+	return nil
+}

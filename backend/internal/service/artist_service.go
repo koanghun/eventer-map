@@ -5,11 +5,13 @@ import (
 	"database/sql"
 	"errors"
 	"io"
+	"log"
 	"strings"
 	"time"
 
 	"eventer-map-backend/internal/repository"
 	"eventer-map-backend/internal/storage"
+
 	"github.com/google/uuid"
 )
 
@@ -229,17 +231,32 @@ func (s *ArtistService) UpdateArtist(ctx context.Context, artistID uuid.UUID, in
 	if input.Disambiguation != nil {
 		params.Disambiguation = sql.NullString{String: strings.TrimSpace(*input.Disambiguation), Valid: true}
 	}
-	if input.ProfileImage != nil && s.uploader != nil {
+	var uploadedImageURL string
+	if input.ProfileImage != nil {
+		if s.uploader == nil {
+			return nil, errors.New("S3 storage is not configured")
+		}
 		imageURL, err := s.uploader.UploadArtistProfileImage(ctx, input.ProfileImage, input.ProfileImageContentType)
 		if err != nil {
 			return nil, err
 		}
+		uploadedImageURL = imageURL
 		params.ProfileImageUrl = sql.NullString{String: imageURL, Valid: true}
 	}
 
 	updated, err := s.repo.UpdateArtist(ctx, params)
 	if err != nil {
+		if uploadedImageURL != "" && s.uploader != nil {
+			if delErr := s.uploader.DeleteArtistProfileImageByURL(ctx, uploadedImageURL); delErr != nil {
+				log.Printf("[ArtistService] DeleteArtistProfileImageByURL error (artistID=%s, url=%q): %v", artistID, uploadedImageURL, delErr)
+			}
+		}
 		return nil, err
+	}
+	if uploadedImageURL != "" && s.uploader != nil && artist.ProfileImageUrl.Valid && artist.ProfileImageUrl.String != "" && artist.ProfileImageUrl.String != uploadedImageURL {
+		if delErr := s.uploader.DeleteArtistProfileImageByURL(ctx, artist.ProfileImageUrl.String); delErr != nil {
+			log.Printf("[ArtistService] DeleteArtistProfileImageByURL error (artistID=%s, url=%q): %v", artistID, artist.ProfileImageUrl.String, delErr)
+		}
 	}
 	return &updated, nil
 }

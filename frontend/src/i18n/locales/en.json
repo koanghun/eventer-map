@@ -307,6 +307,7 @@
     },
     "artistForm": {
         "title": "Register New Performer",
+        "editTitle": "Edit Performer Info",
         "fields": {
             "officialName": "Official Name",
             "officialNamePlaceholder": "Official performer name",
@@ -321,13 +322,14 @@
             },
             "profileImage": "Profile Image (Optional)",
             "profileImageHint": "JPG, PNG only / Max 5MB",
-            "selectImage": "Choose Image"
+            "changeImage": "Change Image"
         },
         "invalidImageType": "Only JPG or PNG images are allowed.",
         "imageTooLarge": "Profile image must be 5MB or smaller.",
         "missingFields": "Official name and gender are required.",
         "createSuccess": "New performer registered and added to the list.",
-        "createFail": "Failed to register performer."
+        "updateSuccess": "Performer information updated.",
+        "updateFail": "Failed to update performer information."
     },
     "venueForm": {
         "title": "Register New Venue",
@@ -386,7 +388,7 @@
     "artist": {
         "officialName": "Official Name",
         "hiragana": "Hiragana",
-        "disambiguation": "Disambiguation"
+        "profileImage": "Profile Image"
     },
     "venue": {
         "officialName": "Venue Name",

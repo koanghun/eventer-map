@@ -5,12 +5,15 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"io"
+	"log"
 	"sort"
 	"strings"
 	"sync/atomic"
 	"time"
 
 	"eventer-map-backend/internal/repository"
+	"eventer-map-backend/internal/storage"
 
 	"github.com/google/uuid"
 )
@@ -81,13 +84,49 @@ type ModificationRequestDetail struct {
 type CreditService struct {
 	repo             *repository.Queries
 	db               *sql.DB
+	uploader         storage.Uploader
 	lastLifecycleRun atomic.Int64
 }
 
-func NewCreditService(repo *repository.Queries, db *sql.DB) *CreditService {
+func NewCreditService(repo *repository.Queries, db *sql.DB, uploader storage.Uploader) *CreditService {
 	return &CreditService{
-		repo: repo,
-		db:   db,
+		repo:     repo,
+		db:       db,
+		uploader: uploader,
+	}
+}
+
+func extractProposedProfileImageURL(raw []byte) string {
+	if len(raw) == 0 {
+		return ""
+	}
+	var data map[string]interface{}
+	if err := json.Unmarshal(raw, &data); err != nil {
+		return ""
+	}
+	if v, ok := data["profileImageUrl"].(string); ok {
+		return strings.TrimSpace(v)
+	}
+	return ""
+}
+
+func (s *CreditService) deleteProfileImageBestEffort(ctx context.Context, imageURL string) {
+	if s == nil || s.uploader == nil || strings.TrimSpace(imageURL) == "" {
+		return
+	}
+	if err := s.uploader.DeleteArtistProfileImageByURL(ctx, imageURL); err != nil {
+		log.Printf("[CreditService] DeleteArtistProfileImageByURL error (url=%q): %v", imageURL, err)
+	}
+}
+
+func (s *CreditService) cleanupDeletedRequestsMedia(ctx context.Context, rows []repository.ModificationRequest) {
+	if s == nil || s.uploader == nil {
+		return
+	}
+	for _, r := range rows {
+		if url := extractProposedProfileImageURL(r.ProposedData); url != "" {
+			s.deleteProfileImageBestEffort(ctx, url)
+		}
 	}
 }
 
@@ -127,8 +166,16 @@ func (s *CreditService) ProcessSustainedLifecycle(ctx context.Context) error {
 			_ = s.applyModificationRequest(ctx, req)
 		}
 	}
-	_ = s.repo.DeleteSustainedLowTrustModificationRequests(ctx, trustCutoff)
-	_ = s.repo.DeleteExpiredModificationRequests(ctx, time.Now().UTC().Add(-ModificationRequestTTL))
+	if lowTrustRows, err := s.repo.DeleteSustainedLowTrustModificationRequests(ctx, trustCutoff); err != nil {
+		log.Printf("[ProcessSustainedLifecycle] DeleteSustainedLowTrustModificationRequests error: %v", err)
+	} else {
+		s.cleanupDeletedRequestsMedia(ctx, lowTrustRows)
+	}
+	if expiredRows, err := s.repo.DeleteExpiredModificationRequests(ctx, time.Now().UTC().Add(-ModificationRequestTTL)); err != nil {
+		log.Printf("[ProcessSustainedLifecycle] DeleteExpiredModificationRequests error: %v", err)
+	} else {
+		s.cleanupDeletedRequestsMedia(ctx, expiredRows)
+	}
 	return nil
 }
 
@@ -603,9 +650,50 @@ func (s *CreditService) CreateModificationRequest(ctx context.Context, input Cre
 	s.MaybeProcessSustainedLifecycle(ctx)
 
 	trimmedReason := strings.TrimSpace(input.Reason)
+	if user.Role == "ADMIN" {
+		if err := runInTx(ctx, s.db, s.repo, func(q *repository.Queries) error {
+			enrichFieldModificationLabels(ctx, q, input.EntityType, items)
+			for _, item := range items {
+				if _, err := applyModificationDataWithQueries(ctx, q, input.EntityType, input.EntityID, item); err != nil {
+					return err
+				}
+			}
+			return nil
+		}); err != nil {
+			return nil, err
+		}
+
+		mergedData := make(map[string]interface{})
+		for _, item := range items {
+			for k, v := range item {
+				mergedData[k] = v
+			}
+		}
+		now := time.Now().UTC()
+		authorName := user.DisplayName
+		return &ModificationRequestDetail{
+			ID:                uuid.New(),
+			EntityType:        input.EntityType,
+			EntityID:          input.EntityID,
+			AuthorID:          &input.AuthorID,
+			AuthorDisplayName: &authorName,
+			ProposedData:      mergedData,
+			Reason:            trimmedReason,
+			Status:            "APPLIED",
+			ResolvedAt:        &now,
+			CreatedAt:         now,
+			UpdatedAt:         now,
+		}, nil
+	}
+
 	expiredCutoff := time.Now().UTC().Add(-ModificationRequestTTL)
+	var expiredRows []repository.ModificationRequest
 	createAll := func(q *repository.Queries) ([]repository.ModificationRequest, error) {
-		_ = q.DeleteExpiredModificationRequests(ctx, expiredCutoff)
+		if rows, err := q.DeleteExpiredModificationRequests(ctx, expiredCutoff); err != nil {
+			log.Printf("[CreateModificationRequest] DeleteExpiredModificationRequests error: %v", err)
+		} else {
+			expiredRows = rows
+		}
 
 		existingRows, err := q.ListModificationRequestsByEntity(ctx, repository.ListModificationRequestsByEntityParams{
 			ViewerID:   input.AuthorID,
@@ -656,12 +744,111 @@ func (s *CreditService) CreateModificationRequest(ctx context.Context, input Cre
 	}); err != nil {
 		return nil, err
 	}
+	s.cleanupDeletedRequestsMedia(ctx, expiredRows)
 
 	first := createdList[0]
 	row, err := s.repo.GetModificationRequest(ctx, first.ID)
 	if err != nil {
 		authorName := user.DisplayName
 		return mapModificationRequestToDetail(first, &authorName, 0), nil
+	}
+	return mapGetModificationRequestRowToDetail(row), nil
+}
+
+func (s *CreditService) CreateArtistProfileImageModificationRequest(
+	ctx context.Context,
+	artistID, authorID uuid.UUID,
+	profileImage io.Reader,
+	contentType, reason string,
+) (*ModificationRequestDetail, error) {
+	user, err := getActiveUser(ctx, s.repo, authorID)
+	if err != nil {
+		return nil, err
+	}
+	artist, err := s.repo.GetArtist(ctx, artistID)
+	if err != nil {
+		return nil, err
+	}
+	if artist.Status != "APPROVED" {
+		return nil, ErrEntityNotOfficial
+	}
+	if s.uploader == nil {
+		return nil, errors.New("S3 storage is not configured")
+	}
+
+	imageURL, err := s.uploader.UploadArtistProfileImage(ctx, profileImage, contentType)
+	if err != nil {
+		return nil, err
+	}
+
+	trimmedReason := strings.TrimSpace(reason)
+	now := time.Now().UTC()
+	authorName := user.DisplayName
+
+	if user.Role == "ADMIN" {
+		if err := runInTx(ctx, s.db, s.repo, func(q *repository.Queries) error {
+			_, err := q.UpdateArtist(ctx, repository.UpdateArtistParams{
+				ID:              artistID,
+				ProfileImageUrl: sql.NullString{String: imageURL, Valid: true},
+			})
+			return err
+		}); err != nil {
+			s.deleteProfileImageBestEffort(ctx, imageURL)
+			return nil, err
+		}
+		if artist.ProfileImageUrl.Valid && artist.ProfileImageUrl.String != "" && artist.ProfileImageUrl.String != imageURL {
+			s.deleteProfileImageBestEffort(ctx, artist.ProfileImageUrl.String)
+		}
+		return &ModificationRequestDetail{
+			ID:                uuid.New(),
+			EntityType:        "ARTIST",
+			EntityID:          artistID,
+			AuthorID:          &authorID,
+			AuthorDisplayName: &authorName,
+			ProposedData:      map[string]interface{}{"profileImageUrl": imageURL},
+			Reason:            trimmedReason,
+			Status:            "APPLIED",
+			ResolvedAt:        &now,
+			CreatedAt:         now,
+			UpdatedAt:         now,
+		}, nil
+	}
+
+	s.MaybeProcessSustainedLifecycle(ctx)
+
+	raw, err := json.Marshal(map[string]interface{}{"profileImageUrl": imageURL})
+	if err != nil {
+		s.deleteProfileImageBestEffort(ctx, imageURL)
+		return nil, err
+	}
+
+	var created repository.ModificationRequest
+	var expiredRows []repository.ModificationRequest
+	expiredCutoff := time.Now().UTC().Add(-ModificationRequestTTL)
+	if err := runInTx(ctx, s.db, s.repo, func(q *repository.Queries) error {
+		if rows, delErr := q.DeleteExpiredModificationRequests(ctx, expiredCutoff); delErr != nil {
+			log.Printf("[CreateArtistProfileImageModificationRequest] DeleteExpiredModificationRequests error: %v", delErr)
+		} else {
+			expiredRows = rows
+		}
+		var err error
+		created, err = q.CreateModificationRequest(ctx, repository.CreateModificationRequestParams{
+			EntityType:   "ARTIST",
+			EntityID:     artistID,
+			AuthorID:     uuid.NullUUID{UUID: authorID, Valid: true},
+			ProposedData: raw,
+			Reason:       trimmedReason,
+		})
+		return err
+	}); err != nil {
+		s.deleteProfileImageBestEffort(ctx, imageURL)
+		return nil, err
+	}
+	s.cleanupDeletedRequestsMedia(ctx, expiredRows)
+
+	row, err := s.repo.GetModificationRequest(ctx, created.ID)
+	if err != nil {
+		return mapModificationRequestToDetail(created, &authorName, 0), nil
 	}
 	return mapGetModificationRequestRowToDetail(row), nil
 }
@@ -700,7 +887,11 @@ func (s *CreditService) DeleteModificationRequest(ctx context.Context, requestID
 	if err := canMutateEntity(user, req.Status, req.AuthorID); err != nil {
 		return err
 	}
-	return s.repo.DeleteModificationRequest(ctx, requestID)
+	if err := s.repo.DeleteModificationRequest(ctx, requestID); err != nil {
+		return err
+	}
+	s.deleteProfileImageBestEffort(ctx, extractProposedProfileImageURL(req.ProposedData))
+	return nil
 }
 
 func (s *CreditService) VoteModificationRequestTrust(ctx context.Context, requestID, userID uuid.UUID, score int32) (*ModificationRequestDetail, error) {
@@ -725,6 +916,8 @@ func (s *CreditService) VoteModificationRequestTrust(ctx context.Context, reques
 	s.MaybeProcessSustainedLifecycle(ctx)
 
 	var updated repository.ModificationRequest
+	var replacedImageURL string
+	var rejectedMediaURL string
 	runTrustVote := func(q *repository.Queries) error {
 		var err error
 		if score == 0 {
@@ -753,7 +946,8 @@ func (s *CreditService) VoteModificationRequestTrust(ctx context.Context, reques
 		}
 		if updated.Status == "PENDING" && updated.TrustCount >= MinTrustVotes {
 			if updated.TrustScore >= ApplyTrustThreshold {
-				if err := applyModificationWithQueries(ctx, q, updated); err != nil {
+				replacedImageURL, err = applyModificationWithQueries(ctx, q, updated)
+				if err != nil {
 					return err
 				}
 				if err := q.DeleteModificationRequest(ctx, requestID); err != nil {
@@ -768,6 +962,7 @@ func (s *CreditService) VoteModificationRequestTrust(ctx context.Context, reques
 				if err := q.DeleteModificationRequest(ctx, requestID); err != nil {
 					return err
 				}
+				rejectedMediaURL = extractProposedProfileImageURL(updated.ProposedData)
 			}
 		}
 		return nil
@@ -775,6 +970,12 @@ func (s *CreditService) VoteModificationRequestTrust(ctx context.Context, reques
 
 	if err := runInTx(ctx, s.db, s.repo, runTrustVote); err != nil {
 		return nil, err
+	}
+	if replacedImageURL != "" {
+		s.deleteProfileImageBestEffort(ctx, replacedImageURL)
+	}
+	if rejectedMediaURL != "" {
+		s.deleteProfileImageBestEffort(ctx, rejectedMediaURL)
 	}
 
 	var authorName *string
@@ -815,30 +1016,43 @@ func (s *CreditService) ApplyModificationRequestByAdmin(ctx context.Context, req
 	return mapModificationRequestToDetail(mr, authorName, 0), nil
 }
 
-func applyModificationWithQueries(ctx context.Context, q *repository.Queries, req repository.ModificationRequest) error {
-	var data map[string]interface{}
-	if err := json.Unmarshal(req.ProposedData, &data); err != nil {
-		return err
-	}
-	switch req.EntityType {
+func applyModificationDataWithQueries(ctx context.Context, q *repository.Queries, entityType string, entityID uuid.UUID, data map[string]interface{}) (string, error) {
+	switch entityType {
 	case "EVENT":
-		return applyEventModification(ctx, q, req.EntityID, data)
+		return "", applyEventModification(ctx, q, entityID, data)
 	case "ARTIST":
-		return applyArtistModification(ctx, q, req.EntityID, data)
+		return applyArtistModification(ctx, q, entityID, data)
 	case "VENUE":
-		return applyVenueModification(ctx, q, req.EntityID, data)
+		return "", applyVenueModification(ctx, q, entityID, data)
 	default:
-		return ErrInvalidEntityType
+		return "", ErrInvalidEntityType
 	}
 }
 
+func applyModificationWithQueries(ctx context.Context, q *repository.Queries, req repository.ModificationRequest) (string, error) {
+	var data map[string]interface{}
+	if err := json.Unmarshal(req.ProposedData, &data); err != nil {
+		return "", err
+	}
+	return applyModificationDataWithQueries(ctx, q, req.EntityType, req.EntityID, data)
+}
+
 func (s *CreditService) applyModificationRequest(ctx context.Context, req repository.ModificationRequest) error {
-	return runInTx(ctx, s.db, s.repo, func(q *repository.Queries) error {
-		if err := applyModificationWithQueries(ctx, q, req); err != nil {
+	var replacedImageURL string
+	if err := runInTx(ctx, s.db, s.repo, func(q *repository.Queries) error {
+		var err error
+		replacedImageURL, err = applyModificationWithQueries(ctx, q, req)
+		if err != nil {
 			return err
 		}
 		return q.DeleteModificationRequest(ctx, req.ID)
-	})
+	}); err != nil {
+		return err
+	}
+	if replacedImageURL != "" {
+		s.deleteProfileImageBestEffort(ctx, replacedImageURL)
+	}
+	return nil
 }
 
 func parseEventFieldTime(raw string, year int, month time.Month, day int, loc *time.Location) (time.Time, error) {
@@ -984,7 +1198,7 @@ func applyEventModification(ctx context.Context, q *repository.Queries, eventID 
 	return nil
 }
 
-func applyArtistModification(ctx context.Context, q *repository.Queries, artistID uuid.UUID, data map[string]interface{}) error {
+func applyArtistModification(ctx context.Context, q *repository.Queries, artistID uuid.UUID, data map[string]interface{}) (string, error) {
 	params := repository.UpdateArtistParams{ID: artistID}
 	if v, ok := data["officialName"].(string); ok && strings.TrimSpace(v) != "" {
 		params.OfficialName = sql.NullString{String: strings.TrimSpace(v), Valid: true}
@@ -998,8 +1212,20 @@ func applyArtistModification(ctx context.Context, q *repository.Queries, artistI
 	if v, ok := data["gender"].(string); ok && (v == "MALE" || v == "FEMALE") {
 		params.Gender = sql.NullString{String: v, Valid: true}
 	}
+	var replacedImageURL string
+	if v, ok := data["profileImageUrl"].(string); ok && strings.TrimSpace(v) != "" {
+		trimmedURL := strings.TrimSpace(v)
+		oldArtist, err := q.GetArtist(ctx, artistID)
+		if err != nil {
+			return "", err
+		}
+		params.ProfileImageUrl = sql.NullString{String: trimmedURL, Valid: true}
+		if oldArtist.ProfileImageUrl.Valid && oldArtist.ProfileImageUrl.String != "" && oldArtist.ProfileImageUrl.String != trimmedURL {
+			replacedImageURL = oldArtist.ProfileImageUrl.String
+		}
+	}
 	_, err := q.UpdateArtist(ctx, params)
-	return err
+	return replacedImageURL, err
 }
 
 func applyVenueModification(ctx context.Context, q *repository.Queries, venueID uuid.UUID, data map[string]interface{}) error {

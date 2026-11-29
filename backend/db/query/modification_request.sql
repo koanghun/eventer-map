@@ -67,13 +67,15 @@ WHERE status = 'PENDING'
   AND high_trust_since IS NOT NULL
   AND high_trust_since <= $1;
 
--- name: DeleteSustainedLowTrustModificationRequests :exec
+-- name: DeleteSustainedLowTrustModificationRequests :many
 DELETE FROM modification_requests
 WHERE status = 'PENDING'
   AND low_trust_since IS NOT NULL
-  AND low_trust_since <= $1;
+  AND low_trust_since <= $1
+RETURNING *;
 
--- name: DeleteExpiredModificationRequests :exec
+-- name: DeleteExpiredModificationRequests :many
 DELETE FROM modification_requests
 WHERE status = 'PENDING'
-  AND created_at <= $1;
+  AND created_at <= $1
+RETURNING *;

@@ -307,6 +307,7 @@
     },
     "artistForm": {
         "title": "新規出演者登録",
+        "editTitle": "出演者情報を編集",
         "fields": {
             "officialName": "公式名称",
             "officialNamePlaceholder": "出演者の公式表記名",
@@ -321,13 +322,14 @@
             },
             "profileImage": "プロフィール画像（任意）",
             "profileImageHint": "JPG、PNG形式 / 最大5MB",
-            "selectImage": "画像を選択"
+            "changeImage": "画像を変更"
         },
         "invalidImageType": "JPGまたはPNG形式の画像のみアップロードできます。",
         "imageTooLarge": "プロフィール画像は最大5MBまでアップロードできます。",
         "missingFields": "公式名称と性別は必須です。",
         "createSuccess": "新規出演者が登録され、リストに追加されました。",
-        "createFail": "出演者の登録に失敗しました。"
+        "updateSuccess": "出演者情報を更新しました。",
+        "updateFail": "出演者情報の更新に失敗しました。"
     },
     "venueForm": {
         "title": "新規会場登録",
@@ -384,7 +386,7 @@
     "artist": {
         "officialName": "公式名",
         "hiragana": "ひらがな",
-        "disambiguation": "識別メモ"
+        "profileImage": "プロフィール画像"
     },
     "venue": {
         "officialName": "会場名",

@@ -56,15 +56,49 @@ func (q *Queries) CreateModificationRequest(ctx context.Context, arg CreateModif
 	return i, err
 }
 
-const deleteExpiredModificationRequests = `-- name: DeleteExpiredModificationRequests :exec
+const deleteExpiredModificationRequests = `-- name: DeleteExpiredModificationRequests :many
 DELETE FROM modification_requests
 WHERE status = 'PENDING'
   AND created_at <= $1
+RETURNING id, entity_type, entity_id, author_id, proposed_data, reason, status, trust_score, trust_count, high_trust_since, low_trust_since, resolved_at, created_at, updated_at
 `
 
-func (q *Queries) DeleteExpiredModificationRequests(ctx context.Context, createdAt time.Time) error {
-	_, err := q.db.ExecContext(ctx, deleteExpiredModificationRequests, createdAt)
-	return err
+func (q *Queries) DeleteExpiredModificationRequests(ctx context.Context, createdAt time.Time) ([]ModificationRequest, error) {
+	rows, err := q.db.QueryContext(ctx, deleteExpiredModificationRequests, createdAt)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ModificationRequest
+	for rows.Next() {
+		var i ModificationRequest
+		if err := rows.Scan(
+			&i.ID,
+			&i.EntityType,
+			&i.EntityID,
+			&i.AuthorID,
+			&i.ProposedData,
+			&i.Reason,
+			&i.Status,
+			&i.TrustScore,
+			&i.TrustCount,
+			&i.HighTrustSince,
+			&i.LowTrustSince,
+			&i.ResolvedAt,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const deleteModificationRequest = `-- name: DeleteModificationRequest :exec
@@ -92,16 +126,50 @@ func (q *Queries) DeleteModificationRequestVote(ctx context.Context, arg DeleteM
 	return err
 }
 
-const deleteSustainedLowTrustModificationRequests = `-- name: DeleteSustainedLowTrustModificationRequests :exec
+const deleteSustainedLowTrustModificationRequests = `-- name: DeleteSustainedLowTrustModificationRequests :many
 DELETE FROM modification_requests
 WHERE status = 'PENDING'
   AND low_trust_since IS NOT NULL
   AND low_trust_since <= $1
+RETURNING id, entity_type, entity_id, author_id, proposed_data, reason, status, trust_score, trust_count, high_trust_since, low_trust_since, resolved_at, created_at, updated_at
 `
 
-func (q *Queries) DeleteSustainedLowTrustModificationRequests(ctx context.Context, lowTrustSince sql.NullTime) error {
-	_, err := q.db.ExecContext(ctx, deleteSustainedLowTrustModificationRequests, lowTrustSince)
-	return err
+func (q *Queries) DeleteSustainedLowTrustModificationRequests(ctx context.Context, lowTrustSince sql.NullTime) ([]ModificationRequest, error) {
+	rows, err := q.db.QueryContext(ctx, deleteSustainedLowTrustModificationRequests, lowTrustSince)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ModificationRequest
+	for rows.Next() {
+		var i ModificationRequest
+		if err := rows.Scan(
+			&i.ID,
+			&i.EntityType,
+			&i.EntityID,
+			&i.AuthorID,
+			&i.ProposedData,
+			&i.Reason,
+			&i.Status,
+			&i.TrustScore,
+			&i.TrustCount,
+			&i.HighTrustSince,
+			&i.LowTrustSince,
+			&i.ResolvedAt,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const getModificationRequest = `-- name: GetModificationRequest :one

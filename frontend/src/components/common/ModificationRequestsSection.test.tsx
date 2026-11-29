@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import '@testing-library/jest-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { I18nextProvider } from 'react-i18next';
@@ -12,20 +12,23 @@ jest.mock('../../context/AuthContext', () => ({
     }),
 }));
 
-const mockCreateMutate = jest.fn();
+const mockCreateMutateAsync = jest.fn();
+const mockCreateImageMutateAsync = jest.fn();
+let mockListRequests: any[] = [];
 
 jest.mock('../../api/generated/modification-requests/modification-requests', () => ({
     ...jest.requireActual('../../api/generated/modification-requests/modification-requests'),
     useListModificationRequests: () => ({
-        data: { requests: [] },
+        data: { requests: mockListRequests },
         isLoading: false,
     }),
-    useCreateModificationRequest: (options?: any) => ({
+    useCreateModificationRequest: () => ({
         isPending: false,
-        mutate: (vars: any) => {
-            mockCreateMutate(vars);
-            options?.mutation?.onSuccess?.();
-        },
+        mutateAsync: mockCreateMutateAsync,
+    }),
+    useCreateArtistProfileImageModificationRequest: () => ({
+        isPending: false,
+        mutateAsync: mockCreateImageMutateAsync,
     }),
     useVoteModificationRequestTrust: () => ({ isPending: false, mutate: jest.fn() }),
     useDeleteModificationRequest: () => ({ isPending: false, mutate: jest.fn() }),
@@ -33,9 +36,23 @@ jest.mock('../../api/generated/modification-requests/modification-requests', () 
 }));
 
 describe('ModificationRequestsSection', () => {
+    const originalCreateObjectURL = URL.createObjectURL;
+    const originalRevokeObjectURL = URL.revokeObjectURL;
+
     beforeEach(async () => {
         jest.clearAllMocks();
+        mockListRequests = [];
+        mockCreateMutateAsync.mockResolvedValue({ status: 'PENDING' });
+        mockCreateImageMutateAsync.mockResolvedValue({ status: 'PENDING' });
+        URL.createObjectURL = jest.fn().mockReturnValue('blob:mod-request-preview');
+        URL.revokeObjectURL = jest.fn();
         await i18n.changeLanguage('ko');
+    });
+
+    afterEach(() => {
+        cleanup();
+        URL.createObjectURL = originalCreateObjectURL;
+        URL.revokeObjectURL = originalRevokeObjectURL;
     });
 
     const renderSection = (props: React.ComponentProps<typeof ModificationRequestsSection>) => {
@@ -146,7 +163,7 @@ describe('ModificationRequestsSection', () => {
         expect(screen.getByDisplayValue('14000')).toBeInTheDocument();
     });
 
-    it('closes the proposal form automatically after a modification request succeeds', () => {
+    it('closes the proposal form automatically after a modification request succeeds', async () => {
         renderSection({
             entityType: 'EVENT',
             entityId: 'event-1',
@@ -160,15 +177,156 @@ describe('ModificationRequestsSection', () => {
         fireEvent.change(titleInput, { target: { value: 'Corrected Title' } });
         fireEvent.click(screen.getByRole('button', { name: '요청 등록' }));
 
-        expect(mockCreateMutate).toHaveBeenCalledWith({
-            data: {
-                entityType: 'EVENT',
-                entityId: 'event-1',
-                proposedData: { title: 'Corrected Title' },
-                reason: undefined,
-            },
+        await waitFor(() => {
+            expect(mockCreateMutateAsync).toHaveBeenCalledWith({
+                data: {
+                    entityType: 'EVENT',
+                    entityId: 'event-1',
+                    proposedData: { title: 'Corrected Title' },
+                    reason: undefined,
+                },
+            });
         });
-        expect(screen.queryByDisplayValue('Corrected Title')).not.toBeInTheDocument();
+        await waitFor(() => {
+            expect(screen.queryByDisplayValue('Corrected Title')).not.toBeInTheDocument();
+        });
         expect(screen.getByRole('button', { name: '수정 요청' })).toBeInTheDocument();
+    });
+
+    it('allows regular user to propose an artist profile image modification request', async () => {
+        renderSection({
+            entityType: 'ARTIST',
+            entityId: 'artist-1',
+            initialValues: { officialName: 'YOASOBI', gender: 'FEMALE' },
+        });
+
+        fireEvent.click(screen.getByRole('button', { name: /공인 데이터 수정 요청/ }));
+        fireEvent.click(screen.getByRole('button', { name: '수정 요청' }));
+
+        const fileInput = screen.getByLabelText(/프로필 이미지/) as HTMLInputElement;
+        const pngFile = new File(['png-bytes'], 'new-profile.png', { type: 'image/png' });
+        fireEvent.change(fileInput, { target: { files: [pngFile] } });
+
+        fireEvent.change(screen.getByPlaceholderText('변경이 필요한 이유를 입력하세요'), {
+            target: { value: '공식 이미지 교체' },
+        });
+        fireEvent.click(screen.getByRole('button', { name: '요청 등록' }));
+
+        await waitFor(() => {
+            expect(mockCreateImageMutateAsync).toHaveBeenCalledWith({
+                artistId: 'artist-1',
+                data: {
+                    profileImage: pngFile,
+                    reason: '공식 이미지 교체',
+                },
+            });
+        });
+        expect(mockCreateMutateAsync).not.toHaveBeenCalled();
+    });
+
+    it('submits both text and profile image modification requests together for an artist', async () => {
+        renderSection({
+            entityType: 'ARTIST',
+            entityId: 'artist-1',
+            initialValues: { officialName: 'YOASOBI', gender: 'FEMALE' },
+        });
+
+        fireEvent.click(screen.getByRole('button', { name: /공인 데이터 수정 요청/ }));
+        fireEvent.click(screen.getByRole('button', { name: '수정 요청' }));
+
+        fireEvent.change(screen.getByDisplayValue('YOASOBI'), { target: { value: 'YOASOBI Official' } });
+        const pngFile = new File(['png-bytes'], 'both.png', { type: 'image/png' });
+        fireEvent.change(screen.getByLabelText(/프로필 이미지/), { target: { files: [pngFile] } });
+        fireEvent.click(screen.getByRole('button', { name: '요청 등록' }));
+
+        await waitFor(() => {
+            expect(mockCreateMutateAsync).toHaveBeenCalledWith({
+                data: {
+                    entityType: 'ARTIST',
+                    entityId: 'artist-1',
+                    proposedData: { officialName: 'YOASOBI Official' },
+                    reason: undefined,
+                },
+            });
+        });
+        await waitFor(() => {
+            expect(mockCreateImageMutateAsync).toHaveBeenCalledWith({
+                artistId: 'artist-1',
+                data: {
+                    profileImage: pngFile,
+                    reason: undefined,
+                },
+            });
+        });
+    });
+
+    it('rejects unsupported file type or oversized image in artist modification request form', () => {
+        renderSection({
+            entityType: 'ARTIST',
+            entityId: 'artist-1',
+            initialValues: { officialName: 'YOASOBI', gender: 'FEMALE' },
+        });
+
+        fireEvent.click(screen.getByRole('button', { name: /공인 데이터 수정 요청/ }));
+        fireEvent.click(screen.getByRole('button', { name: '수정 요청' }));
+
+        const fileInput = screen.getByLabelText(/프로필 이미지/) as HTMLInputElement;
+
+        const gifFile = new File(['gif'], 'bad.gif', { type: 'image/gif' });
+        fireEvent.change(fileInput, { target: { files: [gifFile] } });
+        expect(screen.queryByTitle('bad.gif')).not.toBeInTheDocument();
+
+        const hugePng = new File(['x'], 'huge.png', { type: 'image/png' });
+        Object.defineProperty(hugePng, 'size', { value: 5 * 1024 * 1024 + 1 });
+        fireEvent.change(fileInput, { target: { files: [hugePng] } });
+        expect(screen.queryByTitle('huge.png')).not.toBeInTheDocument();
+    });
+
+    it('renders a circular image preview for pending profileImageUrl modification requests', () => {
+        mockListRequests = [
+            {
+                id: 'req-img-1',
+                entityType: 'ARTIST',
+                entityId: 'artist-1',
+                authorId: 'user-2',
+                authorDisplayName: '보터',
+                proposedData: { profileImageUrl: 'https://cdn.example.com/artists/profiles/proposed.png' },
+                reason: '고화질 프로필 변경',
+                status: 'PENDING',
+                trustScore: 2,
+                trustCount: 2,
+                myTrustScore: 0,
+            },
+        ];
+
+        renderSection({
+            entityType: 'ARTIST',
+            entityId: 'artist-1',
+            initialValues: { officialName: 'YOASOBI', gender: 'FEMALE' },
+        });
+
+        fireEvent.click(screen.getByRole('button', { name: /공인 데이터 수정 요청/ }));
+        const previewImg = screen.getByRole('img', { name: '프로필 이미지' });
+        expect(previewImg).toHaveAttribute('src', 'https://cdn.example.com/artists/profiles/proposed.png');
+    });
+
+    it('closes the proposal form when modification request returns APPLIED immediately', async () => {
+        mockCreateMutateAsync.mockResolvedValueOnce({ status: 'APPLIED' });
+
+        renderSection({
+            entityType: 'EVENT',
+            entityId: 'event-1',
+            initialValues: { title: 'Original Title' },
+        });
+
+        fireEvent.click(screen.getByRole('button', { name: /공인 데이터 수정 요청/ }));
+        fireEvent.click(screen.getByRole('button', { name: '수정 요청' }));
+
+        fireEvent.change(screen.getByDisplayValue('Original Title'), { target: { value: 'Admin Instant Fix' } });
+        fireEvent.click(screen.getByRole('button', { name: '요청 등록' }));
+
+        await waitFor(() => {
+            expect(screen.queryByDisplayValue('Admin Instant Fix')).not.toBeInTheDocument();
+        });
     });
 });

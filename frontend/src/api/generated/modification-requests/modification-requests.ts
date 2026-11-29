@@ -18,6 +18,7 @@ import type {
   UseQueryResult
 } from '@tanstack/react-query'
 import type {
+  CreateArtistProfileImageModificationRequestBody,
   CreateModificationRequestInput,
   CreditVoteInput,
   ListModificationRequestsParams,
@@ -31,6 +32,70 @@ type SecondParameter<T extends (...args: any) => any> = Parameters<T>[1];
 
 
 /**
+ * 공인(APPROVED) 상태 아티스트의 프로필 이미지 변경을 요청합니다 (최대 5MB, JPG/PNG). 관리자가 요청하면 즉시 반영됩니다.
+ * @summary 아티스트 프로필 이미지 수정 요청 등록
+ */
+export const createArtistProfileImageModificationRequest = (
+    artistId: string,
+    createArtistProfileImageModificationRequestBody: CreateArtistProfileImageModificationRequestBody,
+ options?: SecondParameter<typeof customInstance>,) => {
+      
+      const formData = new FormData();
+formData.append('profileImage', createArtistProfileImageModificationRequestBody.profileImage)
+if(createArtistProfileImageModificationRequestBody.reason !== undefined) {
+ formData.append('reason', createArtistProfileImageModificationRequestBody.reason)
+ }
+
+      return customInstance<ModificationRequest>(
+      {url: `/artists/${artistId}/profile-image-requests`, method: 'POST',
+      headers: {'Content-Type': 'multipart/form-data', },
+       data: formData
+    },
+      options);
+    }
+  
+
+
+export const getCreateArtistProfileImageModificationRequestMutationOptions = <TError = void,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createArtistProfileImageModificationRequest>>, TError,{artistId: string;data: CreateArtistProfileImageModificationRequestBody}, TContext>, request?: SecondParameter<typeof customInstance>}
+): UseMutationOptions<Awaited<ReturnType<typeof createArtistProfileImageModificationRequest>>, TError,{artistId: string;data: CreateArtistProfileImageModificationRequestBody}, TContext> => {
+const {mutation: mutationOptions, request: requestOptions} = options ?? {};
+
+      
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof createArtistProfileImageModificationRequest>>, {artistId: string;data: CreateArtistProfileImageModificationRequestBody}> = (props) => {
+          const {artistId,data} = props ?? {};
+
+          return  createArtistProfileImageModificationRequest(artistId,data,requestOptions)
+        }
+
+        
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type CreateArtistProfileImageModificationRequestMutationResult = NonNullable<Awaited<ReturnType<typeof createArtistProfileImageModificationRequest>>>
+    export type CreateArtistProfileImageModificationRequestMutationBody = CreateArtistProfileImageModificationRequestBody
+    export type CreateArtistProfileImageModificationRequestMutationError = void
+
+    /**
+ * @summary 아티스트 프로필 이미지 수정 요청 등록
+ */
+export const useCreateArtistProfileImageModificationRequest = <TError = void,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createArtistProfileImageModificationRequest>>, TError,{artistId: string;data: CreateArtistProfileImageModificationRequestBody}, TContext>, request?: SecondParameter<typeof customInstance>}
+): UseMutationResult<
+        Awaited<ReturnType<typeof createArtistProfileImageModificationRequest>>,
+        TError,
+        {artistId: string;data: CreateArtistProfileImageModificationRequestBody},
+        TContext
+      > => {
+
+      const mutationOptions = getCreateArtistProfileImageModificationRequestMutationOptions(options);
+
+      return useMutation(mutationOptions);
+    }
+    /**
  * @summary 공인 데이터 수정 요청 목록 조회
  */
 export const listModificationRequests = (
@@ -93,7 +158,7 @@ export const useListModificationRequests = <TData = Awaited<ReturnType<typeof li
 
 
 /**
- * 공인(APPROVED) 상태인 이벤트/아티스트/공연장에 대해 수정 요청을 등록합니다.
+ * 공인(APPROVED) 상태인 이벤트/아티스트/공연장에 대해 수정 요청을 등록합니다. 관리자가 요청하면 즉시 반영됩니다(status: APPLIED).
  * @summary 공인 데이터 수정 요청 등록
  */
 export const createModificationRequest = (

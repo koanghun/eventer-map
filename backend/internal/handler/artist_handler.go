@@ -5,6 +5,7 @@ import (
 	"errors"
 	"io"
 	"log"
+	"mime/multipart"
 	"net/http"
 	"strings"
 
@@ -14,6 +15,51 @@ import (
 	"github.com/google/uuid"
 	openapi_types "github.com/oapi-codegen/runtime/types"
 )
+
+const maxArtistProfileImageSize = 5 << 20
+
+type apiError struct {
+	status  int
+	message string
+}
+
+func (e *apiError) Error() string {
+	return e.message
+}
+
+func parseOptionalProfileImage(r *http.Request) (multipart.File, string, *apiError) {
+	file, header, err := r.FormFile("profileImage")
+	if err != nil {
+		if errors.Is(err, http.ErrMissingFile) {
+			return nil, "", nil
+		}
+		return nil, "", &apiError{status: http.StatusBadRequest, message: "Invalid profileImage upload"}
+	}
+
+	if header.Size > maxArtistProfileImageSize {
+		_ = file.Close()
+		return nil, "", &apiError{status: http.StatusBadRequest, message: "profileImage must be 5MB or smaller"}
+	}
+
+	// Inspect magic bytes (up to 512 bytes) to verify actual image format
+	var sniffBuf [512]byte
+	n, readErr := io.ReadFull(file, sniffBuf[:])
+	if readErr != nil && readErr != io.EOF && readErr != io.ErrUnexpectedEOF {
+		_ = file.Close()
+		return nil, "", &apiError{status: http.StatusBadRequest, message: "Failed to read profileImage"}
+	}
+	detectedType := http.DetectContentType(sniffBuf[:n])
+	if detectedType != "image/jpeg" && detectedType != "image/png" {
+		_ = file.Close()
+		return nil, "", &apiError{status: http.StatusBadRequest, message: "profileImage must be a valid JPG or PNG image"}
+	}
+	if _, seekErr := file.Seek(0, io.SeekStart); seekErr != nil {
+		_ = file.Close()
+		return nil, "", &apiError{status: http.StatusInternalServerError, message: "Failed to process profileImage"}
+	}
+
+	return file, detectedType, nil
+}
 
 func mapArtistToResponse(a *repository.Artist) Artist {
 	id := openapi_types.UUID(a.ID)
@@ -79,7 +125,7 @@ func (s *Server) PostArtists(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if err := r.ParseMultipartForm(5 << 20); err != nil {
+	if err := r.ParseMultipartForm(maxArtistProfileImageSize); err != nil {
 		RespondError(w, http.StatusBadRequest, "Invalid form data")
 		return
 	}
@@ -97,35 +143,13 @@ func (s *Server) PostArtists(w http.ResponseWriter, r *http.Request) {
 		AuthorID:     myID,
 	}
 
-	if file, header, err := r.FormFile("profileImage"); err == nil {
-		defer file.Close()
-		if header.Size > 5<<20 {
-			RespondError(w, http.StatusBadRequest, "profileImage must be 5MB or smaller")
-			return
-		}
-
-		// Inspect magic bytes (up to 512 bytes) to verify actual image format
-		var sniffBuf [512]byte
-		n, readErr := io.ReadFull(file, sniffBuf[:])
-		if readErr != nil && readErr != io.EOF && readErr != io.ErrUnexpectedEOF {
-			RespondError(w, http.StatusBadRequest, "Failed to read profileImage")
-			return
-		}
-		detectedType := http.DetectContentType(sniffBuf[:n])
-		if detectedType != "image/jpeg" && detectedType != "image/png" {
-			RespondError(w, http.StatusBadRequest, "profileImage must be a valid JPG or PNG image")
-			return
-		}
-		if _, seekErr := file.Seek(0, io.SeekStart); seekErr != nil {
-			RespondError(w, http.StatusInternalServerError, "Failed to process profileImage")
-			return
-		}
-
-		input.ProfileImage = file
-		input.ProfileImageContentType = detectedType
-	} else if err != http.ErrMissingFile {
-		RespondError(w, http.StatusBadRequest, "Invalid profileImage upload")
+	if file, contentType, imgErr := parseOptionalProfileImage(r); imgErr != nil {
+		RespondError(w, imgErr.status, imgErr.message)
 		return
+	} else if file != nil {
+		defer file.Close()
+		input.ProfileImage = file
+		input.ProfileImageContentType = contentType
 	}
 
 	if h := strings.TrimSpace(r.FormValue("hiragana")); h != "" {
@@ -225,7 +249,7 @@ func (s *Server) PutArtistsArtistId(w http.ResponseWriter, r *http.Request, arti
 	if !ok {
 		return
 	}
-	if err := r.ParseMultipartForm(10 << 20); err != nil {
+	if err := r.ParseMultipartForm(maxArtistProfileImageSize); err != nil {
 		RespondError(w, http.StatusBadRequest, "Invalid form data")
 		return
 	}
@@ -241,12 +265,24 @@ func (s *Server) PutArtistsArtistId(w http.ResponseWriter, r *http.Request, arti
 	}
 	hiragana := strings.TrimSpace(r.FormValue("hiragana"))
 	disambiguation := strings.TrimSpace(r.FormValue("disambiguation"))
+	if len([]rune(disambiguation)) > 100 {
+		RespondError(w, http.StatusBadRequest, "disambiguation must be 100 characters or fewer")
+		return
+	}
 	input := service.CreateArtistInput{
 		OfficialName:   officialName,
 		Gender:         string(gender),
 		Hiragana:       &hiragana,
 		Disambiguation: &disambiguation,
 		AuthorID:       myID,
+	}
+	if file, contentType, imgErr := parseOptionalProfileImage(r); imgErr != nil {
+		RespondError(w, imgErr.status, imgErr.message)
+		return
+	} else if file != nil {
+		defer file.Close()
+		input.ProfileImage = file
+		input.ProfileImageContentType = contentType
 	}
 	updated, err := s.services.Artist.UpdateArtist(r.Context(), uuid.UUID(artistId), input)
 	if err != nil {
@@ -256,6 +292,7 @@ func (s *Server) PutArtistsArtistId(w http.ResponseWriter, r *http.Request, arti
 		case errors.Is(err, sql.ErrNoRows):
 			RespondError(w, http.StatusNotFound, "Artist not found")
 		default:
+			log.Printf("[PutArtistsArtistId] UpdateArtist error (artistID=%s, actorID=%s): %v", artistId, myID, err)
 			RespondError(w, http.StatusInternalServerError, "Failed to update artist")
 		}
 		return

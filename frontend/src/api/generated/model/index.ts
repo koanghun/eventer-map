@@ -14,6 +14,7 @@ export * from './artistStatus';
 export * from './artistSummary';
 export * from './artistSummaryMyCreditScore';
 export * from './artistSummaryStatus';
+export * from './createArtistProfileImageModificationRequestBody';
 export * from './createModificationRequestInput';
 export * from './createModificationRequestInputProposedData';
 export * from './creditVoteInput';

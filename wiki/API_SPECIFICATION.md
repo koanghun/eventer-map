@@ -70,7 +70,7 @@
 | `GET` | `/artists` | **아티스트 목록/자동완성 조회**: `query`(공식 이름 대소문자 무시 전방 일치, 히라가나 전방 일치), `limit`(기본 15, 최대 50, 자동완성 시 10), `status`, `cursor` 기반 조회를 지원합니다. | ❌ |
 | `POST` | `/artists` | **신규 아티스트 등록 (`multipart/form-data`)**: `officialName`(필수), `gender`(`MALE` \| `FEMALE`, 필수), `hiragana`(선택), `disambiguation`(동명이인 구분용 한 줄 식별 설명, 최대 100자, 선택), `profileImage`(최대 5MB, JPG/PNG, 선택)를 받아 등록합니다. (유저 등록 시 `PENDING`, 관리자 등록 시 `APPROVED`) | 🟢 |
 | `GET` | `/artists/{artistId}` | **아티스트 단건 상세 조회**: 특정 아티스트의 상세 정보를 조회합니다. | ❌ |
-| `PUT` | `/artists/{artistId}` | **아티스트 정보 수정**: 작성자(심사 중일 때) 또는 관리자가 아티스트 정보를 수정합니다. | 🟢 |
+| `PUT` | `/artists/{artistId}` | **아티스트 정보 수정 (`multipart/form-data`)**: 작성자(`PENDING` 상태일 때) 또는 관리자가 아티스트 정보(선택적 `profileImage` 포함)를 수정합니다. | 🟢 |
 | `DELETE` | `/artists/{artistId}` | **아티스트 삭제**: 이벤트에 연결되지 않은 아티스트를 삭제합니다. | 🟢 |
 | `POST` | `/artists/{artistId}/approve` | **아티스트 승인**: 관리자(`ADMIN`) 전용 즉시 승인 엔드포인트입니다. | 🟢 (Admin) |
 | `POST` | `/artists/{artistId}/follow` | **아티스트 팔로우** | 🟢 |
@@ -153,7 +153,8 @@
 | `DELETE` | `/events/{eventId}` | **이벤트 삭제**: `APPROVED`는 관리자만, `PENDING`은 작성자 또는 관리자 삭제 | 🟢 |
 | `POST` | `/events/{eventId}/approve` | **이벤트 승인 (관리자 전용)**: `PENDING` 이벤트를 `APPROVED`로 승격 | 🟢 |
 | `GET` | `/modification-requests` | **수정 요청 목록 조회**: `entityType`, `entityId`, `status` 기준 필드별 수정 리퀘스트 목록 및 내 신뢰 투표(`myTrustScore`) 조회 | ⚪️ |
-| `POST` | `/modification-requests` | **수정 요청 등록**: 공인(`APPROVED`) 엔티티에 대한 `proposedData` 변경 필드를 각각 독립된 수정 리퀘스트 행으로 분리 등록 (동일 필드·동일 값 `PENDING` 중복 시 `409 DUPLICATE_MODIFICATION_REQUEST`) | 🟢 |
+| `POST` | `/modification-requests` | **수정 요청 등록**: 공인(`APPROVED`) 엔티티에 대한 `proposedData` 변경 필드를 각각 독립된 수정 리퀘스트 행으로 분리 등록 (동일 필드·동일 값 `PENDING` 중복 시 `409 DUPLICATE_MODIFICATION_REQUEST`). **관리자(`ADMIN`) 요청은 즉시 반영(`status: "APPLIED"`)**됩니다. | 🟢 |
+| `POST` | `/artists/{artistId}/profile-image-requests` | **아티스트 프로필 이미지 수정 요청 (`multipart/form-data`)**: 공인(`APPROVED`) 아티스트의 새 `profileImage`(최대 5MB, JPG/PNG) 변경을 요청합니다. 관리자는 즉시 반영(`status: "APPLIED"`)되며, 일반 유저의 요청은 삭제·반려(`-5`)·만료(7일) 시 업로드된 S3 이미지도 자동 삭제됩니다. | 🟢 |
 | `DELETE` | `/modification-requests/{requestId}` | **수정 요청 삭제**: `PENDING` 상태의 작성자 본인 또는 관리자 삭제 | 🟢 |
 | `PUT` | `/modification-requests/{requestId}/trust` | **수정 요청 신뢰 점수 투표**: `+1` / `-1` / `0`(취소) 투표 (작성자 본인 제외). 최소 5표 & `+5` 도달 시 24시간 대기 없이 즉시 반영 후 리퀘스트 삭제(`status: "APPLIED"` 반환), `-5` 이하 도달 시 즉시 삭제 | 🟢 |
 | `POST` | `/modification-requests/{requestId}/apply` | **수정 요청 즉시 반영 (관리자 전용)**: 대상 공인 엔티티에 반영 후 해당 수정 리퀘스트 삭제(`status: "APPLIED"` 반환) | 🟢 |

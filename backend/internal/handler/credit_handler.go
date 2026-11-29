@@ -4,7 +4,9 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"log"
 	"net/http"
+	"strings"
 
 	"eventer-map-backend/internal/service"
 
@@ -154,6 +156,55 @@ func (s *Server) CreateModificationRequest(w http.ResponseWriter, r *http.Reques
 			RespondError(w, http.StatusNotFound, "target entity not found")
 		default:
 			RespondError(w, http.StatusInternalServerError, "failed to create modification request")
+		}
+		return
+	}
+
+	RespondJSON(w, http.StatusCreated, mapModificationRequestDetailToResponse(detail))
+}
+
+func (s *Server) CreateArtistProfileImageModificationRequest(w http.ResponseWriter, r *http.Request, artistId openapi_types.UUID) {
+	userID, ok := requireUserID(w, r)
+	if !ok {
+		return
+	}
+
+	if err := r.ParseMultipartForm(maxArtistProfileImageSize); err != nil {
+		RespondError(w, http.StatusBadRequest, "Invalid form data")
+		return
+	}
+
+	file, contentType, imgErr := parseOptionalProfileImage(r)
+	if imgErr != nil {
+		RespondError(w, imgErr.status, imgErr.message)
+		return
+	}
+	if file == nil {
+		RespondError(w, http.StatusBadRequest, "profileImage is required")
+		return
+	}
+	defer file.Close()
+
+	reason := strings.TrimSpace(r.FormValue("reason"))
+	detail, err := s.services.Credit.CreateArtistProfileImageModificationRequest(
+		r.Context(),
+		uuid.UUID(artistId),
+		userID,
+		file,
+		contentType,
+		reason,
+	)
+	if err != nil {
+		switch {
+		case errors.Is(err, service.ErrEntityNotOfficial):
+			RespondError(w, http.StatusBadRequest, err.Error())
+		case errors.Is(err, service.ErrUserBanned):
+			RespondError(w, http.StatusForbidden, err.Error())
+		case errors.Is(err, sql.ErrNoRows):
+			RespondError(w, http.StatusNotFound, "Artist not found")
+		default:
+			log.Printf("[CreateArtistProfileImageModificationRequest] error (artistID=%s, userID=%s): %v", artistId, userID, err)
+			RespondError(w, http.StatusInternalServerError, "Failed to create profile image modification request")
 		}
 		return
 	}

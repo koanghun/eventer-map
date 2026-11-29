@@ -300,6 +300,7 @@
     },
     "artistForm": {
         "title": "新出演者登录",
+        "editTitle": "编辑出演者信息",
         "fields": {
             "officialName": "官方名称",
             "officialNamePlaceholder": "出演者官方名称",
@@ -314,13 +315,14 @@
             },
             "profileImage": "头像图片（选填）",
             "profileImageHint": "仅限 JPG、PNG 格式 / 最大 5MB",
-            "selectImage": "选择图片"
+            "changeImage": "更换图片"
         },
         "invalidImageType": "仅允许上传 JPG 或 PNG 格式的图片。",
         "imageTooLarge": "头像图片大小不能超过 5MB。",
         "missingFields": "官方名称和性别为必填项。",
         "createSuccess": "新出演者已登录并添加到列表。",
-        "createFail": "出演者登录失败。"
+        "updateSuccess": "出演者信息已更新。",
+        "updateFail": "更新出演者信息失败。"
     },
     "venueForm": {
         "title": "新会场登录",
@@ -384,7 +386,7 @@
     "artist": {
         "officialName": "官方名称",
         "hiragana": "平假名",
-        "disambiguation": "区分说明"
+        "profileImage": "头像图片"
     },
     "venue": {
         "officialName": "场馆名称",

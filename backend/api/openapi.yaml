@@ -1033,6 +1033,53 @@ paths:
           description: 권한 없음 (작성자 본인 또는 밴 당한 유저)
         "404":
           description: 아티스트를 찾을 수 없음
+  /artists/{artistId}/profile-image-requests:
+    post:
+      tags:
+        - ModificationRequests
+      operationId: createArtistProfileImageModificationRequest
+      summary: 아티스트 프로필 이미지 수정 요청 등록
+      description: "공인(APPROVED) 상태 아티스트의 프로필 이미지 변경을 요청합니다 (최대 5MB, JPG/PNG). 관리자가 요청하면 즉시 반영됩니다."
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: path
+          name: artistId
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required:
+                - profileImage
+              properties:
+                profileImage:
+                  type: string
+                  format: binary
+                  description: "프로필 이미지 업로드 파일 (최대 5MB, JPG/PNG 형식만 허용)"
+                reason:
+                  type: string
+                  description: "수정 사유 (선택)"
+      responses:
+        "201":
+          description: 등록 또는 즉시 반영 성공
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ModificationRequest"
+        "400":
+          description: 잘못된 요청 (이미지 누락/형식 오류/5MB 초과 또는 공인 데이터가 아님)
+        "401":
+          description: 인증 필요
+        "403":
+          description: 권한 없음 (정지된 유저)
+        "404":
+          description: 아티스트 없음
   /artists/{artistId}/follow:
     post:
       tags:
@@ -1845,7 +1892,7 @@ paths:
         - ModificationRequests
       operationId: createModificationRequest
       summary: 공인 데이터 수정 요청 등록
-      description: 공인(APPROVED) 상태인 이벤트/아티스트/공연장에 대해 수정 요청을 등록합니다.
+      description: "공인(APPROVED) 상태인 이벤트/아티스트/공연장에 대해 수정 요청을 등록합니다. 관리자가 요청하면 즉시 반영됩니다(status: APPLIED)."
       security:
         - bearerAuth: []
       requestBody:

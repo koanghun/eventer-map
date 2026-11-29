@@ -81,7 +81,40 @@ func signTestAccessToken(t *testing.T, userID uuid.UUID) string {
 	return signed
 }
 
+type handlerStubUploader struct {
+	calls       int
+	contentType string
+	payload     []byte
+	returnURL   string
+	err         error
+	deletedURLs []string
+}
+
+func (u *handlerStubUploader) UploadArtistProfileImage(_ context.Context, body io.Reader, contentType string) (string, error) {
+	u.calls++
+	u.contentType = contentType
+	data, err := io.ReadAll(body)
+	if err != nil {
+		return "", err
+	}
+	u.payload = data
+	if u.err != nil {
+		return "", u.err
+	}
+	return u.returnURL, nil
+}
+
+func (u *handlerStubUploader) DeleteArtistProfileImageByURL(_ context.Context, imageURL string) error {
+	u.deletedURLs = append(u.deletedURLs, imageURL)
+	return nil
+}
+
 func newMultipartRequest(t *testing.T, method, target string, fields map[string]string) *http.Request {
+	t.Helper()
+	return newMultipartRequestWithFile(t, method, target, fields, "", "", nil)
+}
+
+func newMultipartRequestWithFile(t *testing.T, method, target string, fields map[string]string, fileField, fileName string, fileBytes []byte) *http.Request {
 	t.Helper()
 	var buf bytes.Buffer
 	w := multipart.NewWriter(&buf)
@@ -90,12 +123,401 @@ func newMultipartRequest(t *testing.T, method, target string, fields map[string]
 			t.Fatalf("WriteField(%s): %v", k, err)
 		}
 	}
+	if fileField != "" {
+		fw, err := w.CreateFormFile(fileField, fileName)
+		if err != nil {
+			t.Fatalf("CreateFormFile(%s): %v", fileField, err)
+		}
+		if _, err := fw.Write(fileBytes); err != nil {
+			t.Fatalf("Write file bytes: %v", err)
+		}
+	}
 	if err := w.Close(); err != nil {
 		t.Fatalf("multipart Close: %v", err)
 	}
 	req := httptest.NewRequest(method, target, &buf)
 	req.Header.Set("Content-Type", w.FormDataContentType())
 	return req
+}
+
+func TestPutArtistsArtistIdProfileImage(t *testing.T) {
+	adminID := uuid.New()
+	authorID := uuid.New()
+	artistID := uuid.New()
+	now := time.Now().UTC()
+	validPNG := []byte{0x89, 'P', 'N', 'G', '\r', '\n', 0x1a, '\n', 0x00, 0x00, 0x00, 0x0d, 'I', 'H', 'D', 'R'}
+
+	newHandler := func(uploader *handlerStubUploader) http.Handler {
+		db := sql.OpenDB(&handlerStubConnector{
+			queryFn: func(query string, args []driver.NamedValue) (driver.Rows, error) {
+				if strings.Contains(query, "FROM users") {
+					role := "USER"
+					uid := authorID
+					if len(args) > 0 && args[0].Value == adminID.String() {
+						role = "ADMIN"
+						uid = adminID
+					}
+					return &handlerStubRows{
+						cols: []string{
+							"id", "email", "display_name", "password_hash", "google_id",
+							"is_banned", "created_at", "updated_at", "is_email_verified",
+							"last_artist_feed_checked_at", "role", "x_id", "x_username",
+						},
+						data: [][]driver.Value{{
+							uid.String(), "u@example.com", "tester", nil, nil,
+							false, now, now, true, now, role, nil, nil,
+						}},
+					}, nil
+				}
+				if strings.Contains(query, "FROM artists") {
+					return &handlerStubRows{
+						cols: []string{
+							"id", "official_name", "hiragana", "gender", "profile_image_url",
+							"rating_sum", "rating_count", "status", "author_id",
+							"created_at", "updated_at", "disambiguation",
+							"credit_score", "credit_count", "high_credit_since", "low_credit_since",
+						},
+						data: [][]driver.Value{{
+							artistID.String(), "Perfume", nil, "FEMALE", nil,
+							float64(0), int64(0), "PENDING", authorID.String(),
+							now, now, nil, int64(0), int64(0), nil, nil,
+						}},
+					}, nil
+				}
+				if strings.Contains(query, "UPDATE artists") {
+					var profileURL driver.Value
+					if len(args) >= 5 {
+						profileURL = args[4].Value
+					}
+					officialName := "Perfume"
+					if len(args) >= 1 {
+						if s, ok := args[0].Value.(string); ok {
+							officialName = s
+						}
+					}
+					return &handlerStubRows{
+						cols: []string{
+							"id", "official_name", "hiragana", "gender", "profile_image_url",
+							"rating_sum", "rating_count", "status", "author_id",
+							"created_at", "updated_at", "disambiguation",
+							"credit_score", "credit_count", "high_credit_since", "low_credit_since",
+						},
+						data: [][]driver.Value{{
+							artistID.String(), officialName, nil, "FEMALE", profileURL,
+							float64(0), int64(0), "PENDING", authorID.String(),
+							now, now, nil, int64(0), int64(0), nil, nil,
+						}},
+					}, nil
+				}
+				return &handlerStubRows{}, nil
+			},
+		})
+		t.Cleanup(func() { _ = db.Close() })
+
+		srv := NewServer(&service.Services{
+			Artist: service.NewArtistService(repository.New(db), uploader),
+		})
+		mux := http.NewServeMux()
+		HandlerFromMux(srv, mux)
+		return middleware.AuthMiddleware(mux)
+	}
+
+	adminToken := signTestAccessToken(t, adminID)
+	authorToken := signTestAccessToken(t, authorID)
+
+	t.Run("admin uploads valid PNG and receives updated profileImageUrl", func(t *testing.T) {
+		uploader := &handlerStubUploader{returnURL: "https://cdn.example.com/artists/profiles/updated.png"}
+		h := newHandler(uploader)
+
+		req := newMultipartRequestWithFile(t, http.MethodPut, "/artists/"+artistID.String(), map[string]string{
+			"officialName": "Perfume",
+			"gender":       "FEMALE",
+		}, "profileImage", "avatar.png", validPNG)
+		req.Header.Set("Authorization", "Bearer "+adminToken)
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, req)
+
+		if rec.Code != http.StatusOK {
+			t.Fatalf("expected 200, got %d (%s)", rec.Code, rec.Body.String())
+		}
+		if uploader.calls != 1 || uploader.contentType != "image/png" || !bytes.Equal(uploader.payload, validPNG) {
+			t.Fatalf("expected full rewound PNG bytes, got calls=%d type=%q len=%d", uploader.calls, uploader.contentType, len(uploader.payload))
+		}
+		var resp Artist
+		if err := json.Unmarshal(rec.Body.Bytes(), &resp); err != nil {
+			t.Fatalf("failed to decode response: %v", err)
+		}
+		if resp.ProfileImageUrl == nil || *resp.ProfileImageUrl != uploader.returnURL {
+			t.Fatalf("expected profileImageUrl %q, got %v", uploader.returnURL, resp.ProfileImageUrl)
+		}
+	})
+
+	t.Run("rejects invalid image content with 400", func(t *testing.T) {
+		uploader := &handlerStubUploader{returnURL: "https://cdn.example.com/unused.png"}
+		h := newHandler(uploader)
+
+		req := newMultipartRequestWithFile(t, http.MethodPut, "/artists/"+artistID.String(), map[string]string{
+			"officialName": "Perfume",
+			"gender":       "FEMALE",
+		}, "profileImage", "avatar.png", []byte("not-an-image"))
+		req.Header.Set("Authorization", "Bearer "+adminToken)
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, req)
+
+		if rec.Code != http.StatusBadRequest {
+			t.Fatalf("expected 400, got %d (%s)", rec.Code, rec.Body.String())
+		}
+		if uploader.calls != 0 {
+			t.Fatalf("expected 0 uploader calls, got %d", uploader.calls)
+		}
+	})
+
+	t.Run("rejects disambiguation exceeding 100 runes with 400", func(t *testing.T) {
+		uploader := &handlerStubUploader{returnURL: "https://cdn.example.com/unused.png"}
+		h := newHandler(uploader)
+
+		req := newMultipartRequestWithFile(t, http.MethodPut, "/artists/"+artistID.String(), map[string]string{
+			"officialName":   "Perfume",
+			"gender":         "FEMALE",
+			"disambiguation": strings.Repeat("あ", 101),
+		}, "", "", nil)
+		req.Header.Set("Authorization", "Bearer "+adminToken)
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, req)
+
+		if rec.Code != http.StatusBadRequest {
+			t.Fatalf("expected 400, got %d (%s)", rec.Code, rec.Body.String())
+		}
+	})
+
+	t.Run("non-admin author uploading profileImage on PENDING artist returns 200", func(t *testing.T) {
+		uploader := &handlerStubUploader{returnURL: "https://cdn.example.com/artists/profiles/author.png"}
+		h := newHandler(uploader)
+
+		req := newMultipartRequestWithFile(t, http.MethodPut, "/artists/"+artistID.String(), map[string]string{
+			"officialName": "Perfume",
+			"gender":       "FEMALE",
+		}, "profileImage", "avatar.png", validPNG)
+		req.Header.Set("Authorization", "Bearer "+authorToken)
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, req)
+
+		if rec.Code != http.StatusOK {
+			t.Fatalf("expected 200, got %d (%s)", rec.Code, rec.Body.String())
+		}
+		if uploader.calls != 1 {
+			t.Fatalf("expected 1 uploader call, got %d", uploader.calls)
+		}
+		var resp Artist
+		if err := json.Unmarshal(rec.Body.Bytes(), &resp); err != nil {
+			t.Fatalf("failed to decode response: %v", err)
+		}
+		if resp.ProfileImageUrl == nil || *resp.ProfileImageUrl != uploader.returnURL {
+			t.Fatalf("expected profileImageUrl %q, got %v", uploader.returnURL, resp.ProfileImageUrl)
+		}
+	})
+}
+
+func TestCreateArtistProfileImageModificationRequest(t *testing.T) {
+	adminID := uuid.New()
+	userID := uuid.New()
+	artistID := uuid.New()
+	now := time.Now().UTC()
+	validPNG := []byte{0x89, 'P', 'N', 'G', '\r', '\n', 0x1a, '\n', 0x00, 0x00, 0x00, 0x0d, 'I', 'H', 'D', 'R'}
+
+	newHandler := func(artistStatus string, uploader *handlerStubUploader) http.Handler {
+		db := sql.OpenDB(&handlerStubConnector{
+			queryFn: func(query string, args []driver.NamedValue) (driver.Rows, error) {
+				if strings.Contains(query, "FROM users") {
+					role := "USER"
+					uid := userID
+					if len(args) > 0 && args[0].Value == adminID.String() {
+						role = "ADMIN"
+						uid = adminID
+					}
+					return &handlerStubRows{
+						cols: []string{
+							"id", "email", "display_name", "password_hash", "google_id",
+							"is_banned", "created_at", "updated_at", "is_email_verified",
+							"last_artist_feed_checked_at", "role", "x_id", "x_username",
+						},
+						data: [][]driver.Value{{
+							uid.String(), "u@example.com", "tester", nil, nil,
+							false, now, now, true, now, role, nil, nil,
+						}},
+					}, nil
+				}
+				if strings.Contains(query, "FROM artists") {
+					return &handlerStubRows{
+						cols: []string{
+							"id", "official_name", "hiragana", "gender", "profile_image_url",
+							"rating_sum", "rating_count", "status", "author_id",
+							"created_at", "updated_at", "disambiguation",
+							"credit_score", "credit_count", "high_credit_since", "low_credit_since",
+						},
+						data: [][]driver.Value{{
+							artistID.String(), "Perfume", nil, "FEMALE", "https://cdn.example.com/artists/profiles/old.png",
+							float64(0), int64(0), artistStatus, userID.String(),
+							now, now, nil, int64(0), int64(0), nil, nil,
+						}},
+					}, nil
+				}
+				if strings.Contains(query, "UPDATE artists") {
+					var profileURL driver.Value
+					if len(args) >= 5 {
+						profileURL = args[4].Value
+					}
+					return &handlerStubRows{
+						cols: []string{
+							"id", "official_name", "hiragana", "gender", "profile_image_url",
+							"rating_sum", "rating_count", "status", "author_id",
+							"created_at", "updated_at", "disambiguation",
+							"credit_score", "credit_count", "high_credit_since", "low_credit_since",
+						},
+						data: [][]driver.Value{{
+							artistID.String(), "Perfume", nil, "FEMALE", profileURL,
+							float64(0), int64(0), artistStatus, userID.String(),
+							now, now, nil, int64(0), int64(0), nil, nil,
+						}},
+					}, nil
+				}
+				if strings.Contains(query, "INSERT INTO modification_requests") {
+					reqID := uuid.New()
+					var proposed []byte
+					if len(args) >= 4 {
+						if b, ok := args[3].Value.([]byte); ok {
+							proposed = b
+						}
+					}
+					reason := ""
+					if len(args) >= 5 {
+						if s, ok := args[4].Value.(string); ok {
+							reason = s
+						}
+					}
+					return &handlerStubRows{
+						cols: []string{
+							"id", "entity_type", "entity_id", "author_id", "proposed_data",
+							"reason", "status", "trust_score", "trust_count",
+							"high_trust_since", "low_trust_since", "resolved_at", "created_at", "updated_at",
+						},
+						data: [][]driver.Value{{
+							reqID.String(), "ARTIST", artistID.String(), userID.String(), proposed,
+							reason, "PENDING", int64(0), int64(0), nil, nil, nil, now, now,
+						}},
+					}, nil
+				}
+				return &handlerStubRows{}, nil
+			},
+		})
+		t.Cleanup(func() { _ = db.Close() })
+
+		srv := NewServer(&service.Services{
+			Credit: service.NewCreditService(repository.New(db), nil, uploader),
+		})
+		mux := http.NewServeMux()
+		HandlerFromMux(srv, mux)
+		return middleware.AuthMiddleware(mux)
+	}
+
+	adminToken := signTestAccessToken(t, adminID)
+	userToken := signTestAccessToken(t, userID)
+
+	t.Run("regular user uploads valid PNG on APPROVED artist and gets 201 PENDING", func(t *testing.T) {
+		uploader := &handlerStubUploader{returnURL: "https://cdn.example.com/artists/profiles/proposed.png"}
+		h := newHandler("APPROVED", uploader)
+
+		req := newMultipartRequestWithFile(t, http.MethodPost, "/artists/"+artistID.String()+"/profile-image-requests", map[string]string{
+			"reason": "공식 프로필 사진 교체",
+		}, "profileImage", "avatar.png", validPNG)
+		req.Header.Set("Authorization", "Bearer "+userToken)
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, req)
+
+		if rec.Code != http.StatusCreated {
+			t.Fatalf("expected 201, got %d (%s)", rec.Code, rec.Body.String())
+		}
+		if uploader.calls != 1 {
+			t.Fatalf("expected 1 upload, got %d", uploader.calls)
+		}
+		var resp ModificationRequest
+		if err := json.Unmarshal(rec.Body.Bytes(), &resp); err != nil {
+			t.Fatalf("failed to decode response: %v", err)
+		}
+		if resp.Status != ModificationRequestStatusPENDING {
+			t.Fatalf("expected PENDING status, got %s", resp.Status)
+		}
+		if resp.ProposedData["profileImageUrl"] != uploader.returnURL {
+			t.Fatalf("expected proposedData.profileImageUrl=%q, got %+v", uploader.returnURL, resp.ProposedData)
+		}
+	})
+
+	t.Run("admin uploads valid PNG on APPROVED artist and gets 201 APPLIED immediately", func(t *testing.T) {
+		uploader := &handlerStubUploader{returnURL: "https://cdn.example.com/artists/profiles/admin-applied.png"}
+		h := newHandler("APPROVED", uploader)
+
+		req := newMultipartRequestWithFile(t, http.MethodPost, "/artists/"+artistID.String()+"/profile-image-requests", map[string]string{
+			"reason": "관리자 즉시 반영",
+		}, "profileImage", "avatar.png", validPNG)
+		req.Header.Set("Authorization", "Bearer "+adminToken)
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, req)
+
+		if rec.Code != http.StatusCreated {
+			t.Fatalf("expected 201, got %d (%s)", rec.Code, rec.Body.String())
+		}
+		var resp ModificationRequest
+		if err := json.Unmarshal(rec.Body.Bytes(), &resp); err != nil {
+			t.Fatalf("failed to decode response: %v", err)
+		}
+		if resp.Status != ModificationRequestStatusAPPLIED {
+			t.Fatalf("expected APPLIED status, got %s", resp.Status)
+		}
+		if len(uploader.deletedURLs) != 1 || uploader.deletedURLs[0] != "https://cdn.example.com/artists/profiles/old.png" {
+			t.Fatalf("expected old image cleanup, got %+v", uploader.deletedURLs)
+		}
+	})
+
+	t.Run("missing file or invalid image bytes returns 400", func(t *testing.T) {
+		uploader := &handlerStubUploader{returnURL: "https://cdn.example.com/unused.png"}
+		h := newHandler("APPROVED", uploader)
+
+		missingReq := newMultipartRequestWithFile(t, http.MethodPost, "/artists/"+artistID.String()+"/profile-image-requests", map[string]string{}, "", "", nil)
+		missingReq.Header.Set("Authorization", "Bearer "+userToken)
+		missingRec := httptest.NewRecorder()
+		h.ServeHTTP(missingRec, missingReq)
+		if missingRec.Code != http.StatusBadRequest {
+			t.Fatalf("expected 400 for missing file, got %d", missingRec.Code)
+		}
+
+		badReq := newMultipartRequestWithFile(t, http.MethodPost, "/artists/"+artistID.String()+"/profile-image-requests", map[string]string{}, "profileImage", "bad.png", []byte("not-an-image"))
+		badReq.Header.Set("Authorization", "Bearer "+userToken)
+		badRec := httptest.NewRecorder()
+		h.ServeHTTP(badRec, badReq)
+		if badRec.Code != http.StatusBadRequest {
+			t.Fatalf("expected 400 for invalid bytes, got %d", badRec.Code)
+		}
+		if uploader.calls != 0 {
+			t.Fatalf("expected 0 upload calls, got %d", uploader.calls)
+		}
+	})
+
+	t.Run("non-APPROVED artist returns 400 without uploading", func(t *testing.T) {
+		uploader := &handlerStubUploader{returnURL: "https://cdn.example.com/unused.png"}
+		h := newHandler("PENDING", uploader)
+
+		req := newMultipartRequestWithFile(t, http.MethodPost, "/artists/"+artistID.String()+"/profile-image-requests", map[string]string{}, "profileImage", "avatar.png", validPNG)
+		req.Header.Set("Authorization", "Bearer "+userToken)
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, req)
+
+		if rec.Code != http.StatusBadRequest {
+			t.Fatalf("expected 400, got %d (%s)", rec.Code, rec.Body.String())
+		}
+		if uploader.calls != 0 {
+			t.Fatalf("expected 0 upload calls, got %d", uploader.calls)
+		}
+	})
 }
 
 func TestRequireAndOptionalUserID(t *testing.T) {
