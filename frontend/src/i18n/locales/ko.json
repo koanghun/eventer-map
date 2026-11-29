@@ -241,7 +241,9 @@
         }
     },
     "footer": {
-        "dailyVisits": "오늘 방문"
+        "dailyVisits": "오늘 방문",
+        "contactEmail": "이메일 문의",
+        "officialX": "공식 X 계정"
     },
     "common": {
         "save": "저장",

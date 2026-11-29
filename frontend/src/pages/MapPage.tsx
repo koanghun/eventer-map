@@ -31,6 +31,7 @@ import EventList from '../components/events/EventList';
 import EventMap from '../components/map/EventMap';
 import EventFormPane from '../components/events/EventFormPane';
 import EventDetailPane from '../components/events/EventDetailPane';
+import ContactLinks from '../components/common/ContactLinks';
 
 function isValidIsoTimestamp(raw: string | null): raw is string {
     if (!raw || raw.length > 64) return false;
@@ -714,6 +715,8 @@ export default function MapPage() {
                                 onEventEdit={isAuthenticated ? onEditEvent : undefined}
                                 onEventDelete={isAuthenticated ? handleDeleteEvent : undefined}
                             />
+                            {/* md 이상에서는 AppContent의 푸터가 같은 링크를 표시 */}
+                            <ContactLinks className="md:hidden justify-center p-4 border-t border-border" />
                         </div>
                     </>
                 )}

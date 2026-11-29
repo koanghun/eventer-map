@@ -242,7 +242,9 @@
         }
     },
     "footer": {
-        "dailyVisits": "Today's Visits"
+        "dailyVisits": "Today's Visits",
+        "contactEmail": "Contact us by email",
+        "officialX": "Official X account"
     },
     "common": {
         "save": "Save",

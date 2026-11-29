@@ -241,7 +241,9 @@
         }
     },
     "footer": {
-        "dailyVisits": "本日の訪問"
+        "dailyVisits": "本日の訪問",
+        "contactEmail": "メールでお問い合わせ",
+        "officialX": "公式Xアカウント"
     },
     "common": {
         "save": "保存",

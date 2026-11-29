@@ -8,6 +8,7 @@ import { useDocumentMeta } from './hooks/useDocumentMeta';
 import UserProfile from './components/common/UserProfile';
 import { ArtistNotificationBell } from './components/common/ArtistNotificationBell';
 import DailyVisitCounter from './components/common/DailyVisitCounter';
+import ContactLinks from './components/common/ContactLinks';
 import AuthPanel from './components/auth/AuthPanel';
 import { useLocation, useNavigate, Routes, Route } from 'react-router-dom';
 import { Sun, Moon, Map as MapIcon, Loader2, LogIn } from 'lucide-react';
@@ -124,9 +125,10 @@ export default function AppContent() {
                     <Route path="/" element={<MapPage />} />
                 </Routes>
 
-                <div className="hidden md:block fixed bottom-4 right-4 z-50 pointer-events-none">
+                <footer className="hidden md:flex shrink-0 items-center justify-between gap-4 border-t border-border px-8 py-1.5">
+                    <ContactLinks />
                     <DailyVisitCounter />
-                </div>
+                </footer>
             </div>
         </LoadScript>
     );

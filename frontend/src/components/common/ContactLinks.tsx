@@ -1,0 +1,33 @@
+import { Mail } from 'lucide-react';
+import { useTranslation } from 'react-i18next';
+import { cn } from '../../lib/utils';
+
+const CONTACT_EMAIL = 'eventermap.official@gmail.com';
+const X_HANDLE = 'eventermap';
+
+const linkClassName = 'inline-flex items-center gap-1.5 hover:text-foreground hover:underline';
+
+export default function ContactLinks({ className }: { className?: string }) {
+    const { t } = useTranslation();
+
+    return (
+        <address className={cn('flex flex-wrap items-center gap-x-4 gap-y-1 not-italic text-xs text-muted-foreground', className)}>
+            <a href={`mailto:${CONTACT_EMAIL}`} className={linkClassName} title={t('footer.contactEmail')}>
+                <Mail className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                {CONTACT_EMAIL}
+            </a>
+            <a
+                href={`https://x.com/${X_HANDLE}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                className={linkClassName}
+                title={t('footer.officialX')}
+            >
+                <svg viewBox="0 0 24 24" className="w-3 h-3 shrink-0" fill="currentColor" aria-hidden="true">
+                    <path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z" />
+                </svg>
+                @{X_HANDLE}
+            </a>
+        </address>
+    );
+}

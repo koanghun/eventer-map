@@ -286,7 +286,9 @@
         }
     },
     "footer": {
-        "dailyVisits": "今日访问"
+        "dailyVisits": "今日访问",
+        "contactEmail": "邮件联系",
+        "officialX": "官方 X 账号"
     },
     "seo": {
         "title": "Eventer Map",
