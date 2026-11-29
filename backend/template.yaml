@@ -127,7 +127,6 @@ Resources:
     Properties:
       CodeUri: .build
       Handler: bootstrap
-      ReservedConcurrentExecutions: 10
       Policies:
         - S3CrudPolicy:
             BucketName: !Ref MediaBucket
