@@ -1,7 +1,7 @@
 import { create } from 'zustand';
 import type { EventSummary } from '../api/generated/model';
 
-export const MIN_MAP_ZOOM = 5;
+export const MIN_MAP_ZOOM = 7;
 const VIEWPORT_PADDING_RATIO = 0.15;
 const SUPERSET_STALE_MS = 60 * 1000;
 

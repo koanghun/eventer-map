@@ -23,7 +23,7 @@ describe('useEventStore viewport optimization', () => {
     });
 
     it('adjusts query limit and grid step according to zoom level', () => {
-        expect(MIN_MAP_ZOOM).toBe(5);
+        expect(MIN_MAP_ZOOM).toBe(7);
 
         expect(getEventLimitForZoom(5)).toBe(30);
         expect(getEventLimitForZoom(7)).toBe(30);
