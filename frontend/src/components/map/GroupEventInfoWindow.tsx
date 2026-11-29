@@ -1,4 +1,4 @@
-import { OverlayView } from '@react-google-maps/api';
+import LatLngOverlay from './LatLngOverlay';
 import { useTranslation } from 'react-i18next';
 import { MapPin, Calendar, ChevronRight, X } from 'lucide-react';
 import { formatEventTimeRange } from '../../lib/utils';
@@ -27,7 +27,7 @@ export default function GroupEventInfoWindow({
     const venueId = events.find((e) => Boolean(e.venueId))?.venueId;
 
     return (
-        <OverlayView position={location} mapPaneName={OverlayView.FLOAT_PANE}>
+        <LatLngOverlay lat={location.lat} lng={location.lng} mapPaneName="floatPane">
             <div
                 style={{ bottom: `${offsetPx}px` }}
                 className="absolute left-0 -translate-x-1/2 z-50"
@@ -136,6 +136,6 @@ export default function GroupEventInfoWindow({
                     </div>
                 </div>
             </div>
-        </OverlayView>
+        </LatLngOverlay>
     );
 }

@@ -1,9 +1,10 @@
 import { useMemo, useState, useRef, useCallback } from 'react';
-import { GoogleMap, Marker, OverlayView } from '@react-google-maps/api';
+import { GoogleMap, Marker } from '@react-google-maps/api';
 
 import { useTheme } from '../../context/ThemeContext';
 import SingleEventInfoWindow from './SingleEventInfoWindow';
 import GroupEventInfoWindow from './GroupEventInfoWindow';
+import LatLngOverlay from './LatLngOverlay';
 import { MIN_MAP_ZOOM, useEventStore } from '../../store/useEventStore';
 import { getEventCoords, useGoogleMapViewportSync } from '../../hooks/useGoogleMapViewportSync';
 import { useInitialUserLocation } from '../../hooks/useInitialUserLocation';
@@ -485,8 +486,13 @@ const mapStyles = [
                 }
             });
 
+            // 그리드 셀 키는 줌마다 바뀌므로, 멤버 중 최소 coordKey를 React key로 써서 줌 변경 시 재마운트를 줄임
             cells.forEach((cluster) => {
                 if (cluster.members.length > 1) {
+                    cluster.key = cluster.members.reduce(
+                        (min, m) => (m.coordKey < min ? m.coordKey : min),
+                        cluster.members[0].coordKey
+                    );
                     cluster.lat = cluster.members.reduce((s, m) => s + m.lat, 0) / cluster.members.length;
                     cluster.lng = cluster.members.reduce((s, m) => s + m.lng, 0) / cluster.members.length;
                 }
@@ -622,16 +628,17 @@ const mapStyles = [
                         if (cluster.members.length > 1) {
                             const totalEvents = cluster.members.reduce((sum, m) => sum + m.events.length, 0);
                             return (
-                                <OverlayView
+                                <LatLngOverlay
                                     key={`cluster-${cluster.key}`}
-                                    position={{ lat: cluster.lat, lng: cluster.lng }}
-                                    mapPaneName={OverlayView.OVERLAY_MOUSE_TARGET}
+                                    lat={cluster.lat}
+                                    lng={cluster.lng}
+                                    mapPaneName="overlayMouseTarget"
                                 >
                                     <EventClusterMarker
                                         count={totalEvents}
                                         onClick={() => handleClusterClick(cluster)}
                                     />
-                                </OverlayView>
+                                </LatLngOverlay>
                             );
                         }
 
@@ -646,10 +653,11 @@ const mapStyles = [
                         );
 
                         return (
-                            <OverlayView
+                            <LatLngOverlay
                                 key={coordKey}
-                                position={{ lat, lng }}
-                                mapPaneName={OverlayView.OVERLAY_MOUSE_TARGET}
+                                lat={lat}
+                                lng={lng}
+                                mapPaneName="overlayMouseTarget"
                             >
                                 <EventAvatarMarker
                                     representativeEvent={representativeEvent}
@@ -657,7 +665,7 @@ const mapStyles = [
                                     isSelected={isSelected}
                                     onClick={() => handleMarkerClick(eventsAtLocation)}
                                 />
-                            </OverlayView>
+                            </LatLngOverlay>
                         );
                     })}
 

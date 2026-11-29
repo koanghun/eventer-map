@@ -10,15 +10,14 @@ jest.mock('../../context/ThemeContext', () => ({
 
 jest.mock('@react-google-maps/api', () => {
     const React = require('react');
-    const OverlayView = ({ children }: { children?: React.ReactNode }) =>
+    const OverlayViewF = ({ children }: { children?: React.ReactNode }) =>
         React.createElement('div', { 'data-testid': 'overlay-view' }, children);
-    OverlayView.OVERLAY_MOUSE_TARGET = 'overlayMouseTarget';
 
     return {
         GoogleMap: ({ children }: { children?: React.ReactNode }) =>
             React.createElement('div', { 'data-testid': 'google-map' }, children),
         Marker: () => React.createElement('div', { 'data-testid': 'map-marker' }),
-        OverlayView,
+        OverlayViewF,
     };
 });
 

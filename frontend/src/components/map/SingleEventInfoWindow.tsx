@@ -1,4 +1,4 @@
-import { OverlayView } from '@react-google-maps/api';
+import LatLngOverlay from './LatLngOverlay';
 import { useTranslation } from 'react-i18next';
 import { MapPin, Calendar, Users, Mic2, ExternalLink, X } from 'lucide-react';
 import { useGetEventsEventId } from '../../api/generated/events/events';
@@ -46,7 +46,7 @@ export default function SingleEventInfoWindow({
     );
 
     return (
-        <OverlayView position={position} mapPaneName={OverlayView.FLOAT_PANE}>
+        <LatLngOverlay lat={position.lat} lng={position.lng} mapPaneName="floatPane">
             <div
                 style={{ bottom: `${offsetPx}px` }}
                 className="absolute left-0 -translate-x-1/2 z-50"
@@ -191,6 +191,6 @@ export default function SingleEventInfoWindow({
                     </div>
                 </div>
             </div>
-        </OverlayView>
+        </LatLngOverlay>
     );
 }
