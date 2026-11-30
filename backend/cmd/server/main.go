@@ -16,6 +16,7 @@ import (
 	"eventer-map-backend/internal/middleware"
 	"eventer-map-backend/internal/repository"
 	"eventer-map-backend/internal/service"
+	"eventer-map-backend/internal/sharepreview"
 
 	"github.com/aws/aws-lambda-go/events"
 	"github.com/aws/aws-lambda-go/lambda"
@@ -64,23 +65,31 @@ func main() {
 	// 2. Initialize Repository
 	repo := repository.New(db)
 
-	// 3. Initialize Services
-	services := service.NewServices(repo, db)
+	var h http.Handler
+	if os.Getenv("SERVER_MODE") == "share-preview" {
+		// Crawler-facing share preview pages only (CloudFront /e/* behavior); no API, auth, or CORS.
+		mux := http.NewServeMux()
+		sharepreview.Register(mux, service.NewEventService(repo, db))
+		h = middleware.Logger(mux)
+	} else {
+		// 3. Initialize Services
+		services := service.NewServices(repo, db)
 
-	// 4. Initialize Handler (implements ServerInterface)
-	apiHandler := handler.NewServer(services)
+		// 4. Initialize Handler (implements ServerInterface)
+		apiHandler := handler.NewServer(services)
 
-	// 5. Setup Router (ServeMux)
-	mux := http.NewServeMux()
+		// 5. Setup Router (ServeMux)
+		mux := http.NewServeMux()
 
-	// 6. Register oapi-codegen Handlers
-	handler.HandlerFromMux(apiHandler, mux)
+		// 6. Register oapi-codegen Handlers
+		handler.HandlerFromMux(apiHandler, mux)
 
-	// 7. Wrap with Middlewares
-	var h http.Handler = mux
-	h = middleware.AuthMiddleware(h)
-	h = middleware.CORS(h)
-	h = middleware.Logger(h)
+		// 7. Wrap with Middlewares
+		h = mux
+		h = middleware.AuthMiddleware(h)
+		h = middleware.CORS(h)
+		h = middleware.Logger(h)
+	}
 
 	// 8. Start Server (Local vs Lambda)
 	if os.Getenv("ENV") == "local" || os.Getenv("AWS_LAMBDA_FUNCTION_NAME") == "" {
@@ -96,7 +105,7 @@ func main() {
 	}
 }
 
-// lambdaHandler serves API Gateway HTTP API (payload format 2.0) events.
+// lambdaHandler serves payload format 2.0 events (API Gateway HTTP API and Lambda Function URLs).
 func lambdaHandler(h http.Handler) func(context.Context, events.APIGatewayV2HTTPRequest) (events.APIGatewayV2HTTPResponse, error) {
 	return httpadapter.NewV2(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		// The adapter splits comma-separated headers, which would leave Header.Get with only the first language.

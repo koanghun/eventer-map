@@ -10,6 +10,7 @@ import { toast } from '../store/useToastStore';
 import { cn } from '../lib/utils';
 import { useViewportSupersetSync } from '../hooks/useViewportSupersetSync';
 import { useSanitizePersonalFilterParams } from '../hooks/useSanitizePersonalFilterParams';
+import { SHARED_EVENT_PARAM, useSharedEventDeepLink } from '../hooks/useSharedEventDeepLink';
 import {
     useGetEvents,
     useDeleteEventsEventId,
@@ -218,7 +219,9 @@ export default function MapPage() {
     const endDate = isOpenEndedDateMode ? (rawEnd || undefined) : (rawEnd ?? today);
 
     const [dismissSeq, setDismissSeq] = useState(0);
-    const [mobileView, setMobileView] = useState<'map' | 'panel'>('map');
+    const [mobileView, setMobileView] = useState<'map' | 'panel'>(() =>
+        searchParams.has(SHARED_EVENT_PARAM) ? 'panel' : 'map'
+    );
 
     const mapBounds = useEventStore((state) => state.mapBounds);
     const viewportBounds = useEventStore((state) => state.viewportBounds);
@@ -246,6 +249,8 @@ export default function MapPage() {
         searchParams,
         setSearchParams,
     });
+
+    useSharedEventDeepLink(searchParams, setSearchParams);
 
     const personalFilterKey = isPersonalFilterMode
         ? `${myAction ?? ''}|${followingArtistsEnabled}|${newEventsSince ?? ''}`

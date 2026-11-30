@@ -213,7 +213,14 @@
             "deleteFailed": "Failed to delete rating."
         },
         "searchByArtist": "Search by this performer (from today)",
-        "searchByVenue": "Search by this venue (from today)"
+        "searchByVenue": "Search by this venue (from today)",
+        "share": {
+            "copyLink": "Copy link",
+            "shareToX": "Share on X",
+            "copySuccess": "Link copied.",
+            "copyFail": "Failed to copy the link.",
+            "source": "via Eventer Map"
+        }
     },
     "filter": {
         "myEvents": {

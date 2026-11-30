@@ -257,7 +257,14 @@
             "deleteFailed": "删除评分失败。"
         },
         "searchByArtist": "按此出演者搜索（今天起）",
-        "searchByVenue": "按此会场搜索（今天起）"
+        "searchByVenue": "按此会场搜索（今天起）",
+        "share": {
+            "copyLink": "复制链接",
+            "shareToX": "分享到 X",
+            "copySuccess": "已复制链接。",
+            "copyFail": "复制链接失败。",
+            "source": "来源: Eventer Map"
+        }
     },
     "filter": {
         "myEvents": {

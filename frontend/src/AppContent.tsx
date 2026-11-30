@@ -17,6 +17,7 @@ import { Popover, PopoverContent, PopoverTrigger } from './components/ui/popover
 
 import MapPage from './pages/MapPage';
 import XOAuthCallbackPage from './pages/XOAuthCallbackPage';
+import SharedEventRedirectPage from './pages/SharedEventRedirectPage';
 
 const GOOGLE_MAPS_LIBRARIES: ("places")[] = ['places'];
 
@@ -123,6 +124,7 @@ export default function AppContent() {
 
                 <Routes>
                     <Route path="/" element={<MapPage />} />
+                    <Route path="/e/:eventId" element={<SharedEventRedirectPage />} />
                 </Routes>
 
                 <footer className="hidden md:flex shrink-0 items-center justify-between gap-4 border-t border-border px-8 py-1.5">

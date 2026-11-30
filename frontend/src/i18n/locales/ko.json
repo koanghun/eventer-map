@@ -212,7 +212,14 @@
             "deleteFailed": "평점 삭제에 실패했습니다."
         },
         "searchByArtist": "이 출연자로 검색 (오늘 이후)",
-        "searchByVenue": "이 공연장으로 검색 (오늘 이후)"
+        "searchByVenue": "이 공연장으로 검색 (오늘 이후)",
+        "share": {
+            "copyLink": "링크 복사",
+            "shareToX": "X에 공유",
+            "copySuccess": "링크를 복사했습니다.",
+            "copyFail": "링크 복사에 실패했습니다.",
+            "source": "출처: Eventer Map"
+        }
     },
     "filter": {
         "myEvents": {

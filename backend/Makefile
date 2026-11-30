@@ -1,4 +1,4 @@
-.PHONY: install-tools generate vet test ci build build-EventerMapApiFunction deploy deploy-guided setup-oidc local migrateup migratedown migrateversion
+.PHONY: install-tools generate vet test ci build build-EventerMapApiFunction build-SharePreviewFunction deploy deploy-guided setup-oidc local migrateup migratedown migrateversion
 
 -include .env
 export
@@ -44,6 +44,8 @@ ci: vet test build
 # Target invoked by AWS SAM (if using 'sam build')
 build-EventerMapApiFunction:
 	GOOS=linux GOARCH=arm64 CGO_ENABLED=0 go build -tags lambda.norpc -ldflags="-s -w" -o $(ARTIFACTS_DIR)/bootstrap ./cmd/server
+
+build-SharePreviewFunction: build-EventerMapApiFunction
 
 # Direct Go cross-compilation for AWS Lambda (arm64) — works without SAM CLI!
 build:

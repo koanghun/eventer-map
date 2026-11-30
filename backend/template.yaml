@@ -166,6 +166,54 @@ Resources:
       BuildMethod: makefile
 
   # ============================================================================
+  # 1-0. Share Preview: same binary serving per-event OG/X Card HTML at CloudFront /e/*
+  #      (separate function + Function URL: the API function already depends on the
+  #       distribution, so routing the distribution to the HTTP API would be circular)
+  # ============================================================================
+  SharePreviewFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: .build
+      Handler: bootstrap
+      MemorySize: 128
+      Timeout: 10
+      Environment:
+        Variables:
+          ENV: !Ref Stage
+          SERVER_MODE: share-preview
+          DATABASE_URL: !Ref DatabaseUrl
+      FunctionUrlConfig:
+        AuthType: AWS_IAM
+    Metadata:
+      BuildMethod: makefile
+
+  SharePreviewOriginAccessControl:
+    Type: AWS::CloudFront::OriginAccessControl
+    Properties:
+      OriginAccessControlConfig:
+        Name: !Sub "${AWS::StackName}-share-preview-oac"
+        OriginAccessControlOriginType: lambda
+        SigningBehavior: always
+        SigningProtocol: sigv4
+
+  SharePreviewUrlPermission:
+    Type: AWS::Lambda::Permission
+    Properties:
+      Action: lambda:InvokeFunctionUrl
+      FunctionName: !Ref SharePreviewFunction
+      FunctionUrlAuthType: AWS_IAM
+      Principal: cloudfront.amazonaws.com
+      SourceArn: !Sub "arn:aws:cloudfront::${AWS::AccountId}:distribution/${FrontendDistribution}"
+
+  SharePreviewInvokePermission:
+    Type: AWS::Lambda::Permission
+    Properties:
+      Action: lambda:InvokeFunction
+      FunctionName: !Ref SharePreviewFunction
+      Principal: cloudfront.amazonaws.com
+      SourceArn: !Sub "arn:aws:cloudfront::${AWS::AccountId}:distribution/${FrontendDistribution}"
+
+  # ============================================================================
   # 1-1. Media Storage: S3 Bucket for Uploaded Images (Artist Profiles, Posters)
   # ============================================================================
   MediaBucket:
@@ -253,6 +301,27 @@ Resources:
             OriginAccessControlId: !GetAtt FrontendOriginAccessControl.Id
             S3OriginConfig:
               OriginAccessIdentity: ""
+          - Id: SharePreviewOrigin
+            DomainName: !Select [2, !Split ["/", !GetAtt SharePreviewFunctionUrl.FunctionUrl]]
+            OriginAccessControlId: !GetAtt SharePreviewOriginAccessControl.Id
+            CustomOriginConfig:
+              OriginProtocolPolicy: https-only
+              OriginSSLProtocols:
+                - TLSv1.2
+        CacheBehaviors:
+          # Shared event links: per-event Open Graph / X Card HTML, then redirect to the SPA
+          - PathPattern: /e/*
+            TargetOriginId: SharePreviewOrigin
+            ViewerProtocolPolicy: redirect-to-https
+            AllowedMethods:
+              - GET
+              - HEAD
+            CachedMethods:
+              - GET
+              - HEAD
+            Compress: true
+            # Managed-CachingOptimized: honors the origin's Cache-Control (max-age=300)
+            CachePolicyId: 658327ea-f89d-4fab-a63d-7e88639e58f6
         DefaultCacheBehavior:
           TargetOriginId: S3Origin
           ViewerProtocolPolicy: redirect-to-https

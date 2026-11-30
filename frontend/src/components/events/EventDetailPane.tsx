@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { ArrowLeft, Calendar, Clock, MapPin, Users, Mic2, Edit2, Trash2, Bookmark, UserCheck, RotateCcw, Loader2, Star } from 'lucide-react';
+import { ArrowLeft, Calendar, Clock, MapPin, Users, Mic2, Edit2, Trash2, Bookmark, UserCheck, RotateCcw, Loader2, Star, Link2 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { useQueryClient } from '@tanstack/react-query';
 import { useAuth } from '../../context/AuthContext';
@@ -11,6 +11,7 @@ import EventThreadSection from './EventThreadSection';
 import { CreditVoteSection } from '../common/CreditVoteSection';
 import { ModificationRequestsSection } from '../common/ModificationRequestsSection';
 import { RelatedLinkBadge } from '../common/RelatedLinkBadge';
+import { buildEventShareText, buildEventShareUrl, buildXPostIntentUrl } from '../../lib/share';
 import {
     useGetEventsEventId,
     usePutEventsEventIdAction,
@@ -399,6 +400,36 @@ export default function EventDetailPane({
                 .filter((safe): safe is string => safe !== null)
             : [];
 
+    const shareUrl = eventId ? buildEventShareUrl(window.location.origin, eventId) : '';
+
+    const handleCopyLink = async () => {
+        if (!shareUrl) return;
+        try {
+            await navigator.clipboard.writeText(shareUrl);
+            toast.success(t('eventDetail.share.copySuccess', 'Link copied.'));
+        } catch {
+            toast.error(t('eventDetail.share.copyFail', 'Failed to copy the link.'));
+        }
+    };
+
+    const handleShareToX = () => {
+        if (!shareUrl) return;
+        const artistNames =
+            'artists' in displayEvent && displayEvent.artists
+                ? displayEvent.artists
+                    .map((a) => a.officialName)
+                    .filter((name): name is string => Boolean(name))
+                : [];
+        const text = buildEventShareText({
+            title: displayEvent.title || '',
+            dateTime: [formattedDate, startTimeFormatted].filter(Boolean).join(' ') || null,
+            venueName,
+            artistNames,
+            sourceLine: t('eventDetail.share.source', 'via Eventer Map'),
+        });
+        window.open(buildXPostIntentUrl(text, shareUrl), '_blank', 'noopener,noreferrer');
+    };
+
     return (
         <div className="w-full flex-1 min-h-0 flex flex-col animate-in fade-in slide-in-from-left-4 duration-300 overflow-hidden">
             {/* Header (좌측 상단 뒤로가기 버튼) */}
@@ -578,6 +609,34 @@ export default function EventDetailPane({
                             </div>
                         )}
                     </div>
+
+                    {/* 공유: 링크 복사 / X Web Intent */}
+                    {eventId && (
+                        <div className="mt-2.5 flex items-center gap-1.5">
+                            <Button
+                                type="button"
+                                variant="outline"
+                                size="sm"
+                                onClick={handleCopyLink}
+                                className="h-8 flex-1 text-xs gap-1.5"
+                            >
+                                <Link2 className="w-3.5 h-3.5" />
+                                {t('eventDetail.share.copyLink', 'Copy link')}
+                            </Button>
+                            <Button
+                                type="button"
+                                variant="outline"
+                                size="sm"
+                                onClick={handleShareToX}
+                                className="h-8 flex-1 text-xs gap-1.5"
+                            >
+                                <svg viewBox="0 0 24 24" aria-hidden="true" className="w-3 h-3 fill-current">
+                                    <path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z" />
+                                </svg>
+                                {t('eventDetail.share.shareToX', 'Share on X')}
+                            </Button>
+                        </div>
+                    )}
 
                     {/* 공인 데이터 수정 리퀘스트 (기본 접힘) */}
                     {eventId && displayEvent.status === 'APPROVED' && (
