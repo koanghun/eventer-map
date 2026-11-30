@@ -12,7 +12,7 @@ import (
 const getDailyVisit = `-- name: GetDailyVisit :one
 SELECT visit_count
 FROM daily_visits
-WHERE visit_date = CURRENT_DATE
+WHERE visit_date = (NOW() AT TIME ZONE 'Asia/Tokyo')::date
 `
 
 func (q *Queries) GetDailyVisit(ctx context.Context) (int32, error) {
@@ -24,7 +24,7 @@ func (q *Queries) GetDailyVisit(ctx context.Context) (int32, error) {
 
 const incrementDailyVisit = `-- name: IncrementDailyVisit :one
 INSERT INTO daily_visits (visit_date, visit_count)
-VALUES (CURRENT_DATE, 1)
+VALUES ((NOW() AT TIME ZONE 'Asia/Tokyo')::date, 1)
 ON CONFLICT (visit_date)
 DO UPDATE SET visit_count = daily_visits.visit_count + 1
 RETURNING visit_count

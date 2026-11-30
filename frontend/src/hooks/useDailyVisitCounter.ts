@@ -7,11 +7,11 @@ import {
 } from '../api/generated/system/system';
 import type { PostVisits200 } from '../api/generated/model';
 
-// Must match the date of the database's CURRENT_DATE (GMT+09:00).
-const DB_UTC_OFFSET_MS = 9 * 60 * 60 * 1000;
+// Must match the JST (Asia/Tokyo) date used by backend/db/query/visit.sql.
+const JST_OFFSET_MS = 9 * 60 * 60 * 1000;
 
 function getTodaySessionKey(): string {
-    const today = new Date(Date.now() + DB_UTC_OFFSET_MS).toISOString().slice(0, 10);
+    const today = new Date(Date.now() + JST_OFFSET_MS).toISOString().slice(0, 10);
     return `hasVisited_${today}`;
 }
 

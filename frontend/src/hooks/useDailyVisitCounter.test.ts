@@ -19,7 +19,7 @@ function CounterConsumer() {
     return React.createElement('span', { 'data-testid': 'visit-count' }, String(count));
 }
 
-function kstToday(): string {
+function jstToday(): string {
     return new Date(Date.now() + 9 * 60 * 60 * 1000).toISOString().slice(0, 10);
 }
 
@@ -62,11 +62,11 @@ describe('useDailyVisitCounter', () => {
             undefined
         );
 
-        expect(sessionStorage.getItem(`hasVisited_${kstToday()}`)).toBe('true');
+        expect(sessionStorage.getItem(`hasVisited_${jstToday()}`)).toBe('true');
     });
 
     it('uses GET /visits without POST /visits for returning visitors today', async () => {
-        sessionStorage.setItem(`hasVisited_${kstToday()}`, 'true');
+        sessionStorage.setItem(`hasVisited_${jstToday()}`, 'true');
         mockedCustomInstance.mockResolvedValue({ count: 42 });
 
         const queryClient = new QueryClient({
@@ -93,11 +93,11 @@ describe('useDailyVisitCounter', () => {
     });
 
     it.each([
-        ['00:00:00 KST', '2026-11-28T15:00:00Z'],
-        ['08:59:59 KST', '2026-11-28T23:59:59Z'],
-        ['09:00:00 KST', '2026-11-29T00:00:00Z'],
-        ['23:59:59 KST', '2026-11-29T14:59:59Z'],
-    ])('keys the visit by the KST date at %s', async (_label, instant) => {
+        ['00:00:00 JST', '2026-11-28T15:00:00Z'],
+        ['08:59:59 JST', '2026-11-28T23:59:59Z'],
+        ['09:00:00 JST', '2026-11-29T00:00:00Z'],
+        ['23:59:59 JST', '2026-11-29T14:59:59Z'],
+    ])('keys the visit by the JST date at %s', async (_label, instant) => {
         jest.useFakeTimers().setSystemTime(new Date(instant));
         sessionStorage.setItem('hasVisited_2026-11-28', 'true');
         mockedCustomInstance.mockResolvedValue({ count: 3 });
