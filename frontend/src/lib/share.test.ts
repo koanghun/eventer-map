@@ -1,4 +1,4 @@
-import { buildEventShareText, buildEventShareUrl, buildXPostIntentUrl } from './share';
+import { buildEventShareText, buildEventShareUrl, buildXPostIntentUrl, toHashtag } from './share';
 
 describe('buildEventShareUrl', () => {
     it('points to the /e/ share preview path', () => {
@@ -15,7 +15,16 @@ describe('buildEventShareText', () => {
             artistNames: ['A', 'B', 'C', 'D'],
             sourceLine: 'via Eventer Map',
         });
-        expect(text).toBe('Live\n📅 2026年12月24日 18:00\n📍 Zepp\n🎤 A, B, C …\n\nvia Eventer Map');
+        expect(text).toBe('Live\n📅 2026年12月24日 18:00\n📍 Zepp\n🎤 #A #B #C …\n\nvia Eventer Map');
+    });
+
+    it('dedupes artist hashtags and drops names that cannot form one', () => {
+        const text = buildEventShareText({
+            title: 'Live',
+            artistNames: ['Ado', 'A do', '!!!', '2024'],
+            sourceLine: 'src',
+        });
+        expect(text).toBe('Live\n🎤 #Ado\n\nsrc');
     });
 
     it('skips missing fields and truncates long titles', () => {
@@ -25,6 +34,22 @@ describe('buildEventShareText', () => {
         expect(title.endsWith('…')).toBe(true);
         expect(blank).toBe('');
         expect(source).toBe('src');
+    });
+});
+
+describe('toHashtag', () => {
+    it('strips spaces and symbols but keeps CJK, kana marks, digits and underscores', () => {
+        expect(toHashtag('YOASOBI')).toBe('#YOASOBI');
+        expect(toHashtag('Mrs. GREEN APPLE')).toBe('#MrsGREENAPPLE');
+        expect(toHashtag('ヨルシカ・n-buna')).toBe('#ヨルシカnbuna');
+        expect(toHashtag('아이유')).toBe('#아이유');
+        expect(toHashtag('ずっと真夜中でいいのに。')).toBe('#ずっと真夜中でいいのに');
+        expect(toHashtag('ポルノ_グラフィティ 2')).toBe('#ポルノ_グラフィティ2');
+    });
+
+    it('returns null when nothing taggable remains', () => {
+        expect(toHashtag('---')).toBeNull();
+        expect(toHashtag('1999')).toBeNull();
     });
 });
 

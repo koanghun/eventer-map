@@ -24,10 +24,11 @@ export function buildEventShareText({
 }: EventShareTextParts): string {
     const trimmedTitle =
         title.length > MAX_TITLE_LENGTH ? `${title.slice(0, MAX_TITLE_LENGTH - 1)}…` : title;
-    const shownArtists = artistNames.slice(0, MAX_SHARED_ARTISTS);
+    const artistTags = [...new Set(artistNames.map(toHashtag).filter((tag): tag is string => tag !== null))];
+    const shownTags = artistTags.slice(0, MAX_SHARED_ARTISTS);
     const artistsLine =
-        shownArtists.length > 0
-            ? `🎤 ${shownArtists.join(', ')}${artistNames.length > MAX_SHARED_ARTISTS ? ' …' : ''}`
+        shownTags.length > 0
+            ? `🎤 ${shownTags.join(' ')}${artistTags.length > MAX_SHARED_ARTISTS ? ' …' : ''}`
             : null;
 
     return [
@@ -40,6 +41,13 @@ export function buildEventShareText({
     ]
         .filter((line): line is string => line !== null)
         .join('\n');
+}
+
+/** X 해시태그는 문자·숫자·`_`만 인식하므로 공백·기호를 제거한다. 숫자만 남으면 태그가 되지 않아 제외한다. */
+export function toHashtag(name: string): string | null {
+    const body = name.replace(/[^\p{L}\p{N}\p{M}_]/gu, '');
+    if (!body || /^\p{N}+$/u.test(body)) return null;
+    return `#${body}`;
 }
 
 /** X Web Intent: 사용자가 브라우저에서 로그인한 X 계정의 작성 화면을 연다 (X API 호출/과금 없음). */

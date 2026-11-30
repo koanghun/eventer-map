@@ -167,6 +167,16 @@
 
 ---
 
+## 7. 🔗 공유 미리보기 (OpenAPI 외 HTML 라우트)
+
+SNS 크롤러용 HTML을 반환하는 라우트로, JSON API가 아니므로 `openapi.yaml`과 Orval 생성 코드에 포함되지 않습니다. API Gateway가 아니라 프론트엔드 도메인의 CloudFront `/e/*` 경로에서 `SharePreviewFunction`(`SERVER_MODE=share-preview`)이 처리합니다. 인프라 구성은 [AWS 배포 가이드](./AWS_DEPLOYMENT_GUIDE.md)를 참고하세요.
+
+| Method | Endpoint | Description | Auth Required |
+| :--- | :--- | :--- | :---: |
+| `GET` | `/e/{eventId}` | **이벤트 공유 미리보기 페이지**: 이벤트별 Open Graph / X Card 메타 태그(`og:title`, `og:description`, `og:image`, `twitter:card=summary`)가 담긴 HTML(`200`, `Cache-Control: public, max-age=300`)을 반환하고, 브라우저는 `meta refresh`로 `/?eventId={eventId}&start={date}&end={date}`로 이동합니다. 잘못된 UUID나 없는 이벤트는 `302 /`, DB 오류는 `302 /?eventId={eventId}`(`Cache-Control: no-store`)입니다. | ❌ |
+
+---
+
 > [!TIP]
 > **API 응답 공통 에러 포맷** (`code`가 포함된 경우 프론트엔드가 `errors.api.<code>` 다국어 메시지로 자동 변환)
 > ```json

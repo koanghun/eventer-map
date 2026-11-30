@@ -64,6 +64,7 @@ flowchart LR
 
 ### 1) `cmd/server/` (진입점 & 의존성 주입)
 - 환경변수 로드, 서버리스 환경에 최적화된 PostgreSQL 커넥션 풀 초기화(`MaxOpenConns=2`, `MaxIdleConns=1`, `ConnMaxLifetime=5m`, `ConnMaxIdleTime=1m`), `Repository ➔ Service ➔ Handler` 조립 및 로컬(`net/http`)/AWS Lambda 프록시 실행을 담당합니다.
+- `SERVER_MODE=share-preview`일 때는 API 대신 공유 미리보기 라우트(`internal/sharepreview`)만 `Logger` 미들웨어와 함께 등록합니다. AWS에서는 같은 바이너리를 `SharePreviewFunction`(Lambda Function URL, CloudFront `/e/*`)으로 배포합니다. 두 모드 모두 페이로드 형식 2.0 이벤트(HTTP API · Function URL)를 `httpadapter.NewV2`로 처리합니다.
 
 ### 2) `internal/middleware/` (공통 처리 계층)
 - 표준 `http.Handler` 래핑 패턴으로 구현되어 있습니다.
@@ -77,6 +78,7 @@ flowchart LR
   - `oauth_state_store.go`: `OAuthStateStore` 인터페이스 구현체 — 프로덕션용 `DynamoDBOAuthStateStore` (TTL + 조건부 `DeleteItem` 원자 1회 소비) 및 로컬(`ENV=local` / 비-Lambda) 전용 `InMemoryOAuthStateStore`
 - **`internal/storage/`**: AWS S3 (`MediaBucket`) 기반 출연자 프로필 이미지 업로드 (`Uploader`)
 - **`internal/mailer/`**: 다국어(`ko`, `ja`, `en`, `zh`) 이메일 인증 코드 발송 (`SMTPMailer` 및 로컬/미설정 시 콘솔 출력 `MockMailer`)
+- **`internal/sharepreview/`**: SNS 크롤러용 공유 미리보기 HTML(`GET /e/{eventId}`). `EventService.GetEventDetail`로 이벤트를 읽어 `html/template`으로 Open Graph / X Card 메타 태그(제목, `날짜 시각 · 공연장 · 출연자 최대 3명`, 첫 출연자 프로필 이미지, `twitter:card=summary`)를 렌더링하고 `meta refresh`로 SPA 딥링크(`/?eventId=…&start=…&end=…`)로 보냅니다. OpenAPI 밖의 HTML 라우트라 `ServerInterface`를 거치지 않습니다. 잘못된 ID나 없는 이벤트는 `/`로, DB 오류는 `Cache-Control: no-store`와 함께 해당 이벤트 딥링크로 `302` 리다이렉트합니다.
 
 ### 4) `internal/handler/` (표현 계층)
 - `oapi-codegen`이 생성한 `openapi.gen.go`의 `ServerInterface`를 도메인별 파일(`common_handler.go`, `event_handler.go`, `thread_handler.go`, `artist_handler.go`, `venue_handler.go`, `credit_handler.go`, `auth_handler.go`, `user_handler.go`)에서 구현합니다.
@@ -125,6 +127,8 @@ flowchart LR
   - **이벤트 목록 (`EventList.tsx`)**: 필터 상태별 빈 목록 안내 문구(`emptyTitle`/`emptyDescription`) 및 참가자 수 뱃지를 표시합니다.
 - **이벤트 상세 뷰 (`EventDetailPane.tsx`)**:
   - 지도 마커(`SingleEventInfoWindow`, `GroupEventInfoWindow`) 또는 리스트에서 이벤트 선택 시 상세 정보, 출연자(`공식 이름 (식별 설명)`), 공연장, 관련 링크(`RelatedLinkBadge.tsx`: 티켓 피아·e+·로손티켓·TIGET·LivePocket·X 등 공식 도메인 배지 및 `getSafeExternalUrl` 안전 링크 검증)를 표시하며, 출연자/공연장 클릭 시 즉시 6개월 일정 검색으로 연동됩니다.
+  - **이벤트 공유 (`lib/share.ts`)**: 기본 정보 아래 `'링크 복사'`(`navigator.clipboard`)와 `'X에 공유'` 버튼을 제공합니다. 공유 URL은 `https://<도메인>/e/{eventId}`이며, X 공유는 X API가 아닌 **Web Intent**(`https://x.com/intent/post?text=…&url=…`)로 브라우저에 로그인된 X 계정의 작성 화면을 엽니다(과금·OAuth 범위 추가 없음). 본문은 이벤트명(80자 제한), 📅 날짜·시작 시각, 📍 공연장, 🎤 출연자 해시태그 최대 3개(`toHashtag`: X가 인식하지 않는 공백·기호 제거, 중복·숫자만인 이름 제외), 다국어 출처 줄(`eventDetail.share.source`)로 구성됩니다.
+  - **공유 링크 진입 (`hooks/useSharedEventDeepLink.ts`, `pages/SharedEventRedirectPage.tsx`)**: `MapPage`는 `?eventId=`로 진입하면 해당 이벤트를 선택해 상세 패널을 열고(모바일은 패널 뷰로 시작), 이벤트를 불러오면 공연장 좌표로 지도를 이동한 뒤 `eventId` 파라미터를 URL에서 제거합니다. `/e/:eventId` 라우트는 CloudFront가 없는 로컬 개발이나 미리보기 Lambda 장애 시 `/?eventId=…`로 넘겨 주는 대체 경로입니다.
   - 체크/참가 상태 3단계 원클릭 순환(`usePutEventsEventIdAction`, `0 ➔ 1(북마크) ➔ 2(참가)`) 낙관적 업데이트 및 참가자(`status=2`) 전용 평점 등록/수정/삭제(`usePostEventsEventIdRate`, `useDeleteEventsEventIdRate`) 지원.
   - **데이터 신뢰도 & 수정 요청 섹션 (`CreditVoteSection.tsx`, `ModificationRequestsSection.tsx`)**: 이벤트 기본 정보(`Title & Metadata`) 바로 아래에 기본적으로 접힌(`isExpanded = false`) 수정 리퀘스트 섹션을 배치하여, 펼쳤을 때 변경된 필드별(`타이틀`, `개연 시간`, `출연자` 등) 개별 항목에 `+1`/`-1`/`0` 신용 점수를 투표하고 `+5` 도달 시 즉시 반영·삭제되도록 제공합니다. 일반 유저가 `APPROVED` 이벤트의 상단 `'수정'` 폼(`EventFormPane.tsx`)에서 저장하면 기존 값과의 diff만 추출해 자동으로 개별 수정 리퀘스트로 분리 등록합니다. 하단 `CreditVoteSection`은 엔티티 자체 신용 점수 투표를 제공합니다.
   - **이벤트 스레드 & 커뮤니티 서브 섹션 (`EventThreadSection.tsx`)**:

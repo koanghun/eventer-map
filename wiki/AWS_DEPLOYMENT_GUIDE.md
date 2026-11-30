@@ -19,8 +19,10 @@ flowchart LR
         APIGW["Amazon API Gateway<br/>(HTTP API)"]
         Lambda["AWS Lambda<br/>(Go arm64 · provided.al2023)"]
         DDB[("Amazon DynamoDB<br/>(OAuthStatesTable · TTL)")]
+        ShareLambda["AWS Lambda · Function URL<br/>(SharePreviewFunction · 공유 미리보기)"]
 
         CF -->|"OAC (SigV4 서명)<br/>정적 파일 조회"| S3
+        CF -->|"/e/* · OAC (SigV4 서명)<br/>이벤트별 OG/X Card HTML"| ShareLambda
         APIGW -->|"$default 라우트"| Lambda
         Lambda <-->|"PKCE state 저장/원자 소비"| DDB
     end
@@ -32,6 +34,7 @@ flowchart LR
     User -->|"정적 웹 접속 (HTTPS)"| CF
     User -->|"API 호출 (CORS + Credentials)"| APIGW
     Lambda -->|"TLS 암호화 연결<br/>(제한된 sql.DB 커넥션 풀)"| PG
+    ShareLambda -->|"이벤트 읽기 전용"| PG
 ```
 
 ---
@@ -90,6 +93,14 @@ db.SetConnMaxIdleTime(1 * time.Minute) // 4) 1분 이상 놀고 있는 유휴 �
    - **HTTPS 강제 적용** (`ViewerProtocolPolicy: redirect-to-https`) 및 **HTTP/2 & HTTP/3** 활성화 (`PriceClass_200`)
    - **SPA 라우팅 지원 (`CustomErrorResponses`)**: React Router 경로(`/auth/x/callback` 등)로 직접 접속하거나 새로고침할 때 S3가 반환하는 `403`/`404` 응답을 `/index.html` (`200 OK`)로 변환하여 정상 렌더링합니다.
    - X Developer Portal Callback URI도 동일하게 `https://<프론트엔드 도메인>/auth/x/callback`으로 등록해야 합니다.
+   - **공유 링크 경로 (`CacheBehaviors: /e/*`)**: `GET`/`HEAD`만 허용하며 `SharePreviewOrigin`(아래 6번)으로 보냅니다. 캐시 정책은 Managed-CachingOptimized이며 Lambda가 내려주는 `Cache-Control: public, max-age=300`(5분)을 따릅니다.
+6. **`SharePreviewFunction` (`AWS::Serverless::Function`) + `SharePreviewOriginAccessControl` + `SharePreviewUrlPermission` / `SharePreviewInvokePermission`**:
+   - **역할**: 공유 링크 `https://<프론트엔드 도메인>/e/{eventId}`에 대해 이벤트별 Open Graph / X Card 메타 태그가 담긴 HTML을 반환하고, 브라우저는 `meta refresh`로 SPA 딥링크(`/?eventId=…&start=…&end=…`)로 이동합니다. X 등 SNS 크롤러는 JavaScript를 실행하지 않으므로, 정적 `index.html`(SPA)만으로는 이벤트별 미리보기 카드를 만들 수 없어 서버 측 렌더링이 필요합니다.
+   - **구성**: `EventerMapApiFunction`과 **같은 바이너리**(`CodeUri: .build`)를 `SERVER_MODE=share-preview`로 실행합니다. 이 모드는 `/e/{eventId}` 라우트만 등록하며 API·인증·CORS 미들웨어와 S3/X/SMTP 초기화를 건너뜁니다. 환경변수는 `ENV`, `SERVER_MODE`, `DATABASE_URL`만 받고, `MemorySize: 128`, `Timeout: 10`입니다.
+   - **접근 제어**: `FunctionUrlConfig.AuthType: AWS_IAM` + Lambda용 OAC(`OriginAccessControlOriginType: lambda`)로 CloudFront 서명 요청만 허용합니다. `cloudfront.amazonaws.com`에 해당 배포(`SourceArn`) 한정으로 `lambda:InvokeFunctionUrl`과 `lambda:InvokeFunction` 두 권한을 모두 부여합니다.
+   - **별도 함수로 분리한 이유 (CloudFormation 순환 참조 회피)**: `EventerMapApiFunction`은 환경변수(`CORS_ORIGINS`, `X_REDIRECT_URI`)에서 `FrontendDistribution.DomainName`을 참조합니다. 여기서 CloudFront가 `/e/*`를 기존 API Gateway로 보내도록 하면 `API Lambda → CloudFront → API Gateway → API Lambda` 의존 고리가 생겨 스택을 만들 수 없습니다. `SharePreviewFunction`은 CloudFront를 참조하지 않으므로 `SharePreviewFunction → CloudFront → API Lambda` 단방향으로 생성됩니다.
+   - **장애 시 동작**: 권한 오류 등으로 Lambda 오리진이 `403`을 반환하면 배포 전역 `CustomErrorResponses`가 `index.html`을 반환하고, 프론트엔드의 `/e/:eventId` 라우트(`SharedEventRedirectPage.tsx`)가 `/?eventId=…`로 넘겨 줍니다. 링크는 계속 열리지만 미리보기 카드는 기본 `Eventer Map`으로 표시됩니다.
+   - **배포 후 확인**: `curl -s https://<프론트엔드 도메인>/e/<이벤트ID>` 응답에 `og:title`이 있으면 정상이고, `<div id="root">`가 보이면 위 Lambda 호출 권한을 점검합니다.
 
 ---
 
