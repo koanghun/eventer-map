@@ -33,7 +33,7 @@ func (s *AuthService) isXOAuthConfigured() bool {
 }
 
 // StartXOAuth initializes an X OAuth 2.0 PKCE authorization flow and returns the authorize URL.
-// TODO(security): enforce per-IP / per-user rate limiting at API Gateway WAF or middleware for OAuth endpoints.
+// TODO(security): enforce per-IP / per-user rate limiting via CloudFront WAF or middleware (HTTP API cannot attach WAF directly) for OAuth endpoints.
 func (s *AuthService) StartXOAuth(ctx context.Context, mode string, userID *uuid.UUID) (string, error) {
 	if !s.isXOAuthConfigured() {
 		return "", ErrXOAuthNotConfigured

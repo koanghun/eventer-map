@@ -16,12 +16,12 @@ flowchart LR
         direction TB
         CF["Amazon CloudFront<br/>(HTTPS / HTTP3 / SPA 라우팅)"]
         S3[("Amazon S3 Bucket<br/>(React 정적 빌드본 · 비공개)")]
-        APIGW["Amazon API Gateway<br/>(REST API Proxy)"]
+        APIGW["Amazon API Gateway<br/>(HTTP API)"]
         Lambda["AWS Lambda<br/>(Go arm64 · provided.al2023)"]
         DDB[("Amazon DynamoDB<br/>(OAuthStatesTable · TTL)")]
 
         CF -->|"OAC (SigV4 서명)<br/>정적 파일 조회"| S3
-        APIGW -->|"/{proxy+} & /"| Lambda
+        APIGW -->|"$default 라우트"| Lambda
         Lambda <-->|"PKCE state 저장/원자 소비"| DDB
     end
 
@@ -77,7 +77,7 @@ db.SetConnMaxIdleTime(1 * time.Minute) // 4) 1분 이상 놀고 있는 유휴 �
 1. **`EventerMapApiFunction` (`AWS::Serverless::Function`)**:
    - **런타임/아키텍처**: `provided.al2023` + `arm64` (Graviton2 기반으로 x86 대비 가격 대비 성능 20% 이상 우수)
    - **빌드 방식**: `BuildMethod: makefile` (`GOOS=linux GOARCH=arm64 CGO_ENABLED=0 go build -tags lambda.norpc -ldflags="-s -w"`)로 바이너리 크기를 최소화하여 콜드 스타트를 단축합니다.
-   - **바이너리 미디어 타입**: `Globals.Api.BinaryMediaTypes`에 `multipart~1form-data`를 등록하여 이미지 업로드(`POST /artists`) 시 바이너리 손상을 방지합니다.
+   - **API Gateway (HTTP API)**: `$default` 라우트 하나로 모든 요청을 Lambda(페이로드 형식 2.0)에 전달합니다. 스로틀링은 `Globals.HttpApi.DefaultRouteSettings`(20 rps / burst 40)이며, CORS는 Go 미들웨어가 처리합니다. 이미지 업로드 등 바이너리 본문은 자동으로 base64 인코딩됩니다.
    - **자동 URL 연동**: `CORS_ORIGINS` 및 `X_REDIRECT_URI`가 비어 있더라도 생성된 `FrontendDistribution.DomainName` (`https://<cloudfront>`)을 자동으로 포함합니다.
    - **최소 권한 IAM**: `MediaBucket` CRUD 권한(`S3CrudPolicy`)과 `OAuthStatesTable`에 대한 `dynamodb:PutItem`, `dynamodb:DeleteItem` 권한만 부여합니다.
 2. **`MediaBucket` (`AWS::S3::Bucket`) + `MediaBucketPolicy`**:

@@ -9,7 +9,7 @@ description: AWS SAM serverless infrastructure, GitHub Actions CI/CD, secrets hy
 ## 1. AWS SAM Architecture Invariants (`backend/template.yaml`)
 
 - **Single Stack**: `eventer-map-stack` (default region `ap-northeast-1`).
-- **Lambda (`EventerMapApiFunction`)**: runtime, architecture, timeout, and memory are defined only in `backend/template.yaml` (`Globals.Function`) — read it, don't restate values. Keep `BuildMethod: makefile` and `BinaryMediaTypes: multipart~1form-data`.
+- **Lambda (`EventerMapApiFunction`)**: runtime, architecture, timeout, and memory are defined only in `backend/template.yaml` (`Globals.Function`) — read it, don't restate values. Keep `BuildMethod: makefile`. API Gateway is an HTTP API (payload 2.0) with a `$default` route; CORS is handled by the Go middleware.
 - **Storage & Auth State**:
   - `MediaBucket`: public `s3:GetObject` restricted strictly to `${MediaBucket.Arn}/artists/profiles/*`.
   - `OAuthStatesTable`: `PAY_PER_REQUEST`, hash key `state_hash`, TTL `expires_at`, SSE enabled.

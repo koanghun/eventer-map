@@ -16,7 +16,7 @@ Eventer Map manages all AWS infrastructure in `backend/template.yaml` (stack `ev
 
 1. **Lambda (`EventerMapApiFunction`)**:
    - Read runtime, architecture, timeout, and memory from `backend/template.yaml` (`Globals.Function`) instead of copies here. Keep `Metadata.BuildMethod: makefile` and a Linux/arm64-compatible build.
-   - `Globals.Api.BinaryMediaTypes`: MUST retain `multipart~1form-data` for file uploads (`POST /artists`).
+   - API Gateway is an HTTP API (payload 2.0) with a `$default` route; throttling lives in `Globals.HttpApi.DefaultRouteSettings`. CORS is handled by the Go middleware, not the gateway.
    - `CORS_ORIGINS` & `X_REDIRECT_URI`: Automatically include `https://${FrontendDistribution.DomainName}` via `!If` / `!Sub`.
 2. **MediaBucket (`AWS::S3::Bucket` + `MediaBucketPolicy`)**:
    - AES256 encryption; public `s3:GetObject` allowed **ONLY** on `${MediaBucket.Arn}/artists/profiles/*`.

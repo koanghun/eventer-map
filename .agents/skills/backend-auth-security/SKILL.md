@@ -52,7 +52,7 @@ Covers security-critical subsystems in `backend/internal/auth/`, `backend/intern
 
 ## 4. Storage & Mailer
 
-- **S3 Uploader (`internal/storage/s3.go`)**: Uploads media (e.g., artist profiles) to `S3_MEDIA_BUCKET`. Public S3 read policy is scoped strictly to `/artists/profiles/*`, and API Gateway `BinaryMediaTypes` requires `multipart~1form-data`.
+- **S3 Uploader (`internal/storage/s3.go`)**: Uploads media (e.g., artist profiles) to `S3_MEDIA_BUCKET`. Public S3 read policy is scoped strictly to `/artists/profiles/*`.
 - **Email Verification (`internal/mailer/`)**: Uses SMTP when `SMTP_HOST` is set; falls back to `MockMailer` when empty. Never log raw secrets or verification tokens carelessly in production responses.
 
 ---

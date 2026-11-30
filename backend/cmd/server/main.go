@@ -6,6 +6,7 @@ import (
 	"log"
 	"net/http"
 	"os"
+	"strings"
 	"time"
 
 	"github.com/joho/godotenv"
@@ -91,9 +92,17 @@ func main() {
 		log.Fatal(http.ListenAndServe(":"+port, h))
 	} else {
 		// Start AWS Lambda Proxy
-		adapter := httpadapter.New(h)
-		lambda.Start(func(ctx context.Context, req events.APIGatewayProxyRequest) (events.APIGatewayProxyResponse, error) {
-			return adapter.ProxyWithContext(ctx, req)
-		})
+		lambda.Start(lambdaHandler(h))
 	}
+}
+
+// lambdaHandler serves API Gateway HTTP API (payload format 2.0) events.
+func lambdaHandler(h http.Handler) func(context.Context, events.APIGatewayV2HTTPRequest) (events.APIGatewayV2HTTPResponse, error) {
+	return httpadapter.NewV2(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		// The adapter splits comma-separated headers, which would leave Header.Get with only the first language.
+		if langs := r.Header.Values("Accept-Language"); len(langs) > 1 {
+			r.Header.Set("Accept-Language", strings.Join(langs, ","))
+		}
+		h.ServeHTTP(w, r)
+	})).ProxyWithContext
 }

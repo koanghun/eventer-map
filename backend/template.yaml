@@ -109,14 +109,10 @@ Globals:
     Runtime: provided.al2023
     Architectures:
       - arm64
-  Api:
-    BinaryMediaTypes:
-      - multipart~1form-data
-    MethodSettings:
-      - ResourcePath: "/*"
-        HttpMethod: "*"
-        ThrottlingRateLimit: 20
-        ThrottlingBurstLimit: 40
+  HttpApi:
+    DefaultRouteSettings:
+      ThrottlingRateLimit: 20
+      ThrottlingBurstLimit: 40
 
 Resources:
   # ============================================================================
@@ -163,16 +159,9 @@ Resources:
           SMTP_PASSWORD: !Ref SmtpPassword
           SMTP_FROM: !Ref SmtpFrom
       Events:
+        # No Path/Method: the $default route, so CORS preflight also reaches the Go middleware
         CatchAll:
-          Type: Api
-          Properties:
-            Path: /{proxy+}
-            Method: ANY
-        RootPath:
-          Type: Api
-          Properties:
-            Path: /
-            Method: ANY
+          Type: HttpApi
     Metadata:
       BuildMethod: makefile
 
@@ -308,7 +297,7 @@ Resources:
 Outputs:
   EventerMapApi:
     Description: "API Gateway endpoint URL"
-    Value: !Sub "https://${ServerlessRestApi}.execute-api.${AWS::Region}.amazonaws.com/Prod"
+    Value: !Sub "https://${ServerlessHttpApi}.execute-api.${AWS::Region}.amazonaws.com"
 
   MediaBucketName:
     Description: "S3 Bucket Name for Uploaded Media Files"
