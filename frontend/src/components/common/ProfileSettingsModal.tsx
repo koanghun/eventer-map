@@ -19,13 +19,11 @@ import {
     usePostUsersMeLinkGoogle,
     usePostUsersMeUnlinkGoogle,
     usePostUsersMeLinkXAuthorize,
-    usePostUsersMeLinkX,
     usePostUsersMeUnlinkX,
     usePostUsersMeReauthXAuthorize,
-    usePostUsersMeReauthX,
 } from '../../api/generated/user/user';
 import { useGoogleLogin } from '@react-oauth/google';
-import { startXOAuthFlow, XOAuthCancelledError, XOAuthRedirectStartedError } from '../../lib/xOAuth';
+import { startXOAuthRedirect } from '../../lib/xOAuth';
 
 interface ProfileSettingsModalProps {
     isOpen: boolean;
@@ -52,10 +50,8 @@ export default function ProfileSettingsModal({ isOpen, onClose }: ProfileSetting
     const linkGoogleMutation = usePostUsersMeLinkGoogle();
     const unlinkGoogleMutation = usePostUsersMeUnlinkGoogle();
     const linkXAuthorizeMutation = usePostUsersMeLinkXAuthorize();
-    const linkXMutation = usePostUsersMeLinkX();
     const unlinkXMutation = usePostUsersMeUnlinkX();
     const reauthXAuthorizeMutation = usePostUsersMeReauthXAuthorize();
-    const reauthXMutation = usePostUsersMeReauthX();
 
     const googleLogin = useGoogleLogin({
         onSuccess: async (tokenResponse) => {
@@ -142,18 +138,12 @@ export default function ProfileSettingsModal({ isOpen, onClose }: ProfileSetting
     const handleXReauthDelete = async () => {
         setIsSubmitting(true);
         try {
-            const { code, state } = await startXOAuthFlow('reauth', async () => {
+            await startXOAuthRedirect('reauth', async () => {
                 const res = await reauthXAuthorizeMutation.mutateAsync();
                 return res.authorizeUrl;
             });
-            const { xReauthToken } = await reauthXMutation.mutateAsync({ data: { code, state } });
-            await finishDelete(undefined, undefined, xReauthToken);
         } catch (error: any) {
-            if (error instanceof XOAuthCancelledError || error instanceof XOAuthRedirectStartedError) {
-                return;
-            }
             toast.apiError(error, t('profile.deleteXReauthFailed', 'X re-authentication failed.'));
-        } finally {
             setIsSubmitting(false);
         }
     };
@@ -181,18 +171,13 @@ export default function ProfileSettingsModal({ isOpen, onClose }: ProfileSetting
                 await refreshUser();
                 toast.success(t('profile.xUnlinked', 'X account unlinked successfully.'));
             } else {
-                const { code, state } = await startXOAuthFlow('link', async () => {
+                await startXOAuthRedirect('link', async () => {
                     const res = await linkXAuthorizeMutation.mutateAsync();
                     return res.authorizeUrl;
                 });
-                await linkXMutation.mutateAsync({ data: { code, state } });
-                await refreshUser();
-                toast.success(t('profile.xLinked', 'X account linked successfully.'));
-            }
-        } catch (error: any) {
-            if (error instanceof XOAuthCancelledError || error instanceof XOAuthRedirectStartedError) {
                 return;
             }
+        } catch (error: any) {
             toast.apiError(
                 error,
                 isXLinked

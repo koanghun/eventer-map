@@ -98,7 +98,7 @@ flowchart LR
 
 ## 3. 🎨 프론트엔드 좌측 사이드바, 개인화 필터 & 지도 연동 아키텍처 (`frontend/`)
 
-- **X OAuth 콜백 및 팝업 통신 (`lib/xOAuth.ts`, `pages/XOAuthCallbackPage.tsx`)**: `window.open` 팝업과 동일 오리진 `BroadcastChannel('eventer-map-x-oauth')`를 사용해 지도 상태나 `ProfileSettingsModal`을 유지한 채 인증을 처리하며, 팝업 차단 환경(모바일 인앱 브라우저 등)에서는 `sessionStorage` 임시 상태를 이용한 풀페이지 리다이렉트로 폴백합니다.
+- **X OAuth 리다이렉트 (`lib/xOAuth.ts`, `pages/XOAuthCallbackPage.tsx`)**: `sessionStorage` 임시 상태(`mode`, `state`, `returnTo`)를 저장하고 같은 탭에서 X로 이동한 뒤, 콜백 페이지에서 인증을 마치고 시작했던 페이지로 돌아갑니다. X의 COOP 헤더 때문에 팝업 방식은 쓰지 않습니다.
 - **세션 종료·탈퇴 시 비공개 캐시 격리 (`context/AuthContext.tsx`)**: 로그아웃 및 회원 탈퇴 시 `clearPrivateClientState()`로 `/users/me*`(알림 피드 포함) 및 개인화 `GET /events`(`myAction`, `followingArtists`) TanStack Query 캐시를 즉시 제거하고 메모리 `accessToken`을 초기화합니다.
 - **헤더 신규 이벤트 알림 & 스냅샷 연동 (`AppContent.tsx`, `ArtistNotificationBell.tsx`)**:
   - 로그인 상태일 때 헤더 우측 상단에 알림 아이콘과 미확인 카운트 배지(`99+` 상한)를 표시하고, `GET /users/me/following-artists/events?unreadOnly=true` (`staleTime: 60s`)로 신규 예정·타인 등록 이벤트를 조회합니다.

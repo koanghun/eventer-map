@@ -79,7 +79,7 @@ X OAuth 2.0은 브라우저(SPA)에서 직접 토큰을 교환하지 않고, **�
 - **OAuth State & PKCE 저장소**: 프로덕션(AWS Lambda)에서는 **DynamoDB(`OAuthStatesTable`, TTL + `DeleteItem` 조건부 원자 소비)**를 사용하여 컨테이너 간 상태 공유와 1회성 소비를 보장합니다. 로컬 개발 환경(`ENV=local` / 비-Lambda)에서는 `InMemoryOAuthStateStore`로 동작하며, 비-로컬 환경에서 `DYNAMODB_OAUTH_STATE_TABLE`이 누락되면 fail-closed 됩니다.
 - **이메일 미수집 기본 정책**: 기본 스코프(`users.read tweet.read`)로 동작하므로 이메일 없이도 가입·연동이 가능합니다 (`users.email = NULL`). `X_REQUEST_EMAIL=true`로 설정한 경우에만 `confirmed_email`을 추가 요청합니다.
 - **자동 닉네임 생성**: X 신규 가입 시 X `@username` 기반으로 2~30자 유니크 닉네임을 자동 생성(충돌 시 `_<4hex>` 접미사 부여)하며, 이후 프로필 설정에서 변경할 수 있습니다.
-- **COOP 대응 팝업 + 리다이렉트 폴백**: 프론트엔드는 `window.open` 팝업과 동일 오리진 `BroadcastChannel('eventer-map-x-oauth')`를 사용해 X의 `Cross-Origin-Opener-Policy`로 `window.opener`가 끊기는 환경에서도 결과를 전달합니다. 팝업이 차단된 인앱 브라우저 등에서는 풀페이지 리다이렉트로 자동 전환됩니다.
+- **같은 탭 리다이렉트**: 팝업을 쓰지 않습니다. X 페이지가 보내는 `Cross-Origin-Opener-Policy`가 opener 연결을 끊어, 부모 창이 팝업의 완료와 닫힘을 구별할 수 없기 때문입니다.
 
 ### 🗺️ 시퀀스 다이어그램 (로그인 / 연동 / 탈퇴 재인증)
 
@@ -97,7 +97,7 @@ sequenceDiagram
     Lambda->>Lambda: state(32B) & PKCE code_verifier / code_challenge 생성
     Lambda->>DDB: PutItem(state_hash, provider="x", mode, code_verifier, user_id, expires_at)
     Lambda-->>React: { authorizeUrl }
-    React->>X: 팝업 또는 리다이렉트로 X 인가 페이지 이동
+    React->>X: 같은 탭에서 X 인가 페이지로 이동
 
     User->>X: 권한 승인
     X-->>React: /auth/x/callback?code=...&state=...
@@ -121,7 +121,7 @@ sequenceDiagram
 | **상태 저장소** | 라이브러리 내부 상태 처리 | **DynamoDB (`OAuthStatesTable`, TTL 10분)** / 로컬 인메모리 폴백 |
 | **이메일 수집** | 필수 수집 | **이메일 없이 가입·연동 가능** (`email = NULL`, `X_REQUEST_EMAIL=true` 시 선택 수집) |
 | **닉네임 초기화** | 이메일 주소 기반 | X `@username` 기반 2~30자 유니크 닉네임 자동 생성 (충돌 시 `_<4hex>`) |
-| **브라우저 창 방식** | `@react-oauth/google` 팝업 | `window.open` 팝업 + `BroadcastChannel` (차단 시 풀페이지 리다이렉트 폴백) |
+| **브라우저 창 방식** | `@react-oauth/google` 팝업 | 같은 탭 풀페이지 리다이렉트 (`sessionStorage` 임시 상태) |
 
 ### 🛡️ 회원가입 · 로그인 · 계정 연동 · 탈퇴 보안 정책
 
@@ -141,8 +141,7 @@ sequenceDiagram
    - 재인증 시 로그인한 계정과 다른 X 계정으로 인증하면 `403 X_ACCOUNT_MISMATCH`로 거부됩니다.
    - `AuthMiddleware`는 `type="x_reauth"` 또는 `type="refresh"` 토큰이 일반 API `Authorization: Bearer` 헤더로 오용되지 않도록 차단합니다.
 
-4. **프론트엔드 팝업(COOP) & 리다이렉트 폴백 동작 (`lib/xOAuth.ts`, `pages/XOAuthCallbackPage.tsx`)**
-   - 클릭 핸들러 안에서 **동기적으로 빈 팝업 창을 먼저 열고**(`window.open`), 백엔드가 내려준 `authorizeUrl`이 `https://x.com` 또는 `https://twitter.com` 오리진인지 검증한 뒤 이동합니다(브라우저 팝업 차단 회피 및 오픈 리다이렉트 방지).
-   - X 인증 페이지의 `Cross-Origin-Opener-Policy`로 `window.opener` 참조가 끊기더라도 동일 오리진의 `/auth/x/callback`이 `BroadcastChannel('eventer-map-x-oauth')`로 `code`/`state`를 전달하고 부모 창 ACK 확인 후 창을 닫습니다.
-   - 인앱 브라우저 등으로 팝업이 차단된 경우 `sessionStorage`(`eventer_x_oauth_pending`)에 `{ mode, state }`만 임시 저장하고 풀페이지 리다이렉트로 전환합니다. 복귀 시 `XOAuthCallbackPage`는 `link`/`reauth` 모드일 경우 `AuthProvider`가 `POST /auth/refresh`로 메모리에 `accessToken`을 복구(`isLoading === false`)할 때까지 대기한 뒤 후속 API를 호출합니다.
+4. **프론트엔드 리다이렉트 동작 (`lib/xOAuth.ts`, `pages/XOAuthCallbackPage.tsx`)**
+   - 백엔드가 내려준 `authorizeUrl`이 `https://x.com` 또는 `https://twitter.com`인지 검증한 뒤(오픈 리다이렉트 방지), `sessionStorage`(`eventer_x_oauth_pending`)에 `{ mode, state, returnTo }`를 저장하고 같은 탭에서 이동합니다.
+   - 복귀 시 `XOAuthCallbackPage`는 저장된 `state`와 일치하는지 확인하고, `link`/`reauth` 모드일 경우 `AuthProvider`가 `POST /auth/refresh`로 메모리에 `accessToken`을 복구(`isLoading === false`)할 때까지 대기한 뒤 후속 API를 호출합니다. 완료 후 `login`/`link`는 시작했던 페이지(`returnTo`)로, `reauth`(탈퇴)는 홈으로 이동합니다.
    - **Axios 401 세션 보호**: X OAuth `state` 만료나 토큰 교환 실패 시 백엔드는 `401` 대신 `400` (`X_OAUTH_STATE_INVALID`, `X_OAUTH_EXCHANGE_FAILED`)을 반환하여, 로그인된 사용자의 메모리 `accessToken`이 인터셉터에 의해 초기화되지 않도록 보호합니다.

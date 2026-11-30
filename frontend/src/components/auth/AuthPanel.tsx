@@ -10,7 +10,7 @@ import { toast } from '../../store/useToastStore';
 import { useTranslation } from 'react-i18next';
 import { useGoogleLogin } from '@react-oauth/google';
 import { postAuthXAuthorize } from '../../api/generated/auth/auth';
-import { startXOAuthFlow, XOAuthCancelledError, XOAuthRedirectStartedError } from '../../lib/xOAuth';
+import { startXOAuthRedirect } from '../../lib/xOAuth';
 
 interface AuthPanelProps {
     onClose: () => void;
@@ -19,7 +19,7 @@ interface AuthPanelProps {
 type AuthView = 'login' | 'signup' | 'verifyEmail' | 'findId' | 'findPassword';
 
 export default function AuthPanel({ onClose }: AuthPanelProps) {
-    const { login, signup, verifyEmail, resendVerification, googleLogin: contextGoogleLogin, xLogin: contextXLogin } = useAuth();
+    const { login, signup, verifyEmail, resendVerification, googleLogin: contextGoogleLogin } = useAuth();
     const { t } = useTranslation();
     const [view, setView] = useState<AuthView>('login');
     const [email, setEmail] = useState('');
@@ -50,18 +50,12 @@ export default function AuthPanel({ onClose }: AuthPanelProps) {
     const handleXLogin = async () => {
         setIsSubmitting(true);
         try {
-            const { code, state } = await startXOAuthFlow('login', async () => {
+            await startXOAuthRedirect('login', async () => {
                 const res = await postAuthXAuthorize();
                 return res.authorizeUrl;
             });
-            await contextXLogin(code, state);
-            onClose();
         } catch (err: any) {
-            if (err instanceof XOAuthCancelledError || err instanceof XOAuthRedirectStartedError) {
-                return;
-            }
             toast.apiError(err, t('auth.loginFailed', 'Login failed.'));
-        } finally {
             setIsSubmitting(false);
         }
     };

@@ -2,7 +2,7 @@
 name: frontend-map-i18n
 description: >-
   Use this skill when working on Google Maps interactions, OpenStreetMap Nominatim geocoding
-  fallback, React Router v7 URL query filter synchronization, X OAuth popup/redirect flow, or
+  fallback, React Router v7 URL query filter synchronization, X OAuth redirect flow, or
   4-locale i18n translations (ko, ja, en, zh) in Eventer Map's frontend.
 ---
 
@@ -29,7 +29,7 @@ Covers Eventer Map's specialized client workflows: `@react-google-maps/api` + No
   - Synchronize filter state bidirectionally with URL query parameters: `?start=`, `?end=`, `artistId`, `venueId`, `myAction`, `followingArtists`, `newEventsSince`.
   - Ensure logout (`AuthContext.clearPrivateClientState()`) clears personalized query params/caches (`myAction`, `followingArtists`, `/users/me*`).
 - **X OAuth Browser Flow (`frontend/src/lib/xOAuth.ts` & `/auth/x/callback`)**:
-  - Supports popup flow communicating via `BroadcastChannel('eventer-map-x-oauth')` AND full-page redirect fallback when popups are blocked.
+  - Same-tab redirect only (`sessionStorage` pending `{ mode, state, returnTo }`). No popup: X pages send COOP, which severs the opener so it cannot tell a finished popup from a closed one.
   - Preserve redirect URI consistency (`http://localhost:3000/auth/x/callback` locally, `https://<domain>/auth/x/callback` in production, plus CloudFront 403/404 -> `/index.html` SPA fallback).
 
 ---
