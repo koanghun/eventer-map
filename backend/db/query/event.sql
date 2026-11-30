@@ -134,6 +134,136 @@ LEFT JOIN LATERAL (
 ) ta ON true
 ORDER BY re.attendee_count DESC, re.start_time ASC, re.id ASC;
 
+-- name: ListEventsByArtist :many
+-- MATERIALIZED: 인라인되면 플래너가 idx_events_start_time 순서로 과거 이벤트 전체를 훑는 계획을 고를 수 있다
+WITH artist_events AS MATERIALIZED (
+    SELECT e.id, e.title, e.venue_id, e.start_time, e.end_time, e.rating_sum, e.rating_count, e.status
+    FROM event_artists fa
+    JOIN events e ON e.id = fa.event_id
+    WHERE
+        fa.artist_id = sqlc.arg('artist_id')
+        AND (sqlc.narg('start_time_from')::timestamptz IS NULL OR e.end_time >= sqlc.narg('start_time_from'))
+        AND (sqlc.narg('start_time_to')::timestamptz IS NULL OR e.start_time <= sqlc.narg('start_time_to'))
+        AND (sqlc.narg('venue_id')::uuid IS NULL OR e.venue_id = sqlc.narg('venue_id'))
+        AND (sqlc.narg('status')::varchar IS NULL OR e.status = sqlc.narg('status'))
+),
+ranked_events AS (
+    SELECT
+        ae.id,
+        ae.title,
+        ae.venue_id,
+        COALESCE(v.official_name, '')::varchar AS venue_name,
+        COALESCE(v.latitude, 0)::double precision AS latitude,
+        COALESCE(v.longitude, 0)::double precision AS longitude,
+        ae.start_time,
+        ae.end_time,
+        ae.rating_sum,
+        ae.rating_count,
+        (SELECT COUNT(*)::int FROM event_user_actions eua WHERE eua.event_id = ae.id AND eua.status = 2)::int AS attendee_count,
+        ae.status
+    FROM artist_events ae
+    LEFT JOIN venues v ON ae.venue_id = v.id
+    WHERE
+        (sqlc.narg('min_lat')::double precision IS NULL OR v.latitude >= sqlc.narg('min_lat'))
+        AND (sqlc.narg('max_lat')::double precision IS NULL OR v.latitude <= sqlc.narg('max_lat'))
+        AND (sqlc.narg('min_lng')::double precision IS NULL OR v.longitude >= sqlc.narg('min_lng'))
+        AND (sqlc.narg('max_lng')::double precision IS NULL OR v.longitude <= sqlc.narg('max_lng'))
+    ORDER BY ae.start_time ASC, ae.id ASC
+    LIMIT sqlc.arg('limit')
+)
+SELECT
+    re.id,
+    re.title,
+    re.venue_id,
+    re.venue_name,
+    re.latitude,
+    re.longitude,
+    re.start_time,
+    re.end_time,
+    re.rating_sum,
+    re.rating_count,
+    re.attendee_count,
+    re.status,
+    COALESCE(ta.official_name, '')::varchar AS top_artist_name,
+    COALESCE(ta.profile_image_url, '')::varchar AS top_artist_profile_image_url
+FROM ranked_events re
+LEFT JOIN LATERAL (
+    SELECT
+        a.official_name,
+        a.profile_image_url,
+        CASE WHEN a.rating_count > 0 THEN a.rating_sum / a.rating_count ELSE 0 END AS artist_avg_rating
+    FROM event_artists ea
+    JOIN artists a ON ea.artist_id = a.id
+    WHERE ea.event_id = re.id
+    ORDER BY
+        artist_avg_rating DESC,
+        a.rating_count DESC,
+        a.official_name ASC
+    LIMIT 1
+) ta ON true
+ORDER BY re.start_time ASC, re.id ASC;
+
+-- name: ListEventsByVenue :many
+WITH ranked_events AS (
+    SELECT
+        e.id,
+        e.title,
+        e.venue_id,
+        COALESCE(v.official_name, '')::varchar AS venue_name,
+        COALESCE(v.latitude, 0)::double precision AS latitude,
+        COALESCE(v.longitude, 0)::double precision AS longitude,
+        e.start_time,
+        e.end_time,
+        e.rating_sum,
+        e.rating_count,
+        (SELECT COUNT(*)::int FROM event_user_actions eua WHERE eua.event_id = e.id AND eua.status = 2)::int AS attendee_count,
+        e.status
+    FROM events e
+    LEFT JOIN venues v ON e.venue_id = v.id
+    WHERE
+        e.venue_id = sqlc.arg('venue_id')
+        AND (sqlc.narg('min_lat')::double precision IS NULL OR v.latitude >= sqlc.narg('min_lat'))
+        AND (sqlc.narg('max_lat')::double precision IS NULL OR v.latitude <= sqlc.narg('max_lat'))
+        AND (sqlc.narg('min_lng')::double precision IS NULL OR v.longitude >= sqlc.narg('min_lng'))
+        AND (sqlc.narg('max_lng')::double precision IS NULL OR v.longitude <= sqlc.narg('max_lng'))
+        AND (sqlc.narg('start_time_from')::timestamptz IS NULL OR e.end_time >= sqlc.narg('start_time_from'))
+        AND (sqlc.narg('start_time_to')::timestamptz IS NULL OR e.start_time <= sqlc.narg('start_time_to'))
+        AND (sqlc.narg('status')::varchar IS NULL OR e.status = sqlc.narg('status'))
+    ORDER BY e.start_time ASC, e.id ASC
+    LIMIT sqlc.arg('limit')
+)
+SELECT
+    re.id,
+    re.title,
+    re.venue_id,
+    re.venue_name,
+    re.latitude,
+    re.longitude,
+    re.start_time,
+    re.end_time,
+    re.rating_sum,
+    re.rating_count,
+    re.attendee_count,
+    re.status,
+    COALESCE(ta.official_name, '')::varchar AS top_artist_name,
+    COALESCE(ta.profile_image_url, '')::varchar AS top_artist_profile_image_url
+FROM ranked_events re
+LEFT JOIN LATERAL (
+    SELECT
+        a.official_name,
+        a.profile_image_url,
+        CASE WHEN a.rating_count > 0 THEN a.rating_sum / a.rating_count ELSE 0 END AS artist_avg_rating
+    FROM event_artists ea
+    JOIN artists a ON ea.artist_id = a.id
+    WHERE ea.event_id = re.id
+    ORDER BY
+        artist_avg_rating DESC,
+        a.rating_count DESC,
+        a.official_name ASC
+    LIMIT 1
+) ta ON true
+ORDER BY re.start_time ASC, re.id ASC;
+
 -- name: ListMyActionEvents :many
 WITH ranked_events AS (
     SELECT

@@ -256,8 +256,8 @@
             "deleted": "评分已删除。",
             "deleteFailed": "删除评分失败。"
         },
-        "searchByArtist": "按此出演者搜索（6个月）",
-        "searchByVenue": "按此会场搜索（6个月）"
+        "searchByArtist": "按此出演者搜索（今天起）",
+        "searchByVenue": "按此会场搜索（今天起）"
     },
     "filter": {
         "myEvents": {
@@ -280,6 +280,9 @@
             "newEventsEmpty": "暂无可显示的新活动",
             "newEventsEmptyDesc": "请切换为查看全部关注活动，或选择其他日期范围。",
             "emptyDesc": "关注的出演者在所选日期之后没有日程，请选择其他日期。"
+        },
+        "entitySearch": {
+            "hasMoreHint": "仅显示最近的{{count}}个活动。可使用日期选择器缩小范围以查看之后的活动。"
         }
     },
     "footer": {

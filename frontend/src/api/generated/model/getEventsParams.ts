@@ -50,7 +50,7 @@ followingArtists?: boolean;
  */
 createdAfter?: string;
 /**
- * 최대 반환 이벤트 수 (기본값 50, 최대 100)
+ * 최대 반환 이벤트 수 (기본값 50, 최대 100. artistId/venueId 검색 시 최대 200이며 시작 시각순으로 자릅니다)
  */
 limit?: number;
 };

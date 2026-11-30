@@ -15,12 +15,120 @@ import (
 
 type fakeEventListRepo struct {
 	listEventsCalls               []repository.ListEventsParams
+	listEventsByArtistCalls       []repository.ListEventsByArtistParams
 	listMyActionEventsCalls       []repository.ListMyActionEventsParams
 	listFollowingArtistEventCalls []repository.ListFollowingArtistsEventsForMapParams
 	listEventsRows                []repository.ListEventsRow
+	listEventsByArtistRows        []repository.ListEventsByArtistRow
+	listEventsByVenueCalls        []repository.ListEventsByVenueParams
+	listEventsByVenueRows         []repository.ListEventsByVenueRow
 	listMyActionRows              []repository.ListMyActionEventsRow
 	listFollowingArtistEventRows  []repository.ListFollowingArtistsEventsForMapRow
 	err                           error
+}
+
+func (f *fakeEventListRepo) ListEventsByVenue(_ context.Context, arg repository.ListEventsByVenueParams) ([]repository.ListEventsByVenueRow, error) {
+	f.listEventsByVenueCalls = append(f.listEventsByVenueCalls, arg)
+	if f.err != nil {
+		return nil, f.err
+	}
+	return f.listEventsByVenueRows, nil
+}
+
+func TestListEventsVenueFilterUsesVenueQueryWithEntityLimit(t *testing.T) {
+	ctx := context.Background()
+	venueID := uuid.New()
+	repo := &fakeEventListRepo{}
+	svc := newEventServiceWithListRepo(repo, nil)
+
+	if _, _, err := svc.ListEvents(ctx, ListEventsFilter{VenueID: &venueID, Limit: 500}); err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if len(repo.listEventsCalls) != 0 || len(repo.listEventsByArtistCalls) != 0 {
+		t.Fatalf("expected only ListEventsByVenue, got listEvents=%d byArtist=%d", len(repo.listEventsCalls), len(repo.listEventsByArtistCalls))
+	}
+	if len(repo.listEventsByVenueCalls) != 1 {
+		t.Fatalf("expected 1 ListEventsByVenue call, got %d", len(repo.listEventsByVenueCalls))
+	}
+	if call := repo.listEventsByVenueCalls[0]; call.VenueID.UUID != venueID || call.Limit != MaxEntityEventLimit+1 {
+		t.Fatalf("unexpected query params: %+v", call)
+	}
+
+	userID := uuid.New()
+	attending := int32(2)
+	if _, _, err := svc.ListEvents(ctx, ListEventsFilter{VenueID: &venueID, UserID: &userID, ActionStatus: &attending, Limit: 500}); err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if len(repo.listMyActionEventsCalls) != 1 || repo.listMyActionEventsCalls[0].Limit != MaxEventLimit+1 {
+		t.Fatalf("expected personal filter to keep MaxEventLimit, got %+v", repo.listMyActionEventsCalls)
+	}
+	if len(repo.listEventsByVenueCalls) != 1 {
+		t.Fatalf("expected personal filter not to use ListEventsByVenue")
+	}
+}
+
+func (f *fakeEventListRepo) ListEventsByArtist(_ context.Context, arg repository.ListEventsByArtistParams) ([]repository.ListEventsByArtistRow, error) {
+	f.listEventsByArtistCalls = append(f.listEventsByArtistCalls, arg)
+	if f.err != nil {
+		return nil, f.err
+	}
+	return f.listEventsByArtistRows, nil
+}
+
+func TestListEventsArtistFilterUsesArtistDrivenQuery(t *testing.T) {
+	ctx := context.Background()
+	artistID := uuid.New()
+	venueID := uuid.New()
+	eventIDs := []uuid.UUID{uuid.New(), uuid.New()}
+	repo := &fakeEventListRepo{
+		listEventsByArtistRows: []repository.ListEventsByArtistRow{
+			{ID: eventIDs[0], Title: "Artist Show 1"},
+			{ID: eventIDs[1], Title: "Artist Show 2"},
+		},
+	}
+	svc := newEventServiceWithListRepo(repo, nil)
+
+	from := time.Date(2026, 11, 30, 0, 0, 0, 0, time.UTC)
+	rows, hasMore, err := svc.ListEvents(ctx, ListEventsFilter{
+		ArtistID:      &artistID,
+		VenueID:       &venueID,
+		StartTimeFrom: &from,
+		Limit:         1,
+	})
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if len(repo.listEventsCalls) != 0 {
+		t.Fatalf("expected ListEvents not to be called, got %d calls", len(repo.listEventsCalls))
+	}
+	if len(repo.listEventsByArtistCalls) != 1 {
+		t.Fatalf("expected 1 ListEventsByArtist call, got %d", len(repo.listEventsByArtistCalls))
+	}
+	call := repo.listEventsByArtistCalls[0]
+	if call.ArtistID != artistID || call.VenueID.UUID != venueID || !call.StartTimeFrom.Time.Equal(from) || call.StartTimeTo.Valid || call.Limit != 2 {
+		t.Fatalf("unexpected query params: %+v", call)
+	}
+	if !hasMore || len(rows) != 1 || rows[0].ID != eventIDs[0] {
+		t.Fatalf("unexpected result: hasMore=%v rows=%+v", hasMore, rows)
+	}
+	if len(repo.listEventsByVenueCalls) != 0 {
+		t.Fatalf("expected artist+venue filter to use ListEventsByArtist only")
+	}
+
+	if _, _, err := svc.ListEvents(ctx, ListEventsFilter{ArtistID: &artistID, Limit: 500}); err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if got := repo.listEventsByArtistCalls[1].Limit; got != MaxEntityEventLimit+1 {
+		t.Fatalf("expected artist search limit clamped to %d, got %d", MaxEntityEventLimit+1, got)
+	}
+
+	nilArtist := uuid.Nil
+	if _, _, err := svc.ListEvents(ctx, ListEventsFilter{ArtistID: &nilArtist}); err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if len(repo.listEventsCalls) != 1 || len(repo.listEventsByArtistCalls) != 2 {
+		t.Fatalf("expected nil artist UUID to use ListEvents, got listEvents=%d byArtist=%d", len(repo.listEventsCalls), len(repo.listEventsByArtistCalls))
+	}
 }
 
 func (f *fakeEventListRepo) ListEvents(_ context.Context, arg repository.ListEventsParams) ([]repository.ListEventsRow, error) {

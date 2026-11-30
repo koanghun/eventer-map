@@ -212,8 +212,8 @@
             "deleted": "Rating deleted.",
             "deleteFailed": "Failed to delete rating."
         },
-        "searchByArtist": "Search by this performer (6 months)",
-        "searchByVenue": "Search by this venue (6 months)"
+        "searchByArtist": "Search by this performer (from today)",
+        "searchByVenue": "Search by this venue (from today)"
     },
     "filter": {
         "myEvents": {
@@ -236,6 +236,9 @@
             "newEventsEmpty": "No new events to display",
             "newEventsEmptyDesc": "Switch to all followed events or select another date range.",
             "emptyDesc": "Your followed performers have no events after the selected date. Try another date."
+        },
+        "entitySearch": {
+            "hasMoreHint": "Showing the {{count}} nearest upcoming events. Narrow the range with the date picker to see later ones."
         }
     },
     "footer": {

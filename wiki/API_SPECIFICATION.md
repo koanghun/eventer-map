@@ -105,7 +105,7 @@
 
 | Method | Endpoint | Description | Auth Required |
 | :--- | :--- | :--- | :---: |
-| `GET` | `/events` | **이벤트 목록 조회**: 바운딩 박스(`minLat`, `maxLat`, `minLng`, `maxLng`), 날짜(`startDate`, `endDate`), `artistId`, `venueId`, `timeRange` (`upcoming` \| `past`), `status`, **`myAction`** (`bookmarked` \| `attending`), **`followingArtists`** (`boolean`), **`createdAfter`** (`date-time`, `followingArtists=true` 전용), `limit` (기본 50, 최대 100, `hasMore` 반환)으로 필터링 조회합니다. | ⚪️ (`myAction` / `followingArtists` 사용 시 🟢) |
+| `GET` | `/events` | **이벤트 목록 조회**: 바운딩 박스(`minLat`, `maxLat`, `minLng`, `maxLng`), 날짜(`startDate`, `endDate`), `artistId`, `venueId`, `timeRange` (`upcoming` \| `past`), `status`, **`myAction`** (`bookmarked` \| `attending`), **`followingArtists`** (`boolean`), **`createdAfter`** (`date-time`, `followingArtists=true` 전용), `limit` (기본 50, 최대 100, `hasMore` 반환)으로 필터링 조회합니다. 개인화 필터 없이 `artistId`/`venueId`로 검색할 때는 `limit` 최대 200이며 시작 시각순으로 자릅니다(참가자순 정렬은 클라이언트 담당). 그 외 조회는 참가자 많은 순으로 자릅니다. | ⚪️ (`myAction` / `followingArtists` 사용 시 🟢) |
 | `POST` | `/events` | **새 이벤트 등록 (`multipart/form-data`)**: `title`, `venueId`(이상 필수), `date`(`YYYY-MM-DD`), `openingTime`, `startTime`, `endTime`(시간 미지정 시 해당일 `00:00:59`/`23:59:59` 센티넬 처리), `artistIds`, `relatedLinks`를 전달받아 이벤트를 생성합니다. | 🟢 |
 | `GET` | `/events/{eventId}` | **이벤트 단건 상세 조회**: 이벤트 기본 정보(`date`, 선택적 `openingTime`, `startTime`, `endTime` 포함), 공연장 요약(`VenueSummary`), 출연자 목록(`ArtistSummary[]`), 참가자 수(`attendeeCount`), 평점 통계 및 본인 평점(`myRating`)을 반환합니다. | ⚪️ (`myRating` 포함 시 🟢) |
 | `PUT` | `/events/{eventId}` | **이벤트 정보 수정 (`multipart/form-data`)**: 이벤트 정보를 수정하고 공연장/출연자 평점 통계를 재동기화합니다. | 🟢 |

@@ -9,6 +9,9 @@ import MapPage from './MapPage';
 let mockSearchString = '';
 let mockSetSearchParamsListener: ((next: URLSearchParams) => void) | null = null;
 let mockIsAuthenticated = true;
+let mockLastGetEventsParams: unknown = null;
+let mockEvents: Array<{ id: string; attendeeCount?: number }> = [];
+let mockHasMore = false;
 
 jest.mock('react-router-dom', () => ({
     useSearchParams: () => {
@@ -34,11 +37,14 @@ jest.mock('../context/AuthContext', () => ({
 
 jest.mock('../api/generated/events/events', () => ({
     ...jest.requireActual('../api/generated/events/events'),
-    useGetEvents: () => ({
-        data: { events: [], hasMore: false },
-        isLoading: false,
-        isPlaceholderData: false,
-    }),
+    useGetEvents: (params: unknown) => {
+        mockLastGetEventsParams = params;
+        return {
+            data: { events: mockEvents, hasMore: mockHasMore },
+            isLoading: false,
+            isPlaceholderData: false,
+        };
+    },
     useDeleteEventsEventId: () => ({ mutate: jest.fn(), isPending: false }),
 }));
 
@@ -59,8 +65,12 @@ jest.mock('../components/events/EntityInfoCard', () => ({
     FollowingArtistsInfoCard: () => <div data-testid="following-info" />,
     VenueInfoCard: () => <div data-testid="venue-info" />,
 }));
-jest.mock('../components/events/EventList', () => () => <div data-testid="event-list" />);
-jest.mock('../components/map/EventMap', () => () => <div data-testid="event-map" />);
+jest.mock('../components/events/EventList', () => ({ events }: { events: Array<{ id: string }> }) => (
+    <div data-testid="event-list" data-ids={events.map((e) => e.id).join(',')} />
+));
+jest.mock('../components/map/EventMap', () => ({ events }: { events: Array<{ id: string }> }) => (
+    <div data-testid="event-map" data-ids={events.map((e) => e.id).join(',')} />
+));
 jest.mock('../components/events/EventFormPane', () => ({
     editingEvent,
     onClose,
@@ -94,6 +104,8 @@ describe('MapPage form visibility invariants', () => {
         mockSearchString = '';
         mockSetSearchParamsListener = null;
         mockIsAuthenticated = true;
+        mockEvents = [];
+        mockHasMore = false;
         await i18n.changeLanguage('ko');
         useEventStore.setState({
             selectedEvent: null,
@@ -122,6 +134,53 @@ describe('MapPage form visibility invariants', () => {
             rerenderPage: () => utils.rerender(renderTree()),
         };
     };
+
+    it.each([
+        ['artistId=artist-1&start=2026-11-30', { artistId: 'artist-1' }],
+        ['venueId=venue-1&start=2026-11-30', { venueId: 'venue-1' }],
+    ])('queries entity search (%s) from the start date without an end date', (search, expected) => {
+        renderMapPage(search);
+
+        expect(mockLastGetEventsParams).toEqual(
+            expect.objectContaining({ ...expected, startDate: '2026-11-30', endDate: undefined, limit: 200 }),
+        );
+    });
+
+    it('sorts the entity search sidebar list by attendees while keeping server date order for the map', () => {
+        mockEvents = [
+            { id: 'soon-few', attendeeCount: 1 },
+            { id: 'mid-many', attendeeCount: 9 },
+            { id: 'late-none' },
+            { id: 'late-many', attendeeCount: 9 },
+        ];
+        renderMapPage('artistId=artist-1&start=2026-11-30');
+
+        expect(screen.getByTestId('event-list')).toHaveAttribute('data-ids', 'mid-many,late-many,soon-few,late-none');
+        expect(screen.getByTestId('event-map')).toHaveAttribute('data-ids', 'soon-few,mid-many,late-none,late-many');
+    });
+
+    it.each([
+        ['artistId=artist-1&start=2026-11-30', true, true],
+        ['venueId=venue-1&start=2026-11-30', true, true],
+        ['artistId=artist-1&start=2026-11-30', false, false],
+        ['', true, false],
+    ])('shows the entity search has-more hint for "%s" when hasMore=%s -> %s', (search, hasMore, visible) => {
+        mockHasMore = hasMore;
+        renderMapPage(search);
+
+        const hint = screen.queryByText('가까운 일정 200건까지 표시됩니다. 날짜 필터로 기간을 좁히면 이후 일정도 볼 수 있습니다.');
+        expect(hint !== null).toBe(visible);
+    });
+
+    it('keeps server order for the sidebar list outside entity search', () => {
+        mockEvents = [
+            { id: 'a', attendeeCount: 1 },
+            { id: 'b', attendeeCount: 9 },
+        ];
+        renderMapPage('myAction=bookmarked');
+
+        expect(screen.getByTestId('event-list')).toHaveAttribute('data-ids', 'a,b');
+    });
 
     it('closes an open form immediately when switching to a personal filter and allows opening a form while inside one', () => {
         renderMapPage('');

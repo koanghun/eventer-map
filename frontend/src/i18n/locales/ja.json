@@ -211,8 +211,8 @@
             "deleted": "評価を削除しました。",
             "deleteFailed": "評価の削除に失敗しました。"
         },
-        "searchByArtist": "この出演者で検索（6ヶ月）",
-        "searchByVenue": "この会場で検索（6ヶ月）"
+        "searchByArtist": "この出演者で検索（今日以降）",
+        "searchByVenue": "この会場で検索（今日以降）"
     },
     "filter": {
         "myEvents": {
@@ -235,6 +235,9 @@
             "newEventsEmpty": "表示できる新規イベントがありません",
             "newEventsEmptyDesc": "フォロー全件表示に切り替えるか、別の期間を選択してください。",
             "emptyDesc": "フォロー中の出演者に検索日以降の予定がありません。別の日付を選択してください。"
+        },
+        "entitySearch": {
+            "hasMoreHint": "近い日程から{{count}}件まで表示されます。日付フィルターで期間を絞ると、それ以降の日程も確認できます。"
         }
     },
     "footer": {

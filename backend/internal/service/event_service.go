@@ -24,10 +24,12 @@ var (
 )
 
 const (
-	DefaultEventLimit  int32   = 50
-	MaxEventLimit      int32   = 100
-	MaxViewportLatSpan float64 = 28.0
-	MaxViewportLngSpan float64 = 36.0
+	DefaultEventLimit int32 = 50
+	MaxEventLimit     int32 = 100
+	// 출연자/공연장 검색은 기간 제한이 없으므로 시작 시각순으로 더 많이 반환한다
+	MaxEntityEventLimit int32   = 200
+	MaxViewportLatSpan  float64 = 28.0
+	MaxViewportLngSpan  float64 = 36.0
 )
 
 type ListEventsFilter struct {
@@ -49,6 +51,8 @@ type ListEventsFilter struct {
 
 type eventListRepository interface {
 	ListEvents(ctx context.Context, arg repository.ListEventsParams) ([]repository.ListEventsRow, error)
+	ListEventsByArtist(ctx context.Context, arg repository.ListEventsByArtistParams) ([]repository.ListEventsByArtistRow, error)
+	ListEventsByVenue(ctx context.Context, arg repository.ListEventsByVenueParams) ([]repository.ListEventsByVenueRow, error)
 	ListMyActionEvents(ctx context.Context, arg repository.ListMyActionEventsParams) ([]repository.ListMyActionEventsRow, error)
 	ListFollowingArtistsEventsForMap(ctx context.Context, arg repository.ListFollowingArtistsEventsForMapParams) ([]repository.ListFollowingArtistsEventsForMapRow, error)
 }
@@ -174,12 +178,21 @@ func buildCommonEventListFilter(filter ListEventsFilter, queryLimit int32) commo
 }
 
 func (s *EventService) ListEvents(ctx context.Context, filter ListEventsFilter) ([]repository.ListEventsRow, bool, error) {
+	isPersonalFilter := filter.FollowingArtists || filter.ActionStatus != nil || filter.UserID != nil
+	hasArtist := filter.ArtistID != nil && *filter.ArtistID != uuid.Nil
+	hasVenue := filter.VenueID != nil && *filter.VenueID != uuid.Nil
+	isEntitySearch := !isPersonalFilter && (hasArtist || hasVenue)
+
+	maxLimit := MaxEventLimit
+	if isEntitySearch {
+		maxLimit = MaxEntityEventLimit
+	}
 	limit := filter.Limit
 	if limit <= 0 {
 		limit = DefaultEventLimit
 	}
-	if limit > MaxEventLimit {
-		limit = MaxEventLimit
+	if limit > maxLimit {
+		limit = maxLimit
 	}
 
 	// Fetch 1 extra row to determine hasMore without COUNT(*) query
@@ -252,6 +265,49 @@ func (s *EventService) ListEvents(ctx context.Context, filter ListEventsFilter) 
 
 		rows = make([]repository.ListEventsRow, len(actionRows))
 		for i, r := range actionRows {
+			rows[i] = repository.ListEventsRow(r)
+		}
+	} else if common.ArtistID.Valid {
+		// event_artists에서 출발해야 출연자 인덱스를 사용한다 (ListEvents의 OR EXISTS 필터는 기간 내 전체 이벤트를 스캔)
+		artistRows, err := s.listRepo.ListEventsByArtist(ctx, repository.ListEventsByArtistParams{
+			ArtistID:      common.ArtistID.UUID,
+			MinLat:        common.MinLat,
+			MaxLat:        common.MaxLat,
+			MinLng:        common.MinLng,
+			MaxLng:        common.MaxLng,
+			StartTimeFrom: common.StartTimeFrom,
+			StartTimeTo:   common.StartTimeTo,
+			VenueID:       common.VenueID,
+			Status:        common.Status,
+			Limit:         common.QueryLimit,
+		})
+		if err != nil {
+			return nil, false, err
+		}
+
+		rows = make([]repository.ListEventsRow, len(artistRows))
+		for i, r := range artistRows {
+			rows[i] = repository.ListEventsRow(r)
+		}
+	} else if common.VenueID.Valid {
+		// 지도 조회(ListEvents)는 참가자순을 유지하고, 공연장 검색만 시작 시각순으로 자른다
+		venueRows, err := s.listRepo.ListEventsByVenue(ctx, repository.ListEventsByVenueParams{
+			VenueID:       common.VenueID,
+			MinLat:        common.MinLat,
+			MaxLat:        common.MaxLat,
+			MinLng:        common.MinLng,
+			MaxLng:        common.MaxLng,
+			StartTimeFrom: common.StartTimeFrom,
+			StartTimeTo:   common.StartTimeTo,
+			Status:        common.Status,
+			Limit:         common.QueryLimit,
+		})
+		if err != nil {
+			return nil, false, err
+		}
+
+		rows = make([]repository.ListEventsRow, len(venueRows))
+		for i, r := range venueRows {
 			rows[i] = repository.ListEventsRow(r)
 		}
 	} else {

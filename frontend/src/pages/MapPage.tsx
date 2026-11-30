@@ -2,7 +2,7 @@ import { useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useSearchParams } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
-import { format, addMonths, parseISO, isValid } from 'date-fns';
+import { format, parseISO, isValid } from 'date-fns';
 import { Bookmark, Heart, Info, List, Map as MapIcon, Plus, Sparkles, UserCheck, X } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useEventStore } from '../store/useEventStore';
@@ -32,6 +32,9 @@ import EventMap from '../components/map/EventMap';
 import EventFormPane from '../components/events/EventFormPane';
 import EventDetailPane from '../components/events/EventDetailPane';
 import ContactLinks from '../components/common/ContactLinks';
+
+// 백엔드 MaxEntityEventLimit과 동일 (출연자/공연장 검색은 시작 시각순 상위 200건)
+const ENTITY_SEARCH_LIMIT = 200;
 
 function isValidIsoTimestamp(raw: string | null): raw is string {
     if (!raw || raw.length > 64) return false;
@@ -195,6 +198,13 @@ export default function MapPage() {
     const myActionEnabled = !followingArtistsEnabled && Boolean(myAction) && isAuthenticated;
     const isPersonalFilterMode = followingArtistsEnabled || myActionEnabled;
 
+    const artistId = isPersonalFilterMode ? undefined : (searchParams.get('artistId') || undefined);
+    const artistName = isPersonalFilterMode ? undefined : (searchParams.get('artistName') || undefined);
+    const venueId = isPersonalFilterMode ? undefined : (searchParams.get('venueId') || undefined);
+    const venueName = isPersonalFilterMode ? undefined : (searchParams.get('venueName') || undefined);
+    const isFilteredByEntity = Boolean(artistId || venueId);
+    const shouldBypassBounds = isFilteredByEntity || isPersonalFilterMode;
+
     const rawStart = searchParams.get('start');
     const rawEnd = searchParams.get('end');
     const startDate = newEventsSinceEnabled
@@ -204,14 +214,8 @@ export default function MapPage() {
             : myActionEnabled
                 ? (rawStart || undefined)
                 : (rawStart ?? today);
-    const endDate = isPersonalFilterMode ? (rawEnd || undefined) : (rawEnd ?? today);
-
-    const artistId = isPersonalFilterMode ? undefined : (searchParams.get('artistId') || undefined);
-    const artistName = isPersonalFilterMode ? undefined : (searchParams.get('artistName') || undefined);
-    const venueId = isPersonalFilterMode ? undefined : (searchParams.get('venueId') || undefined);
-    const venueName = isPersonalFilterMode ? undefined : (searchParams.get('venueName') || undefined);
-    const isFilteredByEntity = Boolean(artistId || venueId);
-    const shouldBypassBounds = isFilteredByEntity || isPersonalFilterMode;
+    const isOpenEndedDateMode = isPersonalFilterMode || isFilteredByEntity;
+    const endDate = isOpenEndedDateMode ? (rawEnd || undefined) : (rawEnd ?? today);
 
     const [dismissSeq, setDismissSeq] = useState(0);
     const [mobileView, setMobileView] = useState<'map' | 'panel'>('map');
@@ -265,7 +269,7 @@ export default function MapPage() {
             myAction: myActionEnabled ? myAction : undefined,
             followingArtists: followingArtistsEnabled ? true : undefined,
             createdAfter: newEventsSince,
-            limit: isPersonalFilterMode || isFilteredByEntity ? 100 : queryLimit,
+            limit: isPersonalFilterMode ? 100 : isFilteredByEntity ? ENTITY_SEARCH_LIMIT : queryLimit,
         },
         {
             query: {
@@ -306,6 +310,10 @@ export default function MapPage() {
                 );
             })
             : rawEvents;
+    // 출연자/공연장 검색은 서버가 시작 시각순으로 자르므로 목록 정렬(참가자순)은 화면에서 담당한다
+    const listEvents: EventSummary[] = isFilteredByEntity
+        ? [...filteredEvents].sort((a, b) => (b.attendeeCount ?? 0) - (a.attendeeCount ?? 0))
+        : filteredEvents;
 
     const {
         data: selectedArtistDetail,
@@ -393,7 +401,7 @@ export default function MapPage() {
         clearSelection();
     };
 
-    const handleClearFollowingArtistsEndDate = () => {
+    const handleClearEndDate = () => {
         updateQueryParams({ end: null });
         clearSelection();
     };
@@ -410,11 +418,9 @@ export default function MapPage() {
     };
 
     const handleSearchByArtist = (artist: { id: string; name: string }) => {
-        const searchStart = format(new Date(), 'yyyy-MM-dd');
-        const searchEnd = format(addMonths(new Date(), 6), 'yyyy-MM-dd');
         updateQueryParams({
-            start: searchStart,
-            end: searchEnd,
+            start: format(new Date(), 'yyyy-MM-dd'),
+            end: null,
             artistId: artist.id,
             artistName: artist.name,
             venueId: null,
@@ -428,11 +434,9 @@ export default function MapPage() {
     };
 
     const handleSearchByVenue = (venue: { id: string; name: string; lat?: number; lng?: number }) => {
-        const searchStart = format(new Date(), 'yyyy-MM-dd');
-        const searchEnd = format(addMonths(new Date(), 6), 'yyyy-MM-dd');
         updateQueryParams({
-            start: searchStart,
-            end: searchEnd,
+            start: format(new Date(), 'yyyy-MM-dd'),
+            end: null,
             venueId: venue.id,
             venueName: venue.name,
             artistId: null,
@@ -488,13 +492,13 @@ export default function MapPage() {
                                         onClearDate={
                                             myActionEnabled
                                                 ? handleClearMyActionDates
-                                                : followingArtistsEnabled && endDate
-                                                    ? handleClearFollowingArtistsEndDate
+                                                : (followingArtistsEnabled || isFilteredByEntity) && endDate
+                                                    ? handleClearEndDate
                                                     : undefined
                                         }
                                         allDatesLabel={t('datePicker.allDates', 'All dates')}
                                         clearLabel={
-                                            followingArtistsEnabled
+                                            followingArtistsEnabled || isFilteredByEntity
                                                 ? t('datePicker.clearEndDate', 'All onward')
                                                 : t('datePicker.allDates', 'All dates')
                                         }
@@ -681,8 +685,17 @@ export default function MapPage() {
                                     onClear={handleClearEntityFilter}
                                 />
                             )}
+                            {isFilteredByEntity && eventsData?.hasMore && !isEventsPlaceholderData && (
+                                <p className="mx-3.5 mt-3 text-[11px] text-amber-700 dark:text-amber-300 bg-amber-500/10 border border-amber-500/20 rounded-md px-2 py-1">
+                                    {t('filter.entitySearch.hasMoreHint', {
+                                        count: ENTITY_SEARCH_LIMIT,
+                                        defaultValue:
+                                            'Showing the {{count}} nearest upcoming events. Narrow the range with the date picker to see later ones.',
+                                    })}
+                                </p>
+                            )}
                             <EventList
-                                events={isPersonalFilterMode && isEventsPlaceholderData ? [] : filteredEvents}
+                                events={isPersonalFilterMode && isEventsPlaceholderData ? [] : listEvents}
                                 loading={isEventsLoading || (isPersonalFilterMode && isEventsPlaceholderData)}
                                 emptyTitle={
                                     newEventsSinceEnabled

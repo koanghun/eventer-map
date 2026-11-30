@@ -503,7 +503,7 @@ export default function EventDetailPane({
                                         })
                                     }
                                     className="text-left text-foreground hover:text-primary hover:underline underline-offset-2 transition-colors font-medium min-w-0 break-words cursor-pointer"
-                                    title={t('eventDetail.searchByVenue', 'Search by this venue (6 months)')}
+                                    title={t('eventDetail.searchByVenue', 'Search by this venue (from today)')}
                                 >
                                     {venueName}
                                 </button>
@@ -554,7 +554,7 @@ export default function EventDetailPane({
                                                                 })
                                                             }
                                                             className="text-left text-foreground hover:text-primary hover:underline underline-offset-2 transition-colors font-medium min-w-0 break-words cursor-pointer"
-                                                            title={t('eventDetail.searchByArtist', 'Search by this performer (6 months)')}
+                                                            title={t('eventDetail.searchByArtist', 'Search by this performer (from today)')}
                                                         >
                                                             {label}
                                                         </button>

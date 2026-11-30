@@ -57,7 +57,7 @@ export default function GroupEventInfoWindow({
                                                 })
                                             }
                                             className="text-left hover:text-primary hover:underline underline-offset-2 transition-colors min-w-0 break-words font-medium cursor-pointer"
-                                            title={t('eventDetail.searchByVenue', 'Search by this venue (6 months)')}
+                                            title={t('eventDetail.searchByVenue', 'Search by this venue (from today)')}
                                         >
                                             {locationName}
                                         </button>

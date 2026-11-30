@@ -211,8 +211,8 @@
             "deleted": "평점이 삭제되었습니다.",
             "deleteFailed": "평점 삭제에 실패했습니다."
         },
-        "searchByArtist": "이 출연자로 검색 (6개월)",
-        "searchByVenue": "이 공연장으로 검색 (6개월)"
+        "searchByArtist": "이 출연자로 검색 (오늘 이후)",
+        "searchByVenue": "이 공연장으로 검색 (오늘 이후)"
     },
     "filter": {
         "myEvents": {
@@ -235,6 +235,9 @@
             "newEventsEmpty": "표시할 신규 이벤트가 없습니다",
             "newEventsEmptyDesc": "팔로우 전체 보기로 전환하거나 다른 기간을 선택해보세요.",
             "emptyDesc": "팔로우한 출연자의 검색일 이후 일정이 없거나, 다른 날짜를 선택해보세요."
+        },
+        "entitySearch": {
+            "hasMoreHint": "가까운 일정 {{count}}건까지 표시됩니다. 날짜 필터로 기간을 좁히면 이후 일정도 볼 수 있습니다."
         }
     },
     "footer": {

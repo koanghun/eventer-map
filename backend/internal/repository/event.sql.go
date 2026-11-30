@@ -527,6 +527,294 @@ func (q *Queries) ListEvents(ctx context.Context, arg ListEventsParams) ([]ListE
 	return items, nil
 }
 
+const listEventsByArtist = `-- name: ListEventsByArtist :many
+WITH artist_events AS MATERIALIZED (
+    SELECT e.id, e.title, e.venue_id, e.start_time, e.end_time, e.rating_sum, e.rating_count, e.status
+    FROM event_artists fa
+    JOIN events e ON e.id = fa.event_id
+    WHERE
+        fa.artist_id = $1
+        AND ($2::timestamptz IS NULL OR e.end_time >= $2)
+        AND ($3::timestamptz IS NULL OR e.start_time <= $3)
+        AND ($4::uuid IS NULL OR e.venue_id = $4)
+        AND ($5::varchar IS NULL OR e.status = $5)
+),
+ranked_events AS (
+    SELECT
+        ae.id,
+        ae.title,
+        ae.venue_id,
+        COALESCE(v.official_name, '')::varchar AS venue_name,
+        COALESCE(v.latitude, 0)::double precision AS latitude,
+        COALESCE(v.longitude, 0)::double precision AS longitude,
+        ae.start_time,
+        ae.end_time,
+        ae.rating_sum,
+        ae.rating_count,
+        (SELECT COUNT(*)::int FROM event_user_actions eua WHERE eua.event_id = ae.id AND eua.status = 2)::int AS attendee_count,
+        ae.status
+    FROM artist_events ae
+    LEFT JOIN venues v ON ae.venue_id = v.id
+    WHERE
+        ($6::double precision IS NULL OR v.latitude >= $6)
+        AND ($7::double precision IS NULL OR v.latitude <= $7)
+        AND ($8::double precision IS NULL OR v.longitude >= $8)
+        AND ($9::double precision IS NULL OR v.longitude <= $9)
+    ORDER BY ae.start_time ASC, ae.id ASC
+    LIMIT $10
+)
+SELECT
+    re.id,
+    re.title,
+    re.venue_id,
+    re.venue_name,
+    re.latitude,
+    re.longitude,
+    re.start_time,
+    re.end_time,
+    re.rating_sum,
+    re.rating_count,
+    re.attendee_count,
+    re.status,
+    COALESCE(ta.official_name, '')::varchar AS top_artist_name,
+    COALESCE(ta.profile_image_url, '')::varchar AS top_artist_profile_image_url
+FROM ranked_events re
+LEFT JOIN LATERAL (
+    SELECT
+        a.official_name,
+        a.profile_image_url,
+        CASE WHEN a.rating_count > 0 THEN a.rating_sum / a.rating_count ELSE 0 END AS artist_avg_rating
+    FROM event_artists ea
+    JOIN artists a ON ea.artist_id = a.id
+    WHERE ea.event_id = re.id
+    ORDER BY
+        artist_avg_rating DESC,
+        a.rating_count DESC,
+        a.official_name ASC
+    LIMIT 1
+) ta ON true
+ORDER BY re.start_time ASC, re.id ASC
+`
+
+type ListEventsByArtistParams struct {
+	ArtistID      uuid.UUID
+	StartTimeFrom sql.NullTime
+	StartTimeTo   sql.NullTime
+	VenueID       uuid.NullUUID
+	Status        sql.NullString
+	MinLat        sql.NullFloat64
+	MaxLat        sql.NullFloat64
+	MinLng        sql.NullFloat64
+	MaxLng        sql.NullFloat64
+	Limit         int32
+}
+
+type ListEventsByArtistRow struct {
+	ID                       uuid.UUID
+	Title                    string
+	VenueID                  uuid.NullUUID
+	VenueName                string
+	Latitude                 float64
+	Longitude                float64
+	StartTime                time.Time
+	EndTime                  time.Time
+	RatingSum                float64
+	RatingCount              int32
+	AttendeeCount            int32
+	Status                   string
+	TopArtistName            string
+	TopArtistProfileImageUrl string
+}
+
+// MATERIALIZED: 인라인되면 플래너가 idx_events_start_time 순서로 과거 이벤트 전체를 훑는 계획을 고를 수 있다
+func (q *Queries) ListEventsByArtist(ctx context.Context, arg ListEventsByArtistParams) ([]ListEventsByArtistRow, error) {
+	rows, err := q.db.QueryContext(ctx, listEventsByArtist,
+		arg.ArtistID,
+		arg.StartTimeFrom,
+		arg.StartTimeTo,
+		arg.VenueID,
+		arg.Status,
+		arg.MinLat,
+		arg.MaxLat,
+		arg.MinLng,
+		arg.MaxLng,
+		arg.Limit,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListEventsByArtistRow
+	for rows.Next() {
+		var i ListEventsByArtistRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Title,
+			&i.VenueID,
+			&i.VenueName,
+			&i.Latitude,
+			&i.Longitude,
+			&i.StartTime,
+			&i.EndTime,
+			&i.RatingSum,
+			&i.RatingCount,
+			&i.AttendeeCount,
+			&i.Status,
+			&i.TopArtistName,
+			&i.TopArtistProfileImageUrl,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listEventsByVenue = `-- name: ListEventsByVenue :many
+WITH ranked_events AS (
+    SELECT
+        e.id,
+        e.title,
+        e.venue_id,
+        COALESCE(v.official_name, '')::varchar AS venue_name,
+        COALESCE(v.latitude, 0)::double precision AS latitude,
+        COALESCE(v.longitude, 0)::double precision AS longitude,
+        e.start_time,
+        e.end_time,
+        e.rating_sum,
+        e.rating_count,
+        (SELECT COUNT(*)::int FROM event_user_actions eua WHERE eua.event_id = e.id AND eua.status = 2)::int AS attendee_count,
+        e.status
+    FROM events e
+    LEFT JOIN venues v ON e.venue_id = v.id
+    WHERE
+        e.venue_id = $1
+        AND ($2::double precision IS NULL OR v.latitude >= $2)
+        AND ($3::double precision IS NULL OR v.latitude <= $3)
+        AND ($4::double precision IS NULL OR v.longitude >= $4)
+        AND ($5::double precision IS NULL OR v.longitude <= $5)
+        AND ($6::timestamptz IS NULL OR e.end_time >= $6)
+        AND ($7::timestamptz IS NULL OR e.start_time <= $7)
+        AND ($8::varchar IS NULL OR e.status = $8)
+    ORDER BY e.start_time ASC, e.id ASC
+    LIMIT $9
+)
+SELECT
+    re.id,
+    re.title,
+    re.venue_id,
+    re.venue_name,
+    re.latitude,
+    re.longitude,
+    re.start_time,
+    re.end_time,
+    re.rating_sum,
+    re.rating_count,
+    re.attendee_count,
+    re.status,
+    COALESCE(ta.official_name, '')::varchar AS top_artist_name,
+    COALESCE(ta.profile_image_url, '')::varchar AS top_artist_profile_image_url
+FROM ranked_events re
+LEFT JOIN LATERAL (
+    SELECT
+        a.official_name,
+        a.profile_image_url,
+        CASE WHEN a.rating_count > 0 THEN a.rating_sum / a.rating_count ELSE 0 END AS artist_avg_rating
+    FROM event_artists ea
+    JOIN artists a ON ea.artist_id = a.id
+    WHERE ea.event_id = re.id
+    ORDER BY
+        artist_avg_rating DESC,
+        a.rating_count DESC,
+        a.official_name ASC
+    LIMIT 1
+) ta ON true
+ORDER BY re.start_time ASC, re.id ASC
+`
+
+type ListEventsByVenueParams struct {
+	VenueID       uuid.NullUUID
+	MinLat        sql.NullFloat64
+	MaxLat        sql.NullFloat64
+	MinLng        sql.NullFloat64
+	MaxLng        sql.NullFloat64
+	StartTimeFrom sql.NullTime
+	StartTimeTo   sql.NullTime
+	Status        sql.NullString
+	Limit         int32
+}
+
+type ListEventsByVenueRow struct {
+	ID                       uuid.UUID
+	Title                    string
+	VenueID                  uuid.NullUUID
+	VenueName                string
+	Latitude                 float64
+	Longitude                float64
+	StartTime                time.Time
+	EndTime                  time.Time
+	RatingSum                float64
+	RatingCount              int32
+	AttendeeCount            int32
+	Status                   string
+	TopArtistName            string
+	TopArtistProfileImageUrl string
+}
+
+func (q *Queries) ListEventsByVenue(ctx context.Context, arg ListEventsByVenueParams) ([]ListEventsByVenueRow, error) {
+	rows, err := q.db.QueryContext(ctx, listEventsByVenue,
+		arg.VenueID,
+		arg.MinLat,
+		arg.MaxLat,
+		arg.MinLng,
+		arg.MaxLng,
+		arg.StartTimeFrom,
+		arg.StartTimeTo,
+		arg.Status,
+		arg.Limit,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListEventsByVenueRow
+	for rows.Next() {
+		var i ListEventsByVenueRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Title,
+			&i.VenueID,
+			&i.VenueName,
+			&i.Latitude,
+			&i.Longitude,
+			&i.StartTime,
+			&i.EndTime,
+			&i.RatingSum,
+			&i.RatingCount,
+			&i.AttendeeCount,
+			&i.Status,
+			&i.TopArtistName,
+			&i.TopArtistProfileImageUrl,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listFollowingArtistsEventsForMap = `-- name: ListFollowingArtistsEventsForMap :many
 WITH followed_event_ids AS (
     SELECT DISTINCT ea.event_id
