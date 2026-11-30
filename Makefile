@@ -54,6 +54,7 @@ deploy-be:
 deploy-fe:
 	@echo "Fetching CloudFormation outputs from $(STACK_NAME)..."
 	@OVERRIDE_API_URL="$${REACT_APP_API_URL:-}"; \
+	OVERRIDE_SITE_URL="$${REACT_APP_SITE_URL:-}"; \
 	if [ -f frontend/.env ]; then \
 		set -a; . ./frontend/.env; set +a; \
 	fi; \
@@ -61,14 +62,17 @@ deploy-fe:
 	CF_DIST_ID=$${CF_DIST_ID:-$$(aws cloudformation describe-stacks --stack-name $(STACK_NAME) --region $(AWS_REGION) --query "Stacks[0].Outputs[?OutputKey=='CloudFrontDistributionId'].OutputValue" --output text)}; \
 	CF_API_URL=$$(aws cloudformation describe-stacks --stack-name $(STACK_NAME) --region $(AWS_REGION) --query "Stacks[0].Outputs[?OutputKey=='EventerMapApi'].OutputValue" --output text); \
 	API_URL="$${OVERRIDE_API_URL:-$$CF_API_URL}"; \
+	CF_SITE_URL=$$(aws cloudformation describe-stacks --stack-name $(STACK_NAME) --region $(AWS_REGION) --query "Stacks[0].Outputs[?OutputKey=='FrontendUrl'].OutputValue" --output text); \
+	SITE_URL="$${OVERRIDE_SITE_URL:-$$CF_SITE_URL}"; \
+	if [ "$$SITE_URL" = "None" ]; then SITE_URL=""; fi; \
 	if [ -z "$$S3_BUCKET" ] || [ "$$S3_BUCKET" = "None" ]; then \
 		echo "Error: Could not resolve FrontendBucketName. Run 'make deploy-be' first."; exit 1; \
 	fi; \
 	if [ -z "$$API_URL" ] || [ "$$API_URL" = "None" ]; then \
 		echo "Error: Could not resolve EventerMapApi URL. Run 'make deploy-be' first."; exit 1; \
 	fi; \
-	echo "Building Frontend with REACT_APP_API_URL=$$API_URL ..."; \
-	cd frontend && REACT_APP_API_URL="$$API_URL" npm run build; \
+	echo "Building Frontend with REACT_APP_API_URL=$$API_URL REACT_APP_SITE_URL=$$SITE_URL ..."; \
+	cd frontend && REACT_APP_API_URL="$$API_URL" REACT_APP_SITE_URL="$$SITE_URL" npm run build; \
 	echo "Syncing hashed static assets to s3://$$S3_BUCKET ..."; \
 	aws s3 sync build/ "s3://$$S3_BUCKET" --region $(AWS_REGION) --delete \
 		--exclude "index.html" --exclude "asset-manifest.json" \

@@ -245,6 +245,7 @@ jobs:
         working-directory: frontend
         env:
           REACT_APP_API_URL: ${{ vars.REACT_APP_API_URL || needs.deploy-backend.outputs.api_url }}
+          REACT_APP_SITE_URL: ${{ needs.deploy-backend.outputs.frontend_url }}
           REACT_APP_GOOGLE_MAPS_API_KEY: ${{ secrets.REACT_APP_GOOGLE_MAPS_API_KEY }}
           REACT_APP_GOOGLE_CLIENT_ID: ${{ secrets.REACT_APP_GOOGLE_CLIENT_ID }}
         run: |

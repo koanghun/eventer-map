@@ -5,7 +5,12 @@ const SITE_HASHTAG = '#EventerMap';
 
 /** 공유 링크: CloudFront `/e/*` → 미리보기 Lambda(OG/X Card 메타) → SPA `/?eventId=...` 로 리다이렉트. */
 export function buildEventShareUrl(origin: string, eventId: string): string {
-    return `${origin}/e/${encodeURIComponent(eventId)}`;
+    return `${origin.replace(/\/+$/, '')}/e/${encodeURIComponent(eventId)}`;
+}
+
+/** 배포 빌드는 `REACT_APP_SITE_URL`(스택 Output `FrontendUrl`)을 써서 CloudFront 기본 주소로 접속해도 커스텀 도메인으로 공유한다. */
+export function getShareOrigin(): string {
+    return process.env.REACT_APP_SITE_URL || window.location.origin;
 }
 
 interface EventShareTextParts {

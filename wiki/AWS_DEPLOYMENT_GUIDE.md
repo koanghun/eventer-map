@@ -179,7 +179,7 @@ make deploy-all
 | **Secrets** | `DATABASE_URL` | 외부 접속 가능한 PostgreSQL URL (`?sslmode=require&connect_timeout=5` 권장) | 필수 (로컬에서는 `PROD_DATABASE_URL` 우선) |
 | **Secrets** | `PROD_DATABASE_URL` | Lambda 배포 전용 DB URL (설정 시 `DATABASE_URL`보다 우선) | 선택 |
 | **Secrets** | `JWT_SECRET` | 프로덕션 JWT 서명 시크릿 키 | 필수 |
-| **Secrets** | `CORS_ORIGINS` | 추가 허용 프론트엔드 Origin (예: 커스텀 도메인). CloudFront URL은 자동 추가됨 | 선택 |
+| **Secrets** | `CORS_ORIGINS` | 추가 허용 프론트엔드 Origin. CloudFront URL과 커스텀 도메인은 자동 추가되며, 여기에 넣어도 `make deploy`가 중복을 제거함 | 선택 |
 | **Secrets** | `COOKIE_DOMAIN` | 커스텀 도메인 공유 시 예: `.eventermap.com` | 선택 |
 | **Secrets** | `COOKIE_SAMESITE` | 기본값 `None` (동일 루트 도메인 사용 시 `Lax`) | 선택 |
 | **Secrets** | `X_CLIENT_ID` | X Developer Portal OAuth 2.0 Client ID | X 로그인 사용 시 |
@@ -215,6 +215,7 @@ CloudFront는 기본적으로 `*.cloudfront.net` 주소만 가지므로, 공유 
 5. **연동 설정 갱신**:
    - X Developer Portal Callback URI에 `https://eventermap.com/auth/x/callback`을 추가합니다. GitHub Secret `X_REDIRECT_URI`를 명시해 두었다면 같은 값으로 바꾸거나 비워 두어 자동 설정을 사용합니다.
    - `CORS_ORIGINS`에는 커스텀 도메인이 자동 추가되므로 별도 등록이 필요 없습니다.
+   - 프론트엔드 빌드 시 `REACT_APP_SITE_URL`에 Stack Output `FrontendUrl`(커스텀 도메인)이 자동으로 들어가므로, `*.cloudfront.net`으로 접속해도 공유 링크는 커스텀 도메인으로 만들어집니다. 커스텀 도메인을 붙인 뒤 프론트엔드를 한 번 다시 배포해야 반영됩니다.
    - API는 계속 API Gateway 기본 도메인(`*.execute-api...`)을 쓰므로 `COOKIE_SAMESITE=None`을 유지합니다. API에도 `api.eventermap.com` 같은 하위 도메인을 붙이면 `COOKIE_DOMAIN=.eventermap.com`, `COOKIE_SAMESITE=Lax`로 바꿀 수 있습니다.
 6. **확인**: `https://eventermap.com` 접속, X 로그인, `curl -s https://eventermap.com/e/<이벤트ID>`의 `og:title` 응답을 확인합니다. 기존 `*.cloudfront.net` 주소도 계속 동작합니다.
 

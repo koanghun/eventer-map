@@ -11,7 +11,7 @@ import EventThreadSection from './EventThreadSection';
 import { CreditVoteSection } from '../common/CreditVoteSection';
 import { ModificationRequestsSection } from '../common/ModificationRequestsSection';
 import { RelatedLinkBadge } from '../common/RelatedLinkBadge';
-import { buildEventShareText, buildEventShareUrl, buildXPostIntentUrl } from '../../lib/share';
+import { buildEventShareText, buildEventShareUrl, buildXPostIntentUrl, getShareOrigin } from '../../lib/share';
 import {
     useGetEventsEventId,
     usePutEventsEventIdAction,
@@ -400,7 +400,7 @@ export default function EventDetailPane({
                 .filter((safe): safe is string => safe !== null)
             : [];
 
-    const shareUrl = eventId ? buildEventShareUrl(window.location.origin, eventId) : '';
+    const shareUrl = eventId ? buildEventShareUrl(getShareOrigin(), eventId) : '';
 
     const handleCopyLink = async () => {
         if (!shareUrl) return;

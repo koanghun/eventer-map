@@ -115,7 +115,14 @@ deploy: build
 		"CookieSameSite=$${COOKIE_SAMESITE:-None}" \
 		"XRequestEmail=$${X_REQUEST_EMAIL:-false}" \
 		"SmtpPort=$${SMTP_PORT:-587}"; \
-	if [ -n "$${CORS_ORIGINS}" ]; then set -- "$$@" "CorsOrigins=$${CORS_ORIGINS}"; fi; \
+	AUTO_ORIGINS=""; \
+	if [ -n "$${CUSTOM_DOMAIN_NAME}" ] && [ -n "$${ACM_CERTIFICATE_ARN}" ]; then AUTO_ORIGINS="https://$${CUSTOM_DOMAIN_NAME}"; fi; \
+	CF_DOMAIN=$$(aws cloudformation describe-stacks --stack-name $(STACK_NAME) --region $(AWS_REGION) \
+		--query "Stacks[0].Outputs[?OutputKey=='CloudFrontDomainName'].OutputValue | [0]" --output text 2>/dev/null || true); \
+	case "$$CF_DOMAIN" in ""|None) ;; *) AUTO_ORIGINS="$$AUTO_ORIGINS https://$$CF_DOMAIN" ;; esac; \
+	CORS_EXTRA=$$(printf '%s' "$${CORS_ORIGINS}" | tr ',' '\n' | sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$$//' -e 's:/*$$::' \
+		| awk -v auto="$$AUTO_ORIGINS" 'BEGIN { n = split(auto, a, " "); for (i = 1; i <= n; i++) skip[a[i]] = 1 } NF && !skip[$$0] && !seen[$$0]++' \
+		| paste -sd, -); \
 	if [ -n "$${COOKIE_DOMAIN}" ]; then set -- "$$@" "CookieDomain=$${COOKIE_DOMAIN}"; fi; \
 	if [ -n "$${GOOGLE_CLIENT_ID}" ]; then set -- "$$@" "GoogleClientId=$${GOOGLE_CLIENT_ID}"; fi; \
 	if [ -n "$${X_CLIENT_ID}" ]; then set -- "$$@" "XClientId=$${X_CLIENT_ID}"; fi; \
@@ -129,11 +136,13 @@ deploy: build
 	if [ -n "$${SMTP_FROM}" ]; then set -- "$$@" "SmtpFrom=$${SMTP_FROM}"; fi; \
 	if command -v sam >/dev/null 2>&1; then \
 		echo "Deploying with AWS SAM CLI..."; \
+		set -- "$$@" "CorsOrigins=\"$$CORS_EXTRA\""; \
 		sam deploy --template-file template.yaml --stack-name $(STACK_NAME) --region $(AWS_REGION) \
 			--resolve-s3 --capabilities CAPABILITY_IAM --no-confirm-changeset --no-fail-on-empty-changeset \
 			--parameter-overrides "$$@"; \
 	else \
 		echo "Deploying with AWS CLI (CloudFormation) in $(AWS_REGION)..."; \
+		set -- "$$@" "CorsOrigins=$$CORS_EXTRA"; \
 		if [ -z "$(ARTIFACT_BUCKET)" ]; then \
 			ACCOUNT_ID=$$(aws sts get-caller-identity --query Account --output text); \
 			BUCKET="$(STACK_NAME)-artifacts-$${ACCOUNT_ID}-$(AWS_REGION)"; \

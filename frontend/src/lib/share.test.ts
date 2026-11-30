@@ -3,6 +3,7 @@ import { buildEventShareText, buildEventShareUrl, buildXPostIntentUrl, toHashtag
 describe('buildEventShareUrl', () => {
     it('points to the /e/ share preview path', () => {
         expect(buildEventShareUrl('https://example.com', 'abc')).toBe('https://example.com/e/abc');
+        expect(buildEventShareUrl('https://example.com/', 'abc')).toBe('https://example.com/e/abc');
     });
 });
 
