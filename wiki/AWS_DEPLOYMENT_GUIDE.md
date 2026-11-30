@@ -81,7 +81,7 @@ db.SetConnMaxIdleTime(1 * time.Minute) // 4) 1분 이상 놀고 있는 유휴 �
    - **런타임/아키텍처**: `provided.al2023` + `arm64` (Graviton2 기반으로 x86 대비 가격 대비 성능 20% 이상 우수)
    - **빌드 방식**: `BuildMethod: makefile` (`GOOS=linux GOARCH=arm64 CGO_ENABLED=0 go build -tags lambda.norpc -ldflags="-s -w"`)로 바이너리 크기를 최소화하여 콜드 스타트를 단축합니다.
    - **API Gateway (HTTP API)**: `$default` 라우트 하나로 모든 요청을 Lambda(페이로드 형식 2.0)에 전달합니다. 스로틀링은 `Globals.HttpApi.DefaultRouteSettings`(20 rps / burst 40)이며, CORS는 Go 미들웨어가 처리합니다. 이미지 업로드 등 바이너리 본문은 자동으로 base64 인코딩됩니다.
-   - **자동 URL 연동**: `CORS_ORIGINS` 및 `X_REDIRECT_URI`가 비어 있더라도 생성된 `FrontendDistribution.DomainName` (`https://<cloudfront>`)을 자동으로 포함합니다.
+   - **자동 URL 연동**: `CORS_ORIGINS` 및 `X_REDIRECT_URI`가 비어 있더라도 생성된 `FrontendDistribution.DomainName` (`https://<cloudfront>`)을 자동으로 포함합니다. 커스텀 도메인(`HasCustomDomain`)이 설정되면 `CORS_ORIGINS`에 `https://<커스텀 도메인>`이 추가되고, `X_REDIRECT_URI` 기본값이 `https://<커스텀 도메인>/auth/x/callback`으로 바뀝니다(명시한 `XRedirectUri`가 항상 우선).
    - **최소 권한 IAM**: `MediaBucket` CRUD 권한(`S3CrudPolicy`)과 `OAuthStatesTable`에 대한 `dynamodb:PutItem`, `dynamodb:DeleteItem` 권한만 부여합니다.
 2. **`MediaBucket` (`AWS::S3::Bucket`) + `MediaBucketPolicy`**:
    - 출연자 프로필 이미지 등 업로드 미디어 저장용 버킷이며, `MediaBucketPolicy`로 `/artists/profiles/*` 경로의 공개 읽기(`s3:GetObject`)만 허용합니다.
@@ -93,6 +93,7 @@ db.SetConnMaxIdleTime(1 * time.Minute) // 4) 1분 이상 놀고 있는 유휴 �
    - **HTTPS 강제 적용** (`ViewerProtocolPolicy: redirect-to-https`) 및 **HTTP/2 & HTTP/3** 활성화 (`PriceClass_200`)
    - **SPA 라우팅 지원 (`CustomErrorResponses`)**: React Router 경로(`/auth/x/callback` 등)로 직접 접속하거나 새로고침할 때 S3가 반환하는 `403`/`404` 응답을 `/index.html` (`200 OK`)로 변환하여 정상 렌더링합니다.
    - X Developer Portal Callback URI도 동일하게 `https://<프론트엔드 도메인>/auth/x/callback`으로 등록해야 합니다.
+   - **커스텀 도메인 (`Aliases`, `ViewerCertificate`)**: `CustomDomainName`과 `AcmCertificateArn` 파라미터가 **둘 다** 있을 때만(`HasCustomDomain`) 도메인을 연결하고 ACM 인증서(`sni-only`, `TLSv1.2_2021`)를 적용합니다. 하나라도 비어 있으면 기존처럼 `*.cloudfront.net` 기본 인증서로 동작합니다. 설정 절차는 [4.4](#44-프론트엔드-커스텀-도메인-연결-eventermapcom)를 참고하세요.
    - **공유 링크 경로 (`CacheBehaviors: /e/*`)**: `GET`/`HEAD`만 허용하며 `SharePreviewOrigin`(아래 6번)으로 보냅니다. 캐시 정책은 Managed-CachingOptimized이며 Lambda가 내려주는 `Cache-Control: public, max-age=300`(5분)을 따릅니다.
 6. **`SharePreviewFunction` (`AWS::Serverless::Function`) + `SharePreviewOriginAccessControl` + `SharePreviewUrlPermission` / `SharePreviewInvokePermission`**:
    - **역할**: 공유 링크 `https://<프론트엔드 도메인>/e/{eventId}`에 대해 이벤트별 Open Graph / X Card 메타 태그가 담긴 HTML을 반환하고, 브라우저는 `meta refresh`로 SPA 딥링크(`/?eventId=…&start=…&end=…`)로 이동합니다. X 등 SNS 크롤러는 JavaScript를 실행하지 않으므로, 정적 `index.html`(SPA)만으로는 이벤트별 미리보기 카드를 만들 수 없어 서버 측 렌더링이 필요합니다.
@@ -183,7 +184,9 @@ make deploy-all
 | **Secrets** | `COOKIE_SAMESITE` | 기본값 `None` (동일 루트 도메인 사용 시 `Lax`) | 선택 |
 | **Secrets** | `X_CLIENT_ID` | X Developer Portal OAuth 2.0 Client ID | X 로그인 사용 시 |
 | **Secrets** | `X_CLIENT_SECRET` | X Developer Portal OAuth 2.0 Client Secret (백엔드 전용) | X 로그인 사용 시 |
-| **Secrets** | `X_REDIRECT_URI` | X OAuth 2.0 Callback URL (비워두면 `https://<cloudfront>/auth/x/callback` 자동 설정) | 선택 |
+| **Secrets** | `X_REDIRECT_URI` | X OAuth 2.0 Callback URL (비워두면 `https://<커스텀 도메인 또는 cloudfront>/auth/x/callback` 자동 설정) | 선택 |
+| **Vars** | `CUSTOM_DOMAIN_NAME` | CloudFront에 연결할 프론트엔드 커스텀 도메인 (예: `eventermap.com`) | 선택 (`ACM_CERTIFICATE_ARN`과 함께) |
+| **Vars** | `ACM_CERTIFICATE_ARN` | `CUSTOM_DOMAIN_NAME`을 포함하는 **us-east-1** ACM 인증서 ARN | 선택 (`CUSTOM_DOMAIN_NAME`과 함께) |
 | **Vars / Secrets** | `X_REQUEST_EMAIL` | `true` 설정 시 `users.email` 스코프 요청 (기본값 `false`) | 선택 |
 | **Secrets** | `SMTP_HOST` | SMTP 메일 서버 호스트 (비워두면 CloudWatch Logs MockMailer 동작) | 이메일 인증 사용 시 |
 | **Vars / Secrets** | `SMTP_PORT` | SMTP 포트 (기본값 `587`, SSL 사용 시 `465`) | 선택 |
@@ -202,7 +205,20 @@ make deploy-all
   - `DYNAMODB_OAUTH_STATE_TABLE`을 비워두면 자동으로 단일 프로세스 `InMemoryOAuthStateStore`로 동작합니다. 로컬 DynamoDB(LocalStack/DynamoDB Local)를 연동하려면 `DYNAMODB_OAUTH_STATE_TABLE`과 `DYNAMODB_ENDPOINT_URL`을 함께 설정합니다.
   - 비-로컬(`ENV != local` 또는 Lambda) 환경에서 `DYNAMODB_OAUTH_STATE_TABLE`이 누락되면 fail-closed로 X OAuth 요청을 거부(`503 X_OAUTH_NOT_CONFIGURED`)합니다.
 
+### 4.4. 프론트엔드 커스텀 도메인 연결 (`eventermap.com`)
+CloudFront는 기본적으로 `*.cloudfront.net` 주소만 가지므로, 공유 링크와 X 미리보기 카드에 이 주소가 그대로 표시됩니다. 커스텀 도메인을 연결하려면 다음 순서로 진행합니다.
+
+1. **ACM 인증서 발급 (반드시 `us-east-1`)**: AWS Certificate Manager에서 `eventermap.com`(필요하면 `www.eventermap.com` 추가) 인증서를 요청하고, 안내되는 CNAME 레코드를 도메인 DNS에 추가해 DNS 검증을 완료합니다. CloudFront는 `us-east-1` 인증서만 사용할 수 있습니다.
+2. **GitHub Variables 등록**: `CUSTOM_DOMAIN_NAME=eventermap.com`, `ACM_CERTIFICATE_ARN=arn:aws:acm:us-east-1:...`를 저장소 Variables에 등록합니다. 로컬 `make deploy`에서는 같은 이름의 환경변수(`backend/.env`)를 사용합니다.
+3. **배포**: `make deploy` 또는 GitHub Actions 배포를 실행하면 CloudFront에 `Aliases`와 인증서가 적용됩니다. 배포 전에 같은 도메인이 다른 CloudFront 배포에 연결되어 있지 않아야 합니다.
+4. **DNS 레코드**: Stack Output `CloudFrontDomainName`(`dxxxx.cloudfront.net`)을 대상으로 도메인 DNS에 레코드를 추가합니다. 루트 도메인(`eventermap.com`)은 일반 CNAME을 쓸 수 없으므로 Route 53 ALIAS 또는 DNS 업체의 ALIAS/ANAME/CNAME flattening을 사용합니다.
+5. **연동 설정 갱신**:
+   - X Developer Portal Callback URI에 `https://eventermap.com/auth/x/callback`을 추가합니다. GitHub Secret `X_REDIRECT_URI`를 명시해 두었다면 같은 값으로 바꾸거나 비워 두어 자동 설정을 사용합니다.
+   - `CORS_ORIGINS`에는 커스텀 도메인이 자동 추가되므로 별도 등록이 필요 없습니다.
+   - API는 계속 API Gateway 기본 도메인(`*.execute-api...`)을 쓰므로 `COOKIE_SAMESITE=None`을 유지합니다. API에도 `api.eventermap.com` 같은 하위 도메인을 붙이면 `COOKIE_DOMAIN=.eventermap.com`, `COOKIE_SAMESITE=Lax`로 바꿀 수 있습니다.
+6. **확인**: `https://eventermap.com` 접속, X 로그인, `curl -s https://eventermap.com/e/<이벤트ID>`의 `og:title` 응답을 확인합니다. 기존 `*.cloudfront.net` 주소도 계속 동작합니다.
+
 > **💡 DB 마이그레이션 보안 팁**: NAS의 PostgreSQL 포트를 GitHub Actions의 불특정 IP 대역에 개방하는 대신, 스키마 마이그레이션(`cd backend && make migrateup`)은 로컬 개발 PC 또는 NAS 내부망에서 실행하는 것을 권장합니다.
 
 ---
-*문서 최종 업데이트: 2026-11-26*
+*문서 최종 업데이트: 2026-11-30*

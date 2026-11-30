@@ -59,6 +59,16 @@ Parameters:
     Default: ""
     Description: X (Twitter) OAuth 2.0 Client Secret
 
+  CustomDomainName:
+    Type: String
+    Default: ""
+    Description: Optional frontend custom domain attached to CloudFront (e.g., eventermap.com). Requires AcmCertificateArn.
+
+  AcmCertificateArn:
+    Type: String
+    Default: ""
+    Description: ACM certificate ARN in us-east-1 covering CustomDomainName (CloudFront only accepts us-east-1 certificates)
+
   XRedirectUri:
     Type: String
     Default: ""
@@ -101,6 +111,9 @@ Parameters:
 Conditions:
   HasCustomCorsOrigins: !Not [!Equals [!Ref CorsOrigins, ""]]
   HasCustomXRedirectUri: !Not [!Equals [!Ref XRedirectUri, ""]]
+  HasCustomDomain: !And
+    - !Not [!Equals [!Ref CustomDomainName, ""]]
+    - !Not [!Equals [!Ref AcmCertificateArn, ""]]
 
 Globals:
   Function:
@@ -139,8 +152,14 @@ Resources:
           JWT_SECRET: !Ref JwtSecret
           CORS_ORIGINS: !If
             - HasCustomCorsOrigins
-            - !Sub "${CorsOrigins},https://${FrontendDistribution.DomainName}"
-            - !Sub "https://${FrontendDistribution.DomainName}"
+            - !If
+              - HasCustomDomain
+              - !Sub "${CorsOrigins},https://${CustomDomainName},https://${FrontendDistribution.DomainName}"
+              - !Sub "${CorsOrigins},https://${FrontendDistribution.DomainName}"
+            - !If
+              - HasCustomDomain
+              - !Sub "https://${CustomDomainName},https://${FrontendDistribution.DomainName}"
+              - !Sub "https://${FrontendDistribution.DomainName}"
           COOKIE_DOMAIN: !Ref CookieDomain
           COOKIE_SAMESITE: !Ref CookieSameSite
           S3_MEDIA_BUCKET: !Ref MediaBucket
@@ -151,7 +170,10 @@ Resources:
           X_REDIRECT_URI: !If
             - HasCustomXRedirectUri
             - !Ref XRedirectUri
-            - !Sub "https://${FrontendDistribution.DomainName}/auth/x/callback"
+            - !If
+              - HasCustomDomain
+              - !Sub "https://${CustomDomainName}/auth/x/callback"
+              - !Sub "https://${FrontendDistribution.DomainName}/auth/x/callback"
           X_REQUEST_EMAIL: !Ref XRequestEmail
           SMTP_HOST: !Ref SmtpHost
           SMTP_PORT: !Ref SmtpPort
@@ -293,6 +315,16 @@ Resources:
         Enabled: true
         Comment: !Sub "Eventer Map Frontend (${Stage})"
         DefaultRootObject: index.html
+        Aliases: !If
+          - HasCustomDomain
+          - - !Ref CustomDomainName
+          - !Ref AWS::NoValue
+        ViewerCertificate: !If
+          - HasCustomDomain
+          - AcmCertificateArn: !Ref AcmCertificateArn
+            SslSupportMethod: sni-only
+            MinimumProtocolVersion: TLSv1.2_2021
+          - !Ref AWS::NoValue
         HttpVersion: http2and3
         PriceClass: PriceClass_200
         Origins:
@@ -381,5 +413,12 @@ Outputs:
     Value: !Ref FrontendDistribution
 
   FrontendUrl:
-    Description: "CloudFront Frontend URL"
-    Value: !Sub "https://${FrontendDistribution.DomainName}"
+    Description: "Frontend URL (custom domain when configured, otherwise CloudFront)"
+    Value: !If
+      - HasCustomDomain
+      - !Sub "https://${CustomDomainName}"
+      - !Sub "https://${FrontendDistribution.DomainName}"
+
+  CloudFrontDomainName:
+    Description: "CloudFront domain name (CNAME/ALIAS target for the custom domain DNS record)"
+    Value: !GetAtt FrontendDistribution.DomainName

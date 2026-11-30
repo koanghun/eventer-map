@@ -1,6 +1,7 @@
 const X_POST_INTENT_URL = 'https://x.com/intent/post';
 const MAX_TITLE_LENGTH = 80;
 const MAX_SHARED_ARTISTS = 3;
+const SITE_HASHTAG = '#EventerMap';
 
 /** 공유 링크: CloudFront `/e/*` → 미리보기 Lambda(OG/X Card 메타) → SPA `/?eventId=...` 로 리다이렉트. */
 export function buildEventShareUrl(origin: string, eventId: string): string {
@@ -12,7 +13,6 @@ interface EventShareTextParts {
     dateTime?: string | null;
     venueName?: string | null;
     artistNames?: string[];
-    sourceLine: string;
 }
 
 export function buildEventShareText({
@@ -20,7 +20,6 @@ export function buildEventShareText({
     dateTime,
     venueName,
     artistNames = [],
-    sourceLine,
 }: EventShareTextParts): string {
     const trimmedTitle =
         title.length > MAX_TITLE_LENGTH ? `${title.slice(0, MAX_TITLE_LENGTH - 1)}…` : title;
@@ -37,7 +36,7 @@ export function buildEventShareText({
         venueName ? `📍 ${venueName}` : null,
         artistsLine,
         '',
-        sourceLine,
+        SITE_HASHTAG,
     ]
         .filter((line): line is string => line !== null)
         .join('\n');

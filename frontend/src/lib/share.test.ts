@@ -13,27 +13,25 @@ describe('buildEventShareText', () => {
             dateTime: '2026年12月24日 18:00',
             venueName: 'Zepp',
             artistNames: ['A', 'B', 'C', 'D'],
-            sourceLine: 'via Eventer Map',
         });
-        expect(text).toBe('Live\n📅 2026年12月24日 18:00\n📍 Zepp\n🎤 #A #B #C …\n\nvia Eventer Map');
+        expect(text).toBe('Live\n📅 2026年12月24日 18:00\n📍 Zepp\n🎤 #A #B #C …\n\n#EventerMap');
     });
 
     it('dedupes artist hashtags and drops names that cannot form one', () => {
         const text = buildEventShareText({
             title: 'Live',
             artistNames: ['Ado', 'A do', '!!!', '2024'],
-            sourceLine: 'src',
         });
-        expect(text).toBe('Live\n🎤 #Ado\n\nsrc');
+        expect(text).toBe('Live\n🎤 #Ado\n\n#EventerMap');
     });
 
     it('skips missing fields and truncates long titles', () => {
-        const text = buildEventShareText({ title: 'x'.repeat(100), sourceLine: 'src' });
+        const text = buildEventShareText({ title: 'x'.repeat(100) });
         const [title, blank, source] = text.split('\n');
         expect(title).toHaveLength(80);
         expect(title.endsWith('…')).toBe(true);
         expect(blank).toBe('');
-        expect(source).toBe('src');
+        expect(source).toBe('#EventerMap');
     });
 });
 

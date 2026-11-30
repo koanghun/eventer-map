@@ -262,8 +262,7 @@
             "copyLink": "复制链接",
             "shareToX": "分享到 X",
             "copySuccess": "已复制链接。",
-            "copyFail": "复制链接失败。",
-            "source": "来源: Eventer Map"
+            "copyFail": "复制链接失败。"
         }
     },
     "filter": {

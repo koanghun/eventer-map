@@ -425,7 +425,6 @@ export default function EventDetailPane({
             dateTime: [formattedDate, startTimeFormatted].filter(Boolean).join(' ') || null,
             venueName,
             artistNames,
-            sourceLine: t('eventDetail.share.source', 'via Eventer Map'),
         });
         window.open(buildXPostIntentUrl(text, shareUrl), '_blank', 'noopener,noreferrer');
     };

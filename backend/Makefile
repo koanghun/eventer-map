@@ -121,6 +121,8 @@ deploy: build
 	if [ -n "$${X_CLIENT_ID}" ]; then set -- "$$@" "XClientId=$${X_CLIENT_ID}"; fi; \
 	if [ -n "$${X_CLIENT_SECRET}" ]; then set -- "$$@" "XClientSecret=$${X_CLIENT_SECRET}"; fi; \
 	if [ -n "$${X_REDIRECT_URI}" ]; then set -- "$$@" "XRedirectUri=$${X_REDIRECT_URI}"; fi; \
+	if [ -n "$${CUSTOM_DOMAIN_NAME}" ]; then set -- "$$@" "CustomDomainName=$${CUSTOM_DOMAIN_NAME}"; fi; \
+	if [ -n "$${ACM_CERTIFICATE_ARN}" ]; then set -- "$$@" "AcmCertificateArn=$${ACM_CERTIFICATE_ARN}"; fi; \
 	if [ -n "$${SMTP_HOST}" ]; then set -- "$$@" "SmtpHost=$${SMTP_HOST}"; fi; \
 	if [ -n "$${SMTP_USER}" ]; then set -- "$$@" "SmtpUser=$${SMTP_USER}"; fi; \
 	if [ -n "$${SMTP_PASSWORD}" ]; then set -- "$$@" "SmtpPassword=$${SMTP_PASSWORD}"; fi; \

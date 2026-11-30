@@ -218,8 +218,7 @@
             "copyLink": "Copy link",
             "shareToX": "Share on X",
             "copySuccess": "Link copied.",
-            "copyFail": "Failed to copy the link.",
-            "source": "via Eventer Map"
+            "copyFail": "Failed to copy the link."
         }
     },
     "filter": {

@@ -217,8 +217,7 @@
             "copyLink": "リンクをコピー",
             "shareToX": "Xでシェア",
             "copySuccess": "リンクをコピーしました。",
-            "copyFail": "リンクのコピーに失敗しました。",
-            "source": "出典: Eventer Map"
+            "copyFail": "リンクのコピーに失敗しました。"
         }
     },
     "filter": {
