@@ -35,12 +35,12 @@ Parameters:
 
   CookieSameSite:
     Type: String
-    Default: "None"
+    Default: "Lax"
     AllowedValues:
       - Lax
       - None
       - Strict
-    Description: SameSite attribute for refreshToken cookie (use None when CloudFront and API Gateway use separate domains, Lax when sharing root domain)
+    Description: SameSite attribute for refreshToken cookie. The frontend calls the API same-origin through CloudFront /api/*, so Lax is enough (None only if the frontend calls the execute-api URL directly)
 
   # TODO(security): migrate sensitive parameters (DatabaseUrl, JwtSecret, XClientSecret) to AWS Secrets Manager or SSM SecureString
   GoogleClientId:
@@ -308,6 +308,45 @@ Resources:
         SigningBehavior: always
         SigningProtocol: sigv4
 
+  # Strips the /api prefix so CloudFront can proxy same-origin API calls to API Gateway.
+  # Serving the API from the frontend's own origin keeps the refreshToken cookie first-party;
+  # a cross-site (*.execute-api) cookie is blocked by Safari/Brave/Chrome third-party cookie
+  # rules, which logged users out on every page reload.
+  ApiPathRewriteFunction:
+    Type: AWS::CloudFront::Function
+    Properties:
+      Name: !Sub "${AWS::StackName}-api-path-rewrite"
+      AutoPublish: true
+      FunctionConfig:
+        Comment: Strip /api prefix before forwarding to API Gateway
+        Runtime: cloudfront-js-2.0
+      FunctionCode: |
+        function handler(event) {
+          var request = event.request;
+          request.uri = request.uri.replace(/^\/api(?=\/|$)/, '') || '/';
+          return request;
+        }
+
+  # SPA routing: serve index.html for extensionless paths. Replaces distribution-wide
+  # CustomErrorResponses, which would also turn API 403/404 responses into index.html.
+  SpaRoutingFunction:
+    Type: AWS::CloudFront::Function
+    Properties:
+      Name: !Sub "${AWS::StackName}-spa-routing"
+      AutoPublish: true
+      FunctionConfig:
+        Comment: Rewrite client-side routes to /index.html
+        Runtime: cloudfront-js-2.0
+      FunctionCode: |
+        function handler(event) {
+          var request = event.request;
+          var lastSegment = request.uri.split('/').pop();
+          if (lastSegment.indexOf('.') === -1) {
+            request.uri = '/index.html';
+          }
+          return request;
+        }
+
   FrontendDistribution:
     Type: AWS::CloudFront::Distribution
     Properties:
@@ -340,7 +379,34 @@ Resources:
               OriginProtocolPolicy: https-only
               OriginSSLProtocols:
                 - TLSv1.2
+          - Id: ApiOrigin
+            DomainName: !Sub "${ServerlessHttpApi}.execute-api.${AWS::Region}.amazonaws.com"
+            CustomOriginConfig:
+              OriginProtocolPolicy: https-only
+              OriginSSLProtocols:
+                - TLSv1.2
+              OriginReadTimeout: 30
         CacheBehaviors:
+          # Same-origin API proxy: /api/* -> API Gateway (prefix stripped by ApiPathRewriteFunction)
+          - PathPattern: /api/*
+            TargetOriginId: ApiOrigin
+            ViewerProtocolPolicy: redirect-to-https
+            AllowedMethods:
+              - GET
+              - HEAD
+              - OPTIONS
+              - PUT
+              - PATCH
+              - POST
+              - DELETE
+            Compress: true
+            # Managed-CachingDisabled
+            CachePolicyId: 4135ea2d-6df8-44a3-9df3-4b5a84be39ad
+            # Managed-AllViewerExceptHostHeader (forwards Authorization, cookies, query strings)
+            OriginRequestPolicyId: b689b0a8-53d0-40ab-baf2-68738e2966ac
+            FunctionAssociations:
+              - EventType: viewer-request
+                FunctionARN: !GetAtt ApiPathRewriteFunction.FunctionMetadata.FunctionARN
           # Shared event links: per-event Open Graph / X Card HTML, then redirect to the SPA
           - PathPattern: /e/*
             TargetOriginId: SharePreviewOrigin
@@ -367,16 +433,10 @@ Resources:
           Compress: true
           # Managed-CachingOptimized policy ID
           CachePolicyId: 658327ea-f89d-4fab-a63d-7e88639e58f6
-        # SPA Routing: serve index.html on 403/404 from S3
-        CustomErrorResponses:
-          - ErrorCode: 403
-            ResponseCode: 200
-            ResponsePagePath: /index.html
-            ErrorCachingMinTTL: 0
-          - ErrorCode: 404
-            ResponseCode: 200
-            ResponsePagePath: /index.html
-            ErrorCachingMinTTL: 0
+          # SPA Routing (CustomErrorResponses would also rewrite /api/* errors)
+          FunctionAssociations:
+            - EventType: viewer-request
+              FunctionARN: !GetAtt SpaRoutingFunction.FunctionMetadata.FunctionARN
 
   FrontendBucketPolicy:
     Type: AWS::S3::BucketPolicy

@@ -167,7 +167,7 @@ jobs:
           JWT_SECRET: ${{ secrets.JWT_SECRET }}
           CORS_ORIGINS: ${{ secrets.CORS_ORIGINS }}
           COOKIE_DOMAIN: ${{ secrets.COOKIE_DOMAIN }}
-          COOKIE_SAMESITE: ${{ secrets.COOKIE_SAMESITE || 'None' }}
+          COOKIE_SAMESITE: ${{ secrets.COOKIE_SAMESITE || 'Lax' }}
           GOOGLE_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID || secrets.REACT_APP_GOOGLE_CLIENT_ID }}
           X_CLIENT_ID: ${{ secrets.X_CLIENT_ID }}
           X_CLIENT_SECRET: ${{ secrets.X_CLIENT_SECRET }}
@@ -244,7 +244,8 @@ jobs:
       - name: Install Dependencies & Build Frontend
         working-directory: frontend
         env:
-          REACT_APP_API_URL: ${{ vars.REACT_APP_API_URL || needs.deploy-backend.outputs.api_url }}
+          # Same-origin API via CloudFront /api/* keeps the refreshToken cookie first-party
+          REACT_APP_API_URL: ${{ vars.REACT_APP_API_URL || '/api' }}
           REACT_APP_SITE_URL: ${{ needs.deploy-backend.outputs.frontend_url }}
           REACT_APP_GOOGLE_MAPS_API_KEY: ${{ secrets.REACT_APP_GOOGLE_MAPS_API_KEY }}
           REACT_APP_GOOGLE_CLIENT_ID: ${{ secrets.REACT_APP_GOOGLE_CLIENT_ID }}

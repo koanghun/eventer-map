@@ -64,8 +64,9 @@ db.SetConnMaxIdleTime(1 * time.Minute) // 4) 1분 이상 놀고 있는 유휴 �
 - `buildRefreshTokenCookie()` 헬퍼를 통해 로컬(`ENV=local`)과 배포 환경(`ENV=prod`)의 쿠키 정책을 자동 분기합니다.
   - **`Secure` 플래그**: `ENV != "local"`일 때 자동으로 `Secure: true`가 적용되어 HTTPS 통신에서만 쿠키가 전송됩니다.
   - **`SameSite` 모드 (`COOKIE_SAMESITE`)**:
-    - CloudFront 기본 도메인(`*.cloudfront.net`)과 API Gateway 기본 도메인(`*.execute-api.<region>.amazonaws.com`)을 각각 사용할 경우 Cross-Origin 요청에서 쿠키가 전송되도록 `COOKIE_SAMESITE=None`(`Secure: true` 필수)을 지원합니다.
-    - 커스텀 도메인(`eventermap.com` + `api.eventermap.com`)을 연결한 경우 `COOKIE_SAMESITE=Lax`와 `COOKIE_DOMAIN=.eventermap.com`으로 전환할 수 있습니다.
+    - 프론트엔드는 API를 같은 오리진의 `/api/*`로 호출하고, CloudFront가 이를 API Gateway로 프록시합니다(`ApiPathRewriteFunction`이 `/api` 접두사 제거). 따라서 `refreshToken`은 퍼스트파티 쿠키가 되어 기본값 `COOKIE_SAMESITE=Lax`로 충분합니다.
+    - `*.execute-api...` 주소를 프론트에서 직접 호출하면 쿠키가 서드파티로 취급되어 Safari/Brave/Chrome 시크릿 모드 등에서 차단되고, 새로고침 시 로그아웃됩니다. 이 방식은 쓰지 마세요.
+    - SPA 라우팅은 `SpaRoutingFunction`(확장자 없는 경로 → `/index.html`)이 처리합니다. 배포 전역 `CustomErrorResponses`는 API의 403/404까지 `index.html`로 바꾸므로 사용하지 않습니다.
 
 ### 2.3. JWT 서명 시크릿 환경변수 분리 (`internal/service/auth_service.go`)
 - `GetJWTSecret()` 함수가 `JWT_SECRET` 환경변수를 우선 로드하며, 설정되지 않은 로컬 개발 환경에서만 개발용 기본 키로 폴백합니다.
@@ -181,7 +182,7 @@ make deploy-all
 | **Secrets** | `JWT_SECRET` | 프로덕션 JWT 서명 시크릿 키 | 필수 |
 | **Secrets** | `CORS_ORIGINS` | 추가 허용 프론트엔드 Origin. CloudFront URL과 커스텀 도메인은 자동 추가되며, 여기에 넣어도 `make deploy`가 중복을 제거함 | 선택 |
 | **Secrets** | `COOKIE_DOMAIN` | 커스텀 도메인 공유 시 예: `.eventermap.com` | 선택 |
-| **Secrets** | `COOKIE_SAMESITE` | 기본값 `None` (동일 루트 도메인 사용 시 `Lax`) | 선택 |
+| **Secrets** | `COOKIE_SAMESITE` | 기본값 `Lax` (CloudFront `/api` 동일 오리진 프록시 사용) | 선택 |
 | **Secrets** | `X_CLIENT_ID` | X Developer Portal OAuth 2.0 Client ID | X 로그인 사용 시 |
 | **Secrets** | `X_CLIENT_SECRET` | X Developer Portal OAuth 2.0 Client Secret (백엔드 전용) | X 로그인 사용 시 |
 | **Secrets** | `X_REDIRECT_URI` | X OAuth 2.0 Callback URL (비워두면 `https://<커스텀 도메인 또는 cloudfront>/auth/x/callback` 자동 설정) | 선택 |
@@ -216,7 +217,7 @@ CloudFront는 기본적으로 `*.cloudfront.net` 주소만 가지므로, 공유 
    - X Developer Portal Callback URI에 `https://eventermap.com/auth/x/callback`을 추가합니다. GitHub Secret `X_REDIRECT_URI`를 명시해 두었다면 같은 값으로 바꾸거나 비워 두어 자동 설정을 사용합니다.
    - `CORS_ORIGINS`에는 커스텀 도메인이 자동 추가되므로 별도 등록이 필요 없습니다.
    - 프론트엔드 빌드 시 `REACT_APP_SITE_URL`에 Stack Output `FrontendUrl`(커스텀 도메인)이 자동으로 들어가므로, `*.cloudfront.net`으로 접속해도 공유 링크는 커스텀 도메인으로 만들어집니다. 커스텀 도메인을 붙인 뒤 프론트엔드를 한 번 다시 배포해야 반영됩니다.
-   - API는 계속 API Gateway 기본 도메인(`*.execute-api...`)을 쓰므로 `COOKIE_SAMESITE=None`을 유지합니다. API에도 `api.eventermap.com` 같은 하위 도메인을 붙이면 `COOKIE_DOMAIN=.eventermap.com`, `COOKIE_SAMESITE=Lax`로 바꿀 수 있습니다.
+   - API는 같은 도메인의 `/api/*`(CloudFront 프록시)로 호출되므로 별도 API 도메인이나 `COOKIE_DOMAIN` 설정이 필요 없습니다.
 6. **확인**: `https://eventermap.com` 접속, X 로그인, `curl -s https://eventermap.com/e/<이벤트ID>`의 `og:title` 응답을 확인합니다. 기존 `*.cloudfront.net` 주소도 계속 동작합니다.
 
 > **💡 DB 마이그레이션 보안 팁**: NAS의 PostgreSQL 포트를 GitHub Actions의 불특정 IP 대역에 개방하는 대신, 스키마 마이그레이션(`cd backend && make migrateup`)은 로컬 개발 PC 또는 NAS 내부망에서 실행하는 것을 권장합니다.

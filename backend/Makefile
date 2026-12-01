@@ -112,7 +112,7 @@ deploy: build
 		"Stage=$${STAGE:-prod}" \
 		"DatabaseUrl=$$DEPLOY_DB_URL" \
 		"JwtSecret=$${JWT_SECRET}" \
-		"CookieSameSite=$${COOKIE_SAMESITE:-None}" \
+		"CookieSameSite=$${COOKIE_SAMESITE:-Lax}" \
 		"XRequestEmail=$${X_REQUEST_EMAIL:-false}" \
 		"SmtpPort=$${SMTP_PORT:-587}"; \
 	AUTO_ORIGINS=""; \

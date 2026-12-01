@@ -60,8 +60,7 @@ deploy-fe:
 	fi; \
 	S3_BUCKET=$${S3_BUCKET:-$$(aws cloudformation describe-stacks --stack-name $(STACK_NAME) --region $(AWS_REGION) --query "Stacks[0].Outputs[?OutputKey=='FrontendBucketName'].OutputValue" --output text)}; \
 	CF_DIST_ID=$${CF_DIST_ID:-$$(aws cloudformation describe-stacks --stack-name $(STACK_NAME) --region $(AWS_REGION) --query "Stacks[0].Outputs[?OutputKey=='CloudFrontDistributionId'].OutputValue" --output text)}; \
-	CF_API_URL=$$(aws cloudformation describe-stacks --stack-name $(STACK_NAME) --region $(AWS_REGION) --query "Stacks[0].Outputs[?OutputKey=='EventerMapApi'].OutputValue" --output text); \
-	API_URL="$${OVERRIDE_API_URL:-$$CF_API_URL}"; \
+	API_URL="$${OVERRIDE_API_URL:-/api}"; \
 	CF_SITE_URL=$$(aws cloudformation describe-stacks --stack-name $(STACK_NAME) --region $(AWS_REGION) --query "Stacks[0].Outputs[?OutputKey=='FrontendUrl'].OutputValue" --output text); \
 	SITE_URL="$${OVERRIDE_SITE_URL:-$$CF_SITE_URL}"; \
 	if [ "$$SITE_URL" = "None" ]; then SITE_URL=""; fi; \
