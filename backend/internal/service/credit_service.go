@@ -157,7 +157,7 @@ func (s *CreditService) ProcessSustainedLifecycle(ctx context.Context) error {
 	creditCutoff := sql.NullTime{Time: time.Now().UTC().Add(-SustainedCreditDuration), Valid: true}
 	_ = s.repo.PromoteSustainedEvents(ctx, creditCutoff)
 	s.deleteLowCreditAndRevoke(ctx, "events", PointCreateEvent, func(q *repository.Queries) ([]uuid.UUID, error) {
-		return q.DeleteSustainedLowCreditEvents(ctx, creditCutoff)
+		return deleteLowCreditEventsAndRecalcRatings(ctx, q, creditCutoff)
 	})
 	_ = s.repo.PromoteSustainedArtists(ctx, creditCutoff)
 	s.deleteLowCreditAndRevoke(ctx, "artists", PointCreateArtist, func(q *repository.Queries) ([]uuid.UUID, error) {
@@ -207,6 +207,43 @@ func (s *CreditService) ProcessSustainedLifecycle(ctx context.Context) error {
 		s.cleanupDeletedRequestsMedia(ctx, expiredRows)
 	}
 	return nil
+}
+
+// deleteLowCreditEventsAndRecalcRatings 는 저신뢰 PENDING 이벤트를 삭제하고,
+// 삭제된 이벤트가 속했던 공연장/출연자의 평점을 남은 이벤트 기준으로 재계산합니다.
+// 재계산하지 않으면 삭제된 이벤트의 평점이 공연장/출연자 평점에 계속 남습니다.
+func deleteLowCreditEventsAndRecalcRatings(ctx context.Context, q *repository.Queries, cutoff sql.NullTime) ([]uuid.UUID, error) {
+	rows, err := q.DeleteSustainedLowCreditEvents(ctx, cutoff)
+	if err != nil {
+		return nil, err
+	}
+	eventIDs := make([]uuid.UUID, 0, len(rows))
+	seenEvents := make(map[uuid.UUID]struct{}, len(rows))
+	venueIDs := make(map[uuid.UUID]struct{})
+	artistIDs := make(map[uuid.UUID]struct{})
+	for _, r := range rows {
+		if _, ok := seenEvents[r.ID]; !ok {
+			seenEvents[r.ID] = struct{}{}
+			eventIDs = append(eventIDs, r.ID)
+		}
+		if r.VenueID.Valid {
+			venueIDs[r.VenueID.UUID] = struct{}{}
+		}
+		if r.ArtistID.Valid {
+			artistIDs[r.ArtistID.UUID] = struct{}{}
+		}
+	}
+	for id := range venueIDs {
+		if err := q.RecalculateVenueRatingFromEvents(ctx, id); err != nil {
+			return nil, err
+		}
+	}
+	for id := range artistIDs {
+		if err := q.RecalculateArtistRatingFromEvents(ctx, id); err != nil {
+			return nil, err
+		}
+	}
+	return eventIDs, nil
 }
 
 // deleteLowCreditAndRevoke 는 투표로 삭제된 PENDING 엔티티의 작성자 포인트를 같은 트랜잭션에서 회수합니다.

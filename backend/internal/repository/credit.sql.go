@@ -74,26 +74,39 @@ func (q *Queries) DeleteSustainedLowCreditArtists(ctx context.Context, lowCredit
 }
 
 const deleteSustainedLowCreditEvents = `-- name: DeleteSustainedLowCreditEvents :many
-DELETE FROM events
-WHERE status = 'PENDING'
-  AND low_credit_since IS NOT NULL
-  AND low_credit_since <= $1
-RETURNING id
+WITH deleted AS (
+    DELETE FROM events
+    WHERE status = 'PENDING'
+      AND low_credit_since IS NOT NULL
+      AND low_credit_since <= $1
+    RETURNING id, venue_id
+)
+SELECT d.id, d.venue_id, ea.artist_id
+FROM deleted d
+LEFT JOIN event_artists ea ON ea.event_id = d.id
 `
 
-func (q *Queries) DeleteSustainedLowCreditEvents(ctx context.Context, lowCreditSince sql.NullTime) ([]uuid.UUID, error) {
+type DeleteSustainedLowCreditEventsRow struct {
+	ID       uuid.UUID
+	VenueID  uuid.NullUUID
+	ArtistID uuid.NullUUID
+}
+
+// 삭제 전 스냅샷 기준으로 venue_id / 참가 아티스트를 함께 반환해 평점 재계산에 사용합니다.
+// (같은 문장의 CTE 밖 SELECT 는 CASCADE 로 지워지기 전의 event_artists 를 봅니다.)
+func (q *Queries) DeleteSustainedLowCreditEvents(ctx context.Context, lowCreditSince sql.NullTime) ([]DeleteSustainedLowCreditEventsRow, error) {
 	rows, err := q.db.QueryContext(ctx, deleteSustainedLowCreditEvents, lowCreditSince)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var items []uuid.UUID
+	var items []DeleteSustainedLowCreditEventsRow
 	for rows.Next() {
-		var id uuid.UUID
-		if err := rows.Scan(&id); err != nil {
+		var i DeleteSustainedLowCreditEventsRow
+		if err := rows.Scan(&i.ID, &i.VenueID, &i.ArtistID); err != nil {
 			return nil, err
 		}
-		items = append(items, id)
+		items = append(items, i)
 	}
 	if err := rows.Close(); err != nil {
 		return nil, err
