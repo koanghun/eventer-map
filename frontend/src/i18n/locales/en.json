@@ -2,7 +2,58 @@
     "header": {
         "title": "Eventer Map",
         "subtitle": "Select a date to see events",
-        "themeToggle": "Toggle theme"
+        "themeToggle": "Toggle theme",
+        "guide": "Guide"
+    },
+    "guide": {
+        "title": "User Guide",
+        "description": "How to use Eventer Map and how the community rules work.",
+        "contact": "Questions? Contact us",
+        "sections": {
+            "basics": {
+                "title": "Getting started",
+                "item1": "Pick a date or range (Today, In a week, In a month) in the date picker to see events on the map and in the list.",
+                "item2": "Search by performer or venue name to see only that performer's or venue's schedule.",
+                "item3": "Tap a map marker or a list item to see details, related links and threads, and share it with others via its share link."
+            },
+            "register": {
+                "title": "Adding events, performers and venues",
+                "item1": "Once logged in, use \"New Event\" to add an event. Title, date and venue are required.",
+                "item2": "If a venue or performer doesn't show up in search, you can add it right from the form.",
+                "item3": "Data added by regular users starts as \"Pending\" and becomes official data after a community vote."
+            },
+            "credit": {
+                "title": "Credit score voting",
+                "item1": "Other users can cast a credit vote (+1 / −1) on pending data. Authors can't vote on their own data.",
+                "item2": "With at least 5 votes and a score of +5 or higher sustained for 24 hours, the data is promoted to official.",
+                "item3": "If the score stays at −5 or lower for 24 hours, the data is deleted automatically.",
+                "item4": "While pending, only the author and admins can edit or delete it."
+            },
+            "modRequest": {
+                "title": "Modification requests for official data",
+                "item1": "Official data can't be edited directly. Submit a \"modification request\" with your changes and a reason.",
+                "item2": "With at least 5 votes, a request is applied immediately when its trust score reaches +5, and removed at −5 or lower.",
+                "item3": "Requests that aren't decided within 7 days expire automatically."
+            },
+            "personal": {
+                "title": "Saved, going and following",
+                "item1": "Check (save) an event or mark yourself as attending to collect it under \"My events shortcuts\".",
+                "item2": "Follow performers to see their schedules in the Following tab and get notified by the bell when a new event is added.",
+                "item3": "Share goods info, entry tips or reviews in an event's threads, and recommend other people's posts."
+            },
+            "points": {
+                "title": "Levels and UO",
+                "item1": "Adding events, performers or venues, submitting modification requests, writing threads, attending and voting all earn the same amount of EXP and UO.",
+                "item2": "EXP raises your level, which is shown on your profile.",
+                "item3": "Snap UO on an approved event to make its icon glow orange and show it on the map first, regardless of the search date (10 minutes per UO).",
+                "item4": "If your data is deleted or you undo an action, the EXP and UO you earned are taken back."
+            },
+            "rules": {
+                "title": "Community rules",
+                "item1": "False, duplicate or inappropriate content gets filtered out by community votes. Please submit accurate information.",
+                "item2": "Accounts that violate the policy are suspended and can no longer add, edit, delete, vote or submit modification requests."
+            }
+        }
     },
     "notifications": {
         "ariaLabel": "New event notifications",
@@ -96,6 +147,7 @@
     },
     "errors": {
         "api": {
+            "DB_UNAVAILABLE": "Server error! If this persists, please contact the administrator.",
             "REAUTH_REQUIRED": "Identity verification is required. Please re-authenticate.",
             "INVALID_CURRENT_PASSWORD": "The current password is incorrect.",
             "USER_EXISTS": "This email is already registered.",

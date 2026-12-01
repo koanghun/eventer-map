@@ -76,7 +76,8 @@ aws_cli() { # aws_cli <workdir-to-mount> args...
     local extra=()
     [ -d "$HOME/.aws" ] && extra+=(-v "$HOME/.aws:/root/.aws:ro")
     # Pass credential variable *names* only so values never appear in the process list.
-    docker run --rm -i \
+    # Named so a Container Manager "stopped unexpectedly" alert identifies the failing S3 call.
+    docker run --rm -i --name "pg-backup-aws-${2:-cli}-$$-$RANDOM" \
       -e AWS_ACCESS_KEY_ID -e AWS_SECRET_ACCESS_KEY -e AWS_SESSION_TOKEN -e AWS_PROFILE \
       -e AWS_REGION="$AWS_REGION" ${extra[@]+"${extra[@]}"} \
       -v "$mount:$mount" -w "$mount" \
@@ -326,7 +327,7 @@ cmd_drill_pitr() {
   install -d -o 999 -g 999 -m 700 "$root/18/docker"
 
   log "fetching LATEST base backup..."
-  docker run --rm --env-file "$envf" -u postgres -v "$root:/var/lib/postgresql" \
+  docker run --rm --name "pitr-fetch-$$" --env-file "$envf" -u postgres -v "$root:/var/lib/postgresql" \
     --entrypoint wal-g "$image" backup-fetch /var/lib/postgresql/18/docker LATEST
   install -o 999 -g 999 -m 600 /dev/null "$root/18/docker/recovery.signal"
 

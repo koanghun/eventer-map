@@ -238,10 +238,19 @@ CloudFront는 기본적으로 `*.cloudfront.net` 주소만 가지므로, 공유 
 | compose 폴더 | NAS `/volume2/docker/eventer-postgres/` (`compose.yml`, `Dockerfile`, `walg.env`, `data/`) — 원본: `infra/nas/postgres/` |
 | 데이터 | `/volume2/docker/eventer-postgres/data` ➔ 컨테이너 `/var/lib/postgresql` (실제 PGDATA `18/docker`) |
 | 백업 스크립트 | NAS `/volume2/scripts/pg-backup.sh` + `pg-backup.env` (root 전용 600) + `bin/age` — 원본: `scripts/pg-backup.sh` |
+| AWS CLI (NAS) | `/volume2/scripts/aws-cli` (v2 x86_64, 볼륨에 설치해 DSM 업데이트와 무관) — `pg-backup.env`의 `PATH=/volume2/scripts/aws-cli/bin:$PATH`로 사용 |
 | AWS 스택 | `eventer-map-db-backup` (`backend/db-backup.yaml`, `make setup-db-backup`, CI/CD 대상 아님) |
 | 덤프 버킷 | `eventer-map-db-backups-<계정>-ap-northeast-1` — Object Lock 30일(GOVERNANCE), 버전 관리 |
 | WAL 버킷 | `eventer-map-db-wal-<계정>-ap-northeast-1` — 버전 관리, 35일 만료 (Object Lock 없음: WAL-G SDK가 체크섬 헤더 미지원) |
 | NAS IAM 사용자 | `eventer-map-db-backup-writer` — 덤프 버킷 `PutObject`만, WAL 버킷 Put/Get/List만. **어느 버킷도 삭제 불가** |
+
+> ℹ️ **NAS에는 AWS CLI를 직접 설치합니다**: `aws`가 PATH에 없으면 `pg-backup.sh`는 S3 호출마다 `amazon/aws-cli` 일회용 컨테이너(`pg-backup-aws-<작업>-…`)를 띄웁니다. 정상 종료(exit 0)여도 Container Manager가 "예기치 않게 중지" 알림을 보내 실제 `eventer-postgres` 장애 알림이 묻히므로, 이 알림을 끄지 말고 아래처럼 설치합니다(NAS, root).
+> ```bash
+> cd /volume2/scripts/tmp && curl -fsSLo awscli.zip https://awscli.amazonaws.com/awscli-exe-linux-x86_64-2.17.0.zip
+> 7z x -y awscli.zip >/dev/null && ./aws/install -i /volume2/scripts/aws-cli -b /volume2/scripts/aws-cli/bin && rm -rf aws awscli.zip
+> echo 'PATH=/volume2/scripts/aws-cli/bin:$PATH' >> /volume2/scripts/pg-backup.env
+> ```
+> 확인: `pg-backup.sh backup` 후 `docker events --since 10m --until "$(date -u +%FT%TZ)" --filter event=die`에 `pg-backup-aws-*`가 없어야 합니다. 업그레이드는 버전만 바꿔 `./aws/install ... --update`.
 
 > ⚠️ **`postgres:latest` 금지**: 18부터 데이터 경로가 `/var/lib/postgresql/<메이저>/docker`라서, 메이저 버전이 바뀐 이미지로 재생성하면 기존 데이터 옆에 **빈 클러스터가 새로 기동**됩니다. 메이저 업그레이드는 `pg_upgrade`로 별도 진행합니다.
 

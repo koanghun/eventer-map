@@ -65,7 +65,10 @@ AXIOS_INSTANCE.interceptors.response.use(
     } else if (status === 404) {
       // Silently ignore 404s — handled by individual components
     } else if (status && status >= 500) {
-      if (isVenueSearchRequest) {
+      const localized = getLocalizedApiError(error);
+      if (localized) {
+        toast.error(localized);
+      } else if (isVenueSearchRequest) {
         toast.error(i18n.t('errors.venueSearchServerError', 'A server error occurred while searching for venues. Please try again later.'));
       } else if (isArtistSearchRequest) {
         toast.error(i18n.t('errors.artistSearchServerError', 'A server error occurred while searching for performers. Please try again later.'));

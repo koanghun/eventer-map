@@ -10,8 +10,9 @@ import { ArtistNotificationBell } from './components/common/ArtistNotificationBe
 import DailyVisitCounter from './components/common/DailyVisitCounter';
 import ContactLinks from './components/common/ContactLinks';
 import AuthPanel from './components/auth/AuthPanel';
+import GuideDialog from './components/common/GuideDialog';
 import { useLocation, useNavigate, Routes, Route } from 'react-router-dom';
-import { Sun, Moon, Map as MapIcon, Loader2, LogIn } from 'lucide-react';
+import { Sun, Moon, Map as MapIcon, Loader2, LogIn, CircleHelp } from 'lucide-react';
 import { Button } from './components/ui/button';
 import { Popover, PopoverContent, PopoverTrigger } from './components/ui/popover';
 
@@ -30,6 +31,7 @@ export default function AppContent() {
     const { language, changeLanguage } = useLanguage();
     const { isAuthenticated, isLoading } = useAuth();
     const [isAuthPanelOpen, setIsAuthPanelOpen] = useState(false);
+    const [isGuideOpen, setIsGuideOpen] = useState(false);
 
     const apiKey = process.env.REACT_APP_GOOGLE_MAPS_API_KEY || '';
     const seoTitle = t('seo.title') || 'Eventer Map';
@@ -74,6 +76,17 @@ export default function AppContent() {
                     </div>
 
                     <div className="md:flex-1 shrink-0 flex items-center justify-end gap-1 md:gap-3">
+                        <Button
+                            variant="ghost"
+                            size="icon"
+                            className="rounded-full w-9 h-9"
+                            title={t('header.guide')}
+                            aria-label={t('header.guide')}
+                            onClick={() => setIsGuideOpen(true)}
+                        >
+                            <CircleHelp className="w-5 h-5" />
+                        </Button>
+
                         <select
                             value={language}
                             onChange={(e) => changeLanguage(e.target.value as 'ko' | 'ja' | 'en' | 'zh')}
@@ -121,6 +134,8 @@ export default function AppContent() {
                         )}
                     </div>
                 </header>
+
+                <GuideDialog open={isGuideOpen} onOpenChange={setIsGuideOpen} />
 
                 <Routes>
                     <Route path="/" element={<MapPage />} />

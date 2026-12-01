@@ -87,6 +87,9 @@ func main() {
 		// 7. Wrap with Middlewares
 		h = mux
 		h = middleware.AuthMiddleware(h)
+		if db != nil {
+			h = middleware.DBUnavailable(db)(h)
+		}
 		h = middleware.CORS(h)
 		h = middleware.Logger(h)
 	}
