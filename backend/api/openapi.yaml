@@ -1713,6 +1713,48 @@ paths:
           description: 평점 삭제 성공
         "401":
           description: 인증 필요
+  /events/{eventId}/ultra-orange:
+    post:
+      tags:
+        - Events
+      summary: UO 꺾기 (이벤트 응원)
+      description: |
+        보유한 UO(울트라 오렌지)를 소모해 이벤트를 응원합니다. 효과 중에는 개수가 누적되고 1개당 10분씩 만료가 연장되며,
+        만료 후에는 새로 시작합니다. 효과 중인 이벤트는 지도에서 검색 기간과 무관하게(참가한 이벤트 조회 제외) 표시되고
+        다른 이벤트보다 우선 표시됩니다. 승인(APPROVED)된 진행 전·진행 중 이벤트에만 사용할 수 있습니다.
+      operationId: postEventsEventIdUltraOrange
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: path
+          name: eventId
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UltraOrangeInput"
+      responses:
+        "200":
+          description: 울트라 오렌지 사용 성공
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UltraOrangeResult"
+        "400":
+          description: 잘못된 개수
+        "401":
+          description: 인증 필요
+        "403":
+          description: 정지된 유저
+        "404":
+          description: 이벤트를 찾을 수 없음
+        "409":
+          description: "보유량 부족 (INSUFFICIENT_ULTRA_ORANGE), 승인 전 이벤트 (EVENT_NOT_APPROVED) 또는 이미 종료된 이벤트 (EVENT_ALREADY_ENDED)"
   /events/{eventId}/threads:
     get:
       tags:
@@ -2076,6 +2118,15 @@ components:
           type: string
           format: uri
           description: 출연자 중 가장 평점이 높은 대표 출연자 프로필 이미지 URL
+        ultraOrangeCount:
+          type: integer
+          minimum: 0
+          description: 효과 중인 울트라 오렌지 누적 개수 (효과가 없으면 0)
+        ultraOrangeExpiresAt:
+          type: string
+          format: date-time
+          nullable: true
+          description: 울트라 오렌지 효과 만료 시각 (효과가 없으면 null)
         status:
           type: string
           enum: [PENDING, APPROVED, REJECTED]
@@ -2166,6 +2217,15 @@ components:
         attendeeCount:
           type: integer
           description: 이벤트 참가자 수 (status=2)
+        ultraOrangeCount:
+          type: integer
+          minimum: 0
+          description: 효과 중인 울트라 오렌지 누적 개수 (효과가 없으면 0)
+        ultraOrangeExpiresAt:
+          type: string
+          format: date-time
+          nullable: true
+          description: 울트라 오렌지 효과 만료 시각 (효과가 없으면 null)
         status:
           type: string
           enum: [PENDING, APPROVED, REJECTED]
@@ -2222,6 +2282,38 @@ components:
           items:
             type: string
             format: uri
+    UltraOrangeInput:
+      type: object
+      required:
+        - amount
+      properties:
+        amount:
+          type: integer
+          minimum: 1
+          maximum: 100
+          description: 꺾을 울트라 오렌지 개수
+    UltraOrangeResult:
+      type: object
+      required:
+        - eventId
+        - ultraOrangeCount
+        - ultraOrangeExpiresAt
+        - remainingUltraOranges
+      properties:
+        eventId:
+          type: string
+          format: uuid
+        ultraOrangeCount:
+          type: integer
+          minimum: 1
+          description: 사용 후 효과 중인 누적 개수
+        ultraOrangeExpiresAt:
+          type: string
+          format: date-time
+          description: 사용 후 효과 만료 시각
+        remainingUltraOranges:
+          type: integer
+          description: 사용 후 남은 보유량
     RatingInput:
       type: object
       required:
@@ -2496,8 +2588,7 @@ components:
           description: 다음 레벨 도달에 필요한 누적 경험치
         tokens:
           type: integer
-          minimum: 0
-          description: 보유 토큰 (소모 가능)
+          description: "보유 UO (소모 가능, 필드명은 호환을 위해 tokens 유지). 이미 소모한 양이 회수되면 음수(빚)일 수 있음"
 
     UpdateProfileRequest:
       type: object

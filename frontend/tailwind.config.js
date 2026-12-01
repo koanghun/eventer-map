@@ -1,6 +1,7 @@
 /** @type {import('tailwindcss').Config} */
 module.exports = {
-  darkMode: ["class"],
+  // ThemeContext가 <html data-theme="dark">로 테마를 지정하므로 dark: 변형도 이 속성을 기준으로 한다
+  darkMode: ["selector", '[data-theme="dark"]'],
   content: [
     './src/**/*.{js,jsx,ts,tsx}',
   ],

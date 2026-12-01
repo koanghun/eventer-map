@@ -27,6 +27,8 @@ import type {
   GetEventsParams,
   PutEventsEventIdActionBody,
   RatingInput,
+  UltraOrangeInput,
+  UltraOrangeResult,
   UserProfile
 } from '.././model'
 import { customInstance } from '../../../lib/axios';
@@ -727,6 +729,68 @@ export const useDeleteEventsEventIdRate = <TError = void,
       > => {
 
       const mutationOptions = getDeleteEventsEventIdRateMutationOptions(options);
+
+      return useMutation(mutationOptions);
+    }
+    /**
+ * 보유한 UO(울트라 오렌지)를 소모해 이벤트를 응원합니다. 효과 중에는 개수가 누적되고 1개당 10분씩 만료가 연장되며,
+만료 후에는 새로 시작합니다. 효과 중인 이벤트는 지도에서 검색 기간과 무관하게(참가한 이벤트 조회 제외) 표시되고
+다른 이벤트보다 우선 표시됩니다. 승인(APPROVED)된 진행 전·진행 중 이벤트에만 사용할 수 있습니다.
+
+ * @summary UO 꺾기 (이벤트 응원)
+ */
+export const postEventsEventIdUltraOrange = (
+    eventId: string,
+    ultraOrangeInput: UltraOrangeInput,
+ options?: SecondParameter<typeof customInstance>,) => {
+      
+      
+      return customInstance<UltraOrangeResult>(
+      {url: `/events/${eventId}/ultra-orange`, method: 'POST',
+      headers: {'Content-Type': 'application/json', },
+      data: ultraOrangeInput
+    },
+      options);
+    }
+  
+
+
+export const getPostEventsEventIdUltraOrangeMutationOptions = <TError = void,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof postEventsEventIdUltraOrange>>, TError,{eventId: string;data: UltraOrangeInput}, TContext>, request?: SecondParameter<typeof customInstance>}
+): UseMutationOptions<Awaited<ReturnType<typeof postEventsEventIdUltraOrange>>, TError,{eventId: string;data: UltraOrangeInput}, TContext> => {
+const {mutation: mutationOptions, request: requestOptions} = options ?? {};
+
+      
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof postEventsEventIdUltraOrange>>, {eventId: string;data: UltraOrangeInput}> = (props) => {
+          const {eventId,data} = props ?? {};
+
+          return  postEventsEventIdUltraOrange(eventId,data,requestOptions)
+        }
+
+        
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type PostEventsEventIdUltraOrangeMutationResult = NonNullable<Awaited<ReturnType<typeof postEventsEventIdUltraOrange>>>
+    export type PostEventsEventIdUltraOrangeMutationBody = UltraOrangeInput
+    export type PostEventsEventIdUltraOrangeMutationError = void
+
+    /**
+ * @summary UO 꺾기 (이벤트 응원)
+ */
+export const usePostEventsEventIdUltraOrange = <TError = void,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof postEventsEventIdUltraOrange>>, TError,{eventId: string;data: UltraOrangeInput}, TContext>, request?: SecondParameter<typeof customInstance>}
+): UseMutationResult<
+        Awaited<ReturnType<typeof postEventsEventIdUltraOrange>>,
+        TError,
+        {eventId: string;data: UltraOrangeInput},
+        TContext
+      > => {
+
+      const mutationOptions = getPostEventsEventIdUltraOrangeMutationOptions(options);
 
       return useMutation(mutationOptions);
     }

@@ -86,3 +86,58 @@
     font-size: 16px !important;
   }
 }
+
+/* UO(울트라 오렌지) 케미컬 라이트: 평소에는 은은한 발광, 꺾으면 크게 번쩍임 */
+.uo-idle-glow {
+  filter: brightness(1.12) saturate(1.15) drop-shadow(0 0 3px rgba(255, 150, 0, 0.95)) drop-shadow(0 0 9px rgba(255, 190, 90, 0.6));
+}
+
+.uo-snap {
+  animation: uo-snap 1100ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.uo-burst {
+  background: radial-gradient(circle, rgba(255, 244, 222, 0.95) 0%, rgba(255, 179, 71, 0.85) 30%, rgba(255, 138, 0, 0.45) 55%, rgba(255, 106, 0, 0) 72%);
+  animation: uo-burst 1100ms ease-out forwards;
+}
+
+.uo-button-flash {
+  animation: uo-button-flash 1100ms ease-out;
+}
+
+/* 꺼진 UO: 마우스를 올리면 살짝 휘어 '꺾을 수 있음'을 암시 */
+.uo-unlit {
+  transition: transform 250ms ease;
+}
+
+.group:hover .uo-unlit,
+.group:focus-visible .uo-unlit {
+  transform: rotate(-12deg) scale(1.06);
+}
+
+@keyframes uo-snap {
+  0% { transform: rotate(0deg) scale(1); filter: drop-shadow(0 0 0 rgba(255, 138, 0, 0)); }
+  18% { transform: rotate(-22deg) scale(1.3); filter: brightness(1.6) drop-shadow(0 0 10px #ffb347) drop-shadow(0 0 20px #ff8a00); }
+  45% { transform: rotate(10deg) scale(1.15); filter: brightness(1.4) drop-shadow(0 0 8px #ffb347) drop-shadow(0 0 16px #ff8a00); }
+  100% { transform: rotate(0deg) scale(1); filter: brightness(1.12) saturate(1.15) drop-shadow(0 0 3px rgba(255, 150, 0, 0.95)) drop-shadow(0 0 9px rgba(255, 190, 90, 0.6)); }
+}
+
+@keyframes uo-burst {
+  0% { transform: scale(0.3); opacity: 1; }
+  60% { opacity: 0.7; }
+  100% { transform: scale(4.5); opacity: 0; }
+}
+
+@keyframes uo-button-flash {
+  0% { box-shadow: 0 0 14px rgba(255, 138, 0, 0.35); }
+  20% { box-shadow: 0 0 28px 10px rgba(255, 138, 0, 0.75), inset 0 0 18px rgba(255, 179, 71, 0.6); }
+  100% { box-shadow: 0 0 14px rgba(255, 138, 0, 0.35); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .uo-snap,
+  .uo-burst,
+  .uo-button-flash {
+    animation-duration: 1ms;
+  }
+}

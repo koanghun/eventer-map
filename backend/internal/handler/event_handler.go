@@ -58,6 +58,17 @@ func extractEventDateAndTimes(opening sql.NullTime, start, end time.Time) (*stri
 	return dateStr, openingPtr, startPtr, endPtr
 }
 
+// activeUltraOrange 는 효과 중일 때만 울트라 오렌지 개수와 만료 시각을 반환합니다.
+func activeUltraOrange(count int32, expiresAt sql.NullTime, now time.Time) (*int, *time.Time) {
+	if count <= 0 || !expiresAt.Valid || !expiresAt.Time.After(now) {
+		zero := 0
+		return &zero, nil
+	}
+	c := int(count)
+	t := expiresAt.Time
+	return &c, &t
+}
+
 func mapEventDetailToResponse(detail *service.EventDetail) Event {
 	e := detail.Event
 	id := openapi_types.UUID(e.ID)
@@ -93,6 +104,7 @@ func mapEventDetailToResponse(detail *service.EventDetail) Event {
 
 	creditScore := int(e.CreditScore)
 	creditCount := int(e.CreditCount)
+	ultraOrangeCount, ultraOrangeExpiresAt := activeUltraOrange(e.UltraOrangeCount, e.UltraOrangeExpiresAt, time.Now())
 
 	return Event{
 		Id:              &id,
@@ -114,6 +126,9 @@ func mapEventDetailToResponse(detail *service.EventDetail) Event {
 		CreditCount:     &creditCount,
 		HighCreditSince: nullableTimePtr(e.HighCreditSince),
 		LowCreditSince:  nullableTimePtr(e.LowCreditSince),
+
+		UltraOrangeCount:     ultraOrangeCount,
+		UltraOrangeExpiresAt: ultraOrangeExpiresAt,
 	}
 }
 
@@ -123,6 +138,7 @@ func mapListEventRowToSummary(row repository.ListEventsRow) EventSummary {
 	dateStr, _, startTime, endTime := extractEventDateAndTimes(sql.NullTime{}, row.StartTime, row.EndTime)
 	attendeeCount := int(row.AttendeeCount)
 	status := EventSummaryStatus(row.Status)
+	ultraOrangeCount, ultraOrangeExpiresAt := activeUltraOrange(row.UltraOrangeCount, row.UltraOrangeExpiresAt, time.Now())
 
 	var lat, lng *float64
 	if row.VenueID.Valid {
@@ -147,6 +163,8 @@ func mapListEventRowToSummary(row repository.ListEventsRow) EventSummary {
 		TopArtistName:            nullableStringPtr(row.TopArtistName),
 		TopArtistProfileImageUrl: nullableStringPtr(row.TopArtistProfileImageUrl),
 		Status:                   &status,
+		UltraOrangeCount:         ultraOrangeCount,
+		UltraOrangeExpiresAt:     ultraOrangeExpiresAt,
 	}
 }
 
@@ -614,4 +632,47 @@ func (s *Server) GetEventsEventIdAttendees(w http.ResponseWriter, r *http.Reques
 		response = append(response, mapUserProfileSummary(a.ID, a.DisplayName, a.CreatedAt))
 	}
 	RespondJSON(w, http.StatusOK, response)
+}
+
+// PostEventsEventIdUltraOrange implements the POST /events/{eventId}/ultra-orange endpoint
+func (s *Server) PostEventsEventIdUltraOrange(w http.ResponseWriter, r *http.Request, eventId openapi_types.UUID) {
+	userID, ok := requireUserID(w, r)
+	if !ok {
+		return
+	}
+
+	var body UltraOrangeInput
+	if err := ParseJSON(r, &body); err != nil || body.Amount < 1 || body.Amount > int(service.MaxUltraOrangePerUse) {
+		RespondError(w, http.StatusBadRequest, "amount must be between 1 and 100")
+		return
+	}
+
+	result, err := s.services.Event.UseUltraOrange(r.Context(), userID, uuid.UUID(eventId), int32(body.Amount))
+	if err != nil {
+		switch {
+		case errors.Is(err, service.ErrInvalidUltraOrangeAmount):
+			RespondError(w, http.StatusBadRequest, err.Error())
+		case errors.Is(err, service.ErrUserBanned):
+			RespondError(w, http.StatusForbidden, "User is banned")
+		case errors.Is(err, sql.ErrNoRows):
+			RespondError(w, http.StatusNotFound, "Event not found")
+		case errors.Is(err, service.ErrInsufficientUltraOrange):
+			RespondErrorCode(w, http.StatusConflict, "INSUFFICIENT_ULTRA_ORANGE", err.Error())
+		case errors.Is(err, service.ErrEventAlreadyEnded):
+			RespondErrorCode(w, http.StatusConflict, "EVENT_ALREADY_ENDED", err.Error())
+		case errors.Is(err, service.ErrEventNotApproved):
+			RespondErrorCode(w, http.StatusConflict, "EVENT_NOT_APPROVED", err.Error())
+		default:
+			log.Printf("[PostEventsEventIdUltraOrange] UseUltraOrange error (userID=%s, eventID=%s): %v", userID, eventId, err)
+			RespondError(w, http.StatusInternalServerError, "Failed to use ultra orange")
+		}
+		return
+	}
+
+	RespondJSON(w, http.StatusOK, UltraOrangeResult{
+		EventId:               eventId,
+		UltraOrangeCount:      int(result.Count),
+		UltraOrangeExpiresAt:  result.ExpiresAt,
+		RemainingUltraOranges: int(result.Remaining),
+	})
 }

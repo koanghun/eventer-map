@@ -85,6 +85,8 @@ export * from './resendVerificationRequest';
 export * from './signupRequest';
 export * from './threadRecommendResult';
 export * from './tokenResponse';
+export * from './ultraOrangeInput';
+export * from './ultraOrangeResult';
 export * from './updatePasswordRequest';
 export * from './updateProfileRequest';
 export * from './userEventAction';

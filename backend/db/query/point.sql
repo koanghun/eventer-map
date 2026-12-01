@@ -14,7 +14,7 @@ WHERE u.id = i.user_id;
 
 -- name: RevokeUserPoints :execrows
 -- 대상의 지급 내역을 지우고 잔액을 회수합니다. user_id가 NULL이면 대상 기준 전체 회수(콘텐츠 삭제).
--- 이미 소모한 토큰은 0 아래로 내려가지 않습니다.
+-- 이미 소모한 울트라 오렌지(tokens)는 음수 잔액(빚)으로 남아 다음 지급분에서 차감됩니다.
 WITH removed AS (
     DELETE FROM user_point_ledger l
     WHERE l.action = @action
@@ -28,6 +28,12 @@ WITH removed AS (
 )
 UPDATE users u
 SET experience = GREATEST(u.experience - t.exp_total, 0),
-    tokens = GREATEST(u.tokens - t.token_total, 0)
+    tokens = u.tokens - t.token_total
 FROM totals t
 WHERE u.id = t.user_id;
+
+-- name: SpendUserTokens :execrows
+-- 잔액이 충분할 때만 울트라 오렌지(tokens)를 차감합니다. 잔액 부족이면 0을 반환합니다.
+UPDATE users
+SET tokens = tokens - sqlc.arg('amount')::int
+WHERE id = sqlc.arg('user_id') AND tokens >= sqlc.arg('amount')::int;

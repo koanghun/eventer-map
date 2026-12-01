@@ -46,10 +46,7 @@ export interface UserProfile {
   nextLevelExperience?: number;
   /** 사용자 권한 */
   role?: UserProfileRole;
-  /**
-   * 보유 토큰 (소모 가능)
-   * @minimum 0
-   */
+  /** 보유 UO (소모 가능, 필드명은 호환을 위해 tokens 유지). 이미 소모한 양이 회수되면 음수(빚)일 수 있음 */
   tokens?: number;
   /**
    * 연동된 X 사용자 핸들

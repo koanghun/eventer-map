@@ -29,11 +29,42 @@ func (q *Queries) AddArtistToEvent(ctx context.Context, arg AddArtistToEventPara
 	return err
 }
 
+const addEventUltraOrange = `-- name: AddEventUltraOrange :one
+UPDATE events
+SET ultra_orange_count = CASE
+        WHEN ultra_orange_expires_at > NOW() THEN ultra_orange_count + $1::int
+        ELSE $1::int
+    END,
+    ultra_orange_expires_at = GREATEST(COALESCE(ultra_orange_expires_at, NOW()), NOW())
+        + make_interval(mins => $2::int)
+WHERE id = $3
+RETURNING ultra_orange_count, ultra_orange_expires_at
+`
+
+type AddEventUltraOrangeParams struct {
+	Amount          int32
+	DurationMinutes int32
+	ID              uuid.UUID
+}
+
+type AddEventUltraOrangeRow struct {
+	UltraOrangeCount     int32
+	UltraOrangeExpiresAt sql.NullTime
+}
+
+// 효과 중이면 개수를 누적하고 만료를 duration_minutes만큼 연장, 만료됐으면 새로 시작합니다.
+func (q *Queries) AddEventUltraOrange(ctx context.Context, arg AddEventUltraOrangeParams) (AddEventUltraOrangeRow, error) {
+	row := q.db.QueryRowContext(ctx, addEventUltraOrange, arg.Amount, arg.DurationMinutes, arg.ID)
+	var i AddEventUltraOrangeRow
+	err := row.Scan(&i.UltraOrangeCount, &i.UltraOrangeExpiresAt)
+	return i, err
+}
+
 const approveEvent = `-- name: ApproveEvent :one
 UPDATE events
 SET status = 'APPROVED', high_credit_since = NULL, low_credit_since = NULL, updated_at = NOW()
 WHERE id = $1
-RETURNING id, title, venue_id, opening_time, start_time, end_time, related_links, rating_sum, rating_count, status, author_id, created_at, updated_at, credit_score, credit_count, high_credit_since, low_credit_since
+RETURNING id, title, venue_id, opening_time, start_time, end_time, related_links, rating_sum, rating_count, status, author_id, created_at, updated_at, credit_score, credit_count, high_credit_since, low_credit_since, ultra_orange_count, ultra_orange_expires_at
 `
 
 func (q *Queries) ApproveEvent(ctx context.Context, id uuid.UUID) (Event, error) {
@@ -57,6 +88,8 @@ func (q *Queries) ApproveEvent(ctx context.Context, id uuid.UUID) (Event, error)
 		&i.CreditCount,
 		&i.HighCreditSince,
 		&i.LowCreditSince,
+		&i.UltraOrangeCount,
+		&i.UltraOrangeExpiresAt,
 	)
 	return i, err
 }
@@ -86,7 +119,7 @@ func (q *Queries) CountEventAttendees(ctx context.Context, eventID uuid.UUID) (i
 const createEvent = `-- name: CreateEvent :one
 INSERT INTO events (title, venue_id, opening_time, start_time, end_time, related_links, status, author_id)
 VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
-RETURNING id, title, venue_id, opening_time, start_time, end_time, related_links, rating_sum, rating_count, status, author_id, created_at, updated_at, credit_score, credit_count, high_credit_since, low_credit_since
+RETURNING id, title, venue_id, opening_time, start_time, end_time, related_links, rating_sum, rating_count, status, author_id, created_at, updated_at, credit_score, credit_count, high_credit_since, low_credit_since, ultra_orange_count, ultra_orange_expires_at
 `
 
 type CreateEventParams struct {
@@ -130,6 +163,8 @@ func (q *Queries) CreateEvent(ctx context.Context, arg CreateEventParams) (Event
 		&i.CreditCount,
 		&i.HighCreditSince,
 		&i.LowCreditSince,
+		&i.UltraOrangeCount,
+		&i.UltraOrangeExpiresAt,
 	)
 	return i, err
 }
@@ -228,7 +263,7 @@ func (q *Queries) GetArtistsForEvent(ctx context.Context, eventID uuid.UUID) ([]
 }
 
 const getEvent = `-- name: GetEvent :one
-SELECT id, title, venue_id, opening_time, start_time, end_time, related_links, rating_sum, rating_count, status, author_id, created_at, updated_at, credit_score, credit_count, high_credit_since, low_credit_since FROM events
+SELECT id, title, venue_id, opening_time, start_time, end_time, related_links, rating_sum, rating_count, status, author_id, created_at, updated_at, credit_score, credit_count, high_credit_since, low_credit_since, ultra_orange_count, ultra_orange_expires_at FROM events
 WHERE id = $1 LIMIT 1
 `
 
@@ -253,6 +288,8 @@ func (q *Queries) GetEvent(ctx context.Context, id uuid.UUID) (Event, error) {
 		&i.CreditCount,
 		&i.HighCreditSince,
 		&i.LowCreditSince,
+		&i.UltraOrangeCount,
+		&i.UltraOrangeExpiresAt,
 	)
 	return i, err
 }
@@ -319,7 +356,7 @@ func (q *Queries) GetEventAttendees(ctx context.Context, arg GetEventAttendeesPa
 }
 
 const getEventForUpdate = `-- name: GetEventForUpdate :one
-SELECT id, title, venue_id, opening_time, start_time, end_time, related_links, rating_sum, rating_count, status, author_id, created_at, updated_at, credit_score, credit_count, high_credit_since, low_credit_since FROM events
+SELECT id, title, venue_id, opening_time, start_time, end_time, related_links, rating_sum, rating_count, status, author_id, created_at, updated_at, credit_score, credit_count, high_credit_since, low_credit_since, ultra_orange_count, ultra_orange_expires_at FROM events
 WHERE id = $1 FOR UPDATE LIMIT 1
 `
 
@@ -344,6 +381,8 @@ func (q *Queries) GetEventForUpdate(ctx context.Context, id uuid.UUID) (Event, e
 		&i.CreditCount,
 		&i.HighCreditSince,
 		&i.LowCreditSince,
+		&i.UltraOrangeCount,
+		&i.UltraOrangeExpiresAt,
 	)
 	return i, err
 }
@@ -396,7 +435,9 @@ WITH ranked_events AS (
         e.rating_sum,
         e.rating_count,
         (SELECT COUNT(*)::int FROM event_user_actions eua WHERE eua.event_id = e.id AND eua.status = 2)::int AS attendee_count,
-        e.status
+        e.status,
+        (CASE WHEN e.ultra_orange_expires_at > NOW() THEN e.ultra_orange_count ELSE 0 END)::int AS active_ultra_orange_count,
+        e.ultra_orange_expires_at
     FROM events e
     LEFT JOIN venues v ON e.venue_id = v.id
     WHERE
@@ -404,15 +445,21 @@ WITH ranked_events AS (
         AND ($2::double precision IS NULL OR v.latitude <= $2)
         AND ($3::double precision IS NULL OR v.longitude >= $3)
         AND ($4::double precision IS NULL OR v.longitude <= $4)
-        AND ($5::timestamptz IS NULL OR e.end_time >= $5)
-        AND ($6::timestamptz IS NULL OR e.start_time <= $6)
+        AND (
+            (
+                ($5::timestamptz IS NULL OR e.end_time >= $5)
+                AND ($6::timestamptz IS NULL OR e.start_time <= $6)
+            )
+            -- 울트라 오렌지 효과 중인 이벤트는 검색 기간과 무관하게 표시 (종료 전까지)
+            OR (e.ultra_orange_expires_at > NOW() AND e.end_time >= NOW())
+        )
         AND ($7::uuid IS NULL OR e.venue_id = $7)
         AND ($8::uuid IS NULL OR EXISTS (
             SELECT 1 FROM event_artists ea
             WHERE ea.event_id = e.id AND ea.artist_id = $8
         ))
         AND ($9::varchar IS NULL OR e.status = $9)
-    ORDER BY attendee_count DESC, e.start_time ASC, e.id ASC
+    ORDER BY active_ultra_orange_count DESC, attendee_count DESC, e.start_time ASC, e.id ASC
     LIMIT $10
 )
 SELECT
@@ -428,6 +475,8 @@ SELECT
     re.rating_count,
     re.attendee_count,
     re.status,
+    re.active_ultra_orange_count AS ultra_orange_count,
+    re.ultra_orange_expires_at,
     COALESCE(ta.official_name, '')::varchar AS top_artist_name,
     COALESCE(ta.profile_image_url, '')::varchar AS top_artist_profile_image_url
 FROM ranked_events re
@@ -445,7 +494,7 @@ LEFT JOIN LATERAL (
         a.official_name ASC
     LIMIT 1
 ) ta ON true
-ORDER BY re.attendee_count DESC, re.start_time ASC, re.id ASC
+ORDER BY re.active_ultra_orange_count DESC, re.attendee_count DESC, re.start_time ASC, re.id ASC
 `
 
 type ListEventsParams struct {
@@ -474,6 +523,8 @@ type ListEventsRow struct {
 	RatingCount              int32
 	AttendeeCount            int32
 	Status                   string
+	UltraOrangeCount         int32
+	UltraOrangeExpiresAt     sql.NullTime
 	TopArtistName            string
 	TopArtistProfileImageUrl string
 }
@@ -511,6 +562,8 @@ func (q *Queries) ListEvents(ctx context.Context, arg ListEventsParams) ([]ListE
 			&i.RatingCount,
 			&i.AttendeeCount,
 			&i.Status,
+			&i.UltraOrangeCount,
+			&i.UltraOrangeExpiresAt,
 			&i.TopArtistName,
 			&i.TopArtistProfileImageUrl,
 		); err != nil {
@@ -529,13 +582,19 @@ func (q *Queries) ListEvents(ctx context.Context, arg ListEventsParams) ([]ListE
 
 const listEventsByArtist = `-- name: ListEventsByArtist :many
 WITH artist_events AS MATERIALIZED (
-    SELECT e.id, e.title, e.venue_id, e.start_time, e.end_time, e.rating_sum, e.rating_count, e.status
+    SELECT e.id, e.title, e.venue_id, e.start_time, e.end_time, e.rating_sum, e.rating_count, e.status, e.ultra_orange_count, e.ultra_orange_expires_at
     FROM event_artists fa
     JOIN events e ON e.id = fa.event_id
     WHERE
         fa.artist_id = $1
-        AND ($2::timestamptz IS NULL OR e.end_time >= $2)
-        AND ($3::timestamptz IS NULL OR e.start_time <= $3)
+        AND (
+            (
+                ($2::timestamptz IS NULL OR e.end_time >= $2)
+                AND ($3::timestamptz IS NULL OR e.start_time <= $3)
+            )
+            -- 울트라 오렌지 효과 중인 이벤트는 검색 기간과 무관하게 표시 (종료 전까지)
+            OR (e.ultra_orange_expires_at > NOW() AND e.end_time >= NOW())
+        )
         AND ($4::uuid IS NULL OR e.venue_id = $4)
         AND ($5::varchar IS NULL OR e.status = $5)
 ),
@@ -552,7 +611,9 @@ ranked_events AS (
         ae.rating_sum,
         ae.rating_count,
         (SELECT COUNT(*)::int FROM event_user_actions eua WHERE eua.event_id = ae.id AND eua.status = 2)::int AS attendee_count,
-        ae.status
+        ae.status,
+        (CASE WHEN ae.ultra_orange_expires_at > NOW() THEN ae.ultra_orange_count ELSE 0 END)::int AS active_ultra_orange_count,
+        ae.ultra_orange_expires_at
     FROM artist_events ae
     LEFT JOIN venues v ON ae.venue_id = v.id
     WHERE
@@ -560,7 +621,7 @@ ranked_events AS (
         AND ($7::double precision IS NULL OR v.latitude <= $7)
         AND ($8::double precision IS NULL OR v.longitude >= $8)
         AND ($9::double precision IS NULL OR v.longitude <= $9)
-    ORDER BY ae.start_time ASC, ae.id ASC
+    ORDER BY active_ultra_orange_count DESC, ae.start_time ASC, ae.id ASC
     LIMIT $10
 )
 SELECT
@@ -576,6 +637,8 @@ SELECT
     re.rating_count,
     re.attendee_count,
     re.status,
+    re.active_ultra_orange_count AS ultra_orange_count,
+    re.ultra_orange_expires_at,
     COALESCE(ta.official_name, '')::varchar AS top_artist_name,
     COALESCE(ta.profile_image_url, '')::varchar AS top_artist_profile_image_url
 FROM ranked_events re
@@ -593,7 +656,7 @@ LEFT JOIN LATERAL (
         a.official_name ASC
     LIMIT 1
 ) ta ON true
-ORDER BY re.start_time ASC, re.id ASC
+ORDER BY re.active_ultra_orange_count DESC, re.start_time ASC, re.id ASC
 `
 
 type ListEventsByArtistParams struct {
@@ -622,6 +685,8 @@ type ListEventsByArtistRow struct {
 	RatingCount              int32
 	AttendeeCount            int32
 	Status                   string
+	UltraOrangeCount         int32
+	UltraOrangeExpiresAt     sql.NullTime
 	TopArtistName            string
 	TopArtistProfileImageUrl string
 }
@@ -660,6 +725,8 @@ func (q *Queries) ListEventsByArtist(ctx context.Context, arg ListEventsByArtist
 			&i.RatingCount,
 			&i.AttendeeCount,
 			&i.Status,
+			&i.UltraOrangeCount,
+			&i.UltraOrangeExpiresAt,
 			&i.TopArtistName,
 			&i.TopArtistProfileImageUrl,
 		); err != nil {
@@ -690,7 +757,9 @@ WITH ranked_events AS (
         e.rating_sum,
         e.rating_count,
         (SELECT COUNT(*)::int FROM event_user_actions eua WHERE eua.event_id = e.id AND eua.status = 2)::int AS attendee_count,
-        e.status
+        e.status,
+        (CASE WHEN e.ultra_orange_expires_at > NOW() THEN e.ultra_orange_count ELSE 0 END)::int AS active_ultra_orange_count,
+        e.ultra_orange_expires_at
     FROM events e
     LEFT JOIN venues v ON e.venue_id = v.id
     WHERE
@@ -699,10 +768,16 @@ WITH ranked_events AS (
         AND ($3::double precision IS NULL OR v.latitude <= $3)
         AND ($4::double precision IS NULL OR v.longitude >= $4)
         AND ($5::double precision IS NULL OR v.longitude <= $5)
-        AND ($6::timestamptz IS NULL OR e.end_time >= $6)
-        AND ($7::timestamptz IS NULL OR e.start_time <= $7)
+        AND (
+            (
+                ($6::timestamptz IS NULL OR e.end_time >= $6)
+                AND ($7::timestamptz IS NULL OR e.start_time <= $7)
+            )
+            -- 울트라 오렌지 효과 중인 이벤트는 검색 기간과 무관하게 표시 (종료 전까지)
+            OR (e.ultra_orange_expires_at > NOW() AND e.end_time >= NOW())
+        )
         AND ($8::varchar IS NULL OR e.status = $8)
-    ORDER BY e.start_time ASC, e.id ASC
+    ORDER BY active_ultra_orange_count DESC, e.start_time ASC, e.id ASC
     LIMIT $9
 )
 SELECT
@@ -718,6 +793,8 @@ SELECT
     re.rating_count,
     re.attendee_count,
     re.status,
+    re.active_ultra_orange_count AS ultra_orange_count,
+    re.ultra_orange_expires_at,
     COALESCE(ta.official_name, '')::varchar AS top_artist_name,
     COALESCE(ta.profile_image_url, '')::varchar AS top_artist_profile_image_url
 FROM ranked_events re
@@ -735,7 +812,7 @@ LEFT JOIN LATERAL (
         a.official_name ASC
     LIMIT 1
 ) ta ON true
-ORDER BY re.start_time ASC, re.id ASC
+ORDER BY re.active_ultra_orange_count DESC, re.start_time ASC, re.id ASC
 `
 
 type ListEventsByVenueParams struct {
@@ -763,6 +840,8 @@ type ListEventsByVenueRow struct {
 	RatingCount              int32
 	AttendeeCount            int32
 	Status                   string
+	UltraOrangeCount         int32
+	UltraOrangeExpiresAt     sql.NullTime
 	TopArtistName            string
 	TopArtistProfileImageUrl string
 }
@@ -799,6 +878,8 @@ func (q *Queries) ListEventsByVenue(ctx context.Context, arg ListEventsByVenuePa
 			&i.RatingCount,
 			&i.AttendeeCount,
 			&i.Status,
+			&i.UltraOrangeCount,
+			&i.UltraOrangeExpiresAt,
 			&i.TopArtistName,
 			&i.TopArtistProfileImageUrl,
 		); err != nil {
@@ -845,7 +926,9 @@ ranked_events AS (
         e.rating_sum,
         e.rating_count,
         (SELECT COUNT(*)::int FROM event_user_actions eua WHERE eua.event_id = e.id AND eua.status = 2)::int AS attendee_count,
-        e.status
+        e.status,
+        (CASE WHEN e.ultra_orange_expires_at > NOW() THEN e.ultra_orange_count ELSE 0 END)::int AS active_ultra_orange_count,
+        e.ultra_orange_expires_at
     FROM followed_event_ids fe
     JOIN events e ON e.id = fe.event_id
     LEFT JOIN venues v ON e.venue_id = v.id
@@ -854,11 +937,17 @@ ranked_events AS (
         AND ($4::double precision IS NULL OR v.latitude <= $4)
         AND ($5::double precision IS NULL OR v.longitude >= $5)
         AND ($6::double precision IS NULL OR v.longitude <= $6)
-        AND ($7::timestamptz IS NULL OR e.end_time >= $7)
-        AND ($8::timestamptz IS NULL OR e.start_time <= $8)
+        AND (
+            (
+                ($7::timestamptz IS NULL OR e.end_time >= $7)
+                AND ($8::timestamptz IS NULL OR e.start_time <= $8)
+            )
+            -- 울트라 오렌지 효과 중인 이벤트는 검색 기간과 무관하게 표시 (종료 전까지)
+            OR (e.ultra_orange_expires_at > NOW() AND e.end_time >= NOW())
+        )
         AND ($9::uuid IS NULL OR e.venue_id = $9)
         AND ($10::varchar IS NULL OR e.status = $10)
-    ORDER BY e.start_time ASC, e.id ASC
+    ORDER BY active_ultra_orange_count DESC, e.start_time ASC, e.id ASC
     LIMIT $11
 )
 SELECT
@@ -874,6 +963,8 @@ SELECT
     re.rating_count,
     re.attendee_count,
     re.status,
+    re.active_ultra_orange_count AS ultra_orange_count,
+    re.ultra_orange_expires_at,
     COALESCE(ta.official_name, '')::varchar AS top_artist_name,
     COALESCE(ta.profile_image_url, '')::varchar AS top_artist_profile_image_url
 FROM ranked_events re
@@ -891,7 +982,7 @@ LEFT JOIN LATERAL (
         a.official_name ASC
     LIMIT 1
 ) ta ON true
-ORDER BY re.start_time ASC, re.id ASC
+ORDER BY re.active_ultra_orange_count DESC, re.start_time ASC, re.id ASC
 `
 
 type ListFollowingArtistsEventsForMapParams struct {
@@ -921,6 +1012,8 @@ type ListFollowingArtistsEventsForMapRow struct {
 	RatingCount              int32
 	AttendeeCount            int32
 	Status                   string
+	UltraOrangeCount         int32
+	UltraOrangeExpiresAt     sql.NullTime
 	TopArtistName            string
 	TopArtistProfileImageUrl string
 }
@@ -959,6 +1052,8 @@ func (q *Queries) ListFollowingArtistsEventsForMap(ctx context.Context, arg List
 			&i.RatingCount,
 			&i.AttendeeCount,
 			&i.Status,
+			&i.UltraOrangeCount,
+			&i.UltraOrangeExpiresAt,
 			&i.TopArtistName,
 			&i.TopArtistProfileImageUrl,
 		); err != nil {
@@ -989,7 +1084,9 @@ WITH ranked_events AS (
         e.rating_sum,
         e.rating_count,
         (SELECT COUNT(*)::int FROM event_user_actions eua2 WHERE eua2.event_id = e.id AND eua2.status = 2)::int AS attendee_count,
-        e.status
+        e.status,
+        (CASE WHEN e.ultra_orange_expires_at > NOW() THEN e.ultra_orange_count ELSE 0 END)::int AS active_ultra_orange_count,
+        e.ultra_orange_expires_at
     FROM event_user_actions eua
     JOIN events e ON e.id = eua.event_id
     LEFT JOIN venues v ON e.venue_id = v.id
@@ -1000,16 +1097,22 @@ WITH ranked_events AS (
         AND ($4::double precision IS NULL OR v.latitude <= $4)
         AND ($5::double precision IS NULL OR v.longitude >= $5)
         AND ($6::double precision IS NULL OR v.longitude <= $6)
-        AND ($7::timestamptz IS NULL OR e.end_time >= $7)
-        AND ($8::timestamptz IS NULL OR e.start_time <= $8)
-        AND ($9::uuid IS NULL OR e.venue_id = $9)
-        AND ($10::uuid IS NULL OR EXISTS (
+        AND (
+            (
+                ($7::timestamptz IS NULL OR e.end_time >= $7)
+                AND ($8::timestamptz IS NULL OR e.start_time <= $8)
+            )
+            -- 울트라 오렌지 효과 중인 이벤트는 검색 기간과 무관하게 표시 (종료 전까지)
+            OR ($9::boolean AND e.ultra_orange_expires_at > NOW() AND e.end_time >= NOW())
+        )
+        AND ($10::uuid IS NULL OR e.venue_id = $10)
+        AND ($11::uuid IS NULL OR EXISTS (
             SELECT 1 FROM event_artists ea
-            WHERE ea.event_id = e.id AND ea.artist_id = $10
+            WHERE ea.event_id = e.id AND ea.artist_id = $11
         ))
-        AND ($11::varchar IS NULL OR e.status = $11)
-    ORDER BY e.start_time DESC, e.id ASC
-    LIMIT $12
+        AND ($12::varchar IS NULL OR e.status = $12)
+    ORDER BY active_ultra_orange_count DESC, e.start_time DESC, e.id ASC
+    LIMIT $13
 )
 SELECT
     re.id,
@@ -1024,6 +1127,8 @@ SELECT
     re.rating_count,
     re.attendee_count,
     re.status,
+    re.active_ultra_orange_count AS ultra_orange_count,
+    re.ultra_orange_expires_at,
     COALESCE(ta.official_name, '')::varchar AS top_artist_name,
     COALESCE(ta.profile_image_url, '')::varchar AS top_artist_profile_image_url
 FROM ranked_events re
@@ -1041,22 +1146,23 @@ LEFT JOIN LATERAL (
         a.official_name ASC
     LIMIT 1
 ) ta ON true
-ORDER BY re.start_time DESC, re.id ASC
+ORDER BY re.active_ultra_orange_count DESC, re.start_time DESC, re.id ASC
 `
 
 type ListMyActionEventsParams struct {
-	UserID        uuid.UUID
-	ActionStatus  int32
-	MinLat        sql.NullFloat64
-	MaxLat        sql.NullFloat64
-	MinLng        sql.NullFloat64
-	MaxLng        sql.NullFloat64
-	StartTimeFrom sql.NullTime
-	StartTimeTo   sql.NullTime
-	VenueID       uuid.NullUUID
-	ArtistID      uuid.NullUUID
-	Status        sql.NullString
-	Limit         int32
+	UserID             uuid.UUID
+	ActionStatus       int32
+	MinLat             sql.NullFloat64
+	MaxLat             sql.NullFloat64
+	MinLng             sql.NullFloat64
+	MaxLng             sql.NullFloat64
+	StartTimeFrom      sql.NullTime
+	StartTimeTo        sql.NullTime
+	IncludeUltraOrange bool
+	VenueID            uuid.NullUUID
+	ArtistID           uuid.NullUUID
+	Status             sql.NullString
+	Limit              int32
 }
 
 type ListMyActionEventsRow struct {
@@ -1072,6 +1178,8 @@ type ListMyActionEventsRow struct {
 	RatingCount              int32
 	AttendeeCount            int32
 	Status                   string
+	UltraOrangeCount         int32
+	UltraOrangeExpiresAt     sql.NullTime
 	TopArtistName            string
 	TopArtistProfileImageUrl string
 }
@@ -1086,6 +1194,7 @@ func (q *Queries) ListMyActionEvents(ctx context.Context, arg ListMyActionEvents
 		arg.MaxLng,
 		arg.StartTimeFrom,
 		arg.StartTimeTo,
+		arg.IncludeUltraOrange,
 		arg.VenueID,
 		arg.ArtistID,
 		arg.Status,
@@ -1111,6 +1220,8 @@ func (q *Queries) ListMyActionEvents(ctx context.Context, arg ListMyActionEvents
 			&i.RatingCount,
 			&i.AttendeeCount,
 			&i.Status,
+			&i.UltraOrangeCount,
+			&i.UltraOrangeExpiresAt,
 			&i.TopArtistName,
 			&i.TopArtistProfileImageUrl,
 		); err != nil {
@@ -1270,7 +1381,7 @@ SET title = COALESCE($1, title),
     status = COALESCE($8, status),
     updated_at = NOW()
 WHERE id = $9
-RETURNING id, title, venue_id, opening_time, start_time, end_time, related_links, rating_sum, rating_count, status, author_id, created_at, updated_at, credit_score, credit_count, high_credit_since, low_credit_since
+RETURNING id, title, venue_id, opening_time, start_time, end_time, related_links, rating_sum, rating_count, status, author_id, created_at, updated_at, credit_score, credit_count, high_credit_since, low_credit_since, ultra_orange_count, ultra_orange_expires_at
 `
 
 type UpdateEventParams struct {
@@ -1316,6 +1427,8 @@ func (q *Queries) UpdateEvent(ctx context.Context, arg UpdateEventParams) (Event
 		&i.CreditCount,
 		&i.HighCreditSince,
 		&i.LowCreditSince,
+		&i.UltraOrangeCount,
+		&i.UltraOrangeExpiresAt,
 	)
 	return i, err
 }

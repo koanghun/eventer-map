@@ -120,7 +120,10 @@
             "X_ACCOUNT_MISMATCH": "The authenticated X account does not match your linked account.",
             "CANNOT_UNLINK_LAST_AUTH": "You cannot unlink your last remaining login method. Please add another login method first.",
             "DUPLICATE_MODIFICATION_REQUEST": "An identical modification request is already pending.",
-            "VENUE_ALREADY_EXISTS": "A venue with the same name is already registered."
+            "VENUE_ALREADY_EXISTS": "A venue with the same name is already registered.",
+            "INSUFFICIENT_ULTRA_ORANGE": "You don't have enough UO.",
+            "EVENT_ALREADY_ENDED": "You can't snap UO for an event that has already ended.",
+            "EVENT_NOT_APPROVED": "UO can only be snapped for approved events."
         },
         "accessDenied": "Access denied.",
         "serverError": "A server error occurred. Please try again later.",
@@ -478,7 +481,29 @@
         "experience": "EXP",
         "experienceProgress": "{{current}} / {{next}}",
         "nextLevelProgress": "Progress to next level",
-        "tokens": "Tokens",
+        "tokens": "UO",
         "adminBadge": "Admin"
+    },
+    "ultraOrange": {
+        "snapButton": "Snap UO",
+        "dialogTitle": "How many UO will you snap?",
+        "dialogDescription": "The event icon glows bright orange and is shown first on the map regardless of the search dates. The more you snap, the brighter and longer it glows (10 minutes each).",
+        "balance": "UO owned",
+        "noBalance": "You have no UO to snap. Earn them by adding and joining events.",
+        "decrease": "Decrease",
+        "increase": "Increase",
+        "amountLabel": "Number to snap",
+        "max": "Max ({{count}})",
+        "durationHint": "+{{duration}} of glow",
+        "durationHours": "{{count}}h",
+        "durationMinutes": "{{count}}m",
+        "confirm": "Snap {{count}}",
+        "success": "Snapped! This event is glowing with {{count}} UO.",
+        "failed": "Failed to snap UO.",
+        "activeCount": "{{count}} UO",
+        "until": "Glowing until {{time}}",
+        "balanceShort": "{{count}} owned",
+        "notApproved": "UO can only be snapped for approved events",
+        "ended": "This event has ended"
     }
 }

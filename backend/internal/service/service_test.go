@@ -27,18 +27,21 @@ type stubConnector struct {
 	state   *stubTxState
 	queryFn func(query string, args []driver.NamedValue) (driver.Rows, error)
 	execFn  func(query string, args []driver.NamedValue)
+	// rowsAffectedFn overrides the default of 1 affected row for ExecContext.
+	rowsAffectedFn func(query string) int64
 }
 
 func (c *stubConnector) Connect(context.Context) (driver.Conn, error) {
-	return &stubConn{state: c.state, queryFn: c.queryFn, execFn: c.execFn}, nil
+	return &stubConn{state: c.state, queryFn: c.queryFn, execFn: c.execFn, rowsAffectedFn: c.rowsAffectedFn}, nil
 }
 
 func (c *stubConnector) Driver() driver.Driver { return nil }
 
 type stubConn struct {
-	state   *stubTxState
-	queryFn func(query string, args []driver.NamedValue) (driver.Rows, error)
-	execFn  func(query string, args []driver.NamedValue)
+	state          *stubTxState
+	queryFn        func(query string, args []driver.NamedValue) (driver.Rows, error)
+	execFn         func(query string, args []driver.NamedValue)
+	rowsAffectedFn func(query string) int64
 }
 
 func (c *stubConn) Prepare(string) (driver.Stmt, error) { return nil, errors.New("not implemented") }
@@ -64,6 +67,9 @@ func (c *stubConn) QueryContext(_ context.Context, query string, args []driver.N
 func (c *stubConn) ExecContext(_ context.Context, query string, args []driver.NamedValue) (driver.Result, error) {
 	if c.execFn != nil {
 		c.execFn(query, args)
+	}
+	if c.rowsAffectedFn != nil {
+		return driver.RowsAffected(c.rowsAffectedFn(query)), nil
 	}
 	return driver.RowsAffected(1), nil
 }

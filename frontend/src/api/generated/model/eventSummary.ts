@@ -38,6 +38,16 @@ export interface EventSummary {
   topArtistName?: string;
   /** 출연자 중 가장 평점이 높은 대표 출연자 프로필 이미지 URL */
   topArtistProfileImageUrl?: string;
+  /**
+   * 효과 중인 울트라 오렌지 누적 개수 (효과가 없으면 0)
+   * @minimum 0
+   */
+  ultraOrangeCount?: number;
+  /**
+   * 울트라 오렌지 효과 만료 시각 (효과가 없으면 null)
+   * @nullable
+   */
+  ultraOrangeExpiresAt?: string | null;
   venueId?: string;
   /** 공연장 공식 이름 */
   venueName?: string;

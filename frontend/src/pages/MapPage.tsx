@@ -8,6 +8,7 @@ import { useAuth } from '../context/AuthContext';
 import { useEventStore } from '../store/useEventStore';
 import { toast } from '../store/useToastStore';
 import { cn } from '../lib/utils';
+import { compareEventPriority } from '../lib/ultraOrange';
 import { useViewportSupersetSync } from '../hooks/useViewportSupersetSync';
 import { useSanitizePersonalFilterParams } from '../hooks/useSanitizePersonalFilterParams';
 import { SHARED_EVENT_PARAM, useSharedEventDeepLink } from '../hooks/useSharedEventDeepLink';
@@ -324,9 +325,9 @@ export default function MapPage() {
                 );
             })
             : rawEvents;
-    // 출연자/공연장 검색은 서버가 시작 시각순으로 자르므로 목록 정렬(참가자순)은 화면에서 담당한다
+    // 출연자/공연장 검색은 서버가 시작 시각순으로 자르므로 목록 정렬(울트라 오렌지 → 참가자순)은 화면에서 담당한다
     const listEvents: EventSummary[] = isFilteredByEntity
-        ? [...filteredEvents].sort((a, b) => (b.attendeeCount ?? 0) - (a.attendeeCount ?? 0))
+        ? [...filteredEvents].sort(compareEventPriority)
         : filteredEvents;
 
     const {

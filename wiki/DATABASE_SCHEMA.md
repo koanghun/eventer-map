@@ -117,6 +117,8 @@ erDiagram
         INTEGER credit_count
         TIMESTAMPTZ high_credit_since
         TIMESTAMPTZ low_credit_since
+        INTEGER ultra_orange_count
+        TIMESTAMPTZ ultra_orange_expires_at
         TIMESTAMPTZ created_at
         TIMESTAMPTZ updated_at
     }
@@ -143,7 +145,7 @@ erDiagram
 | `last_artist_feed_checked_at` | `TIMESTAMPTZ` | `NOT NULL` (`000006`, `000020`) | `NOW()` | 팔로우 아티스트 피드 마지막 확인 시각 (`000020`에서 기본값을 `'1970-01-01'` ➔ `NOW()`로 변경 및 기존 미체크 행 보정; `CountUnreadFollowingArtistEvents`, `ListFollowingArtistEvents`, `GetLastArtistFeedCheckedAt`, `UpdateLastArtistFeedCheckedAt`에 사용) |
 | `role` | `VARCHAR` | `NOT NULL` (`000008`) | `'USER'` | 권한 (`USER`, `ADMIN`) |
 | `experience` | `INTEGER` | `NOT NULL`, `CHECK (>= 0)` (`000023`) | `0` | 누적 경험치 (소모 불가, 레벨 산정 기준) |
-| `tokens` | `INTEGER` | `NOT NULL`, `CHECK (>= 0)` (`000023`) | `0` | 보유 토큰 (소모 가능) |
+| `tokens` | `INTEGER` | `NOT NULL` (`000023`, `000026`에서 `CHECK (>= 0)` 제거) | `0` | 보유 UO(울트라 오렌지, 소모 가능). 이미 소모한 양을 회수하면 음수(빚)가 될 수 있으며 API·화면에도 음수 그대로 표시 |
 | `created_at` | `TIMESTAMPTZ` | `NOT NULL` | `NOW()` | 가입 시각 |
 | `updated_at` | `TIMESTAMPTZ` | `NOT NULL` | `NOW()` | 프로필/비밀번호 수정 시각 |
 
@@ -214,7 +216,7 @@ erDiagram
 - `idx_venues_pending_credit_lifecycle` (`000021`): `ON venues (high_credit_since, low_credit_since) WHERE status = 'PENDING'`
 
 #### 5) `events` — 이벤트(공연/행사) 정보
-> `000015`에서 미사용 `poster_image_url` 컬럼이 제거되었으며, `000021`에서 지속 시간 기반 신용 점수 컬럼이 추가되었습니다.
+> `000015`에서 미사용 `poster_image_url` 컬럼이 제거되었으며, `000021`에서 지속 시간 기반 신용 점수 컬럼이, `000026`에서 UO(울트라 오렌지) 효과 컬럼이 추가되었습니다.
 
 | 컬럼명 | 데이터 타입 | 제약 조건 | 기본값 | 설명 |
 | :--- | :--- | :--- | :--- | :--- |
@@ -233,11 +235,14 @@ erDiagram
 | `credit_count` | `INTEGER` | `NOT NULL` (`000021`) | `0` | 누적 신용 투표 수 |
 | `high_credit_since` | `TIMESTAMPTZ` | `NULL` (`000021`) | - | 승격 기준(`>=5표 & >=+5점`) 최초 도달 시각 (24h 유지 시 자동 승격) |
 | `low_credit_since` | `TIMESTAMPTZ` | `NULL` (`000021`) | - | 삭제 기준(`>=5표 & <=-5점`) 최초 도달 시각 (24h 유지 시 자동 삭제) |
+| `ultra_orange_count` | `INTEGER` | `NOT NULL`, `CHECK (>= 0)` (`000026`) | `0` | UO 누적 개수 (`ultra_orange_expires_at > NOW()`일 때만 유효) |
+| `ultra_orange_expires_at` | `TIMESTAMPTZ` | `NULL` (`000026`) | - | UO 효과 만료 시각 (1개당 10분 연장) |
 | `created_at` | `TIMESTAMPTZ` | `NOT NULL` | `NOW()` | 생성 시각 |
 | `updated_at` | `TIMESTAMPTZ` | `NOT NULL` | `NOW()` | 수정 시각 |
 
 **활성 인덱스**:
 - `idx_events_start_time`: `ON events (start_time)`
+- `idx_events_ultra_orange_expires_at` (`000026`): `ON events (ultra_orange_expires_at) WHERE ultra_orange_expires_at IS NOT NULL`
 - `idx_events_time_venue`: `ON events (venue_id, start_time, end_time)`
 - `idx_events_active_created_at` (`000020`): `ON events (created_at DESC, id) WHERE status <> 'REJECTED'` (신규 이벤트 알림/필터 조회용 부분 인덱스)
 - `idx_events_pending_credit_lifecycle` (`000021`): `ON events (high_credit_since, low_credit_since) WHERE status = 'PENDING'`
@@ -398,4 +403,11 @@ erDiagram
    | `target_id` | `UUID` | `PK` | 액션 대상 ID (FK 없음, 다형) |
    | `exp_delta` / `token_delta` | `INTEGER` | `NOT NULL` | 지급량 |
    | `created_at` | `TIMESTAMPTZ` | `NOT NULL` | 지급 시각 |
-3. **정책**: `(user, action, target)`당 1회만 지급합니다(`AwardUserPoints`, `ON CONFLICT DO NOTHING`). 액션을 취소하면(추천 취소, 투표 0, 참가 해제, 평가 삭제) 회수하고, 작성 콘텐츠가 본인·관리자·투표에 의해 삭제돼도 회수합니다(`RevokeUserPoints`). 잔액은 0 아래로 내려가지 않습니다. 수정 리퀘스트가 반영(APPLIED)되거나 기간 만료, 적용 불가로 정리될 때는 회수하지 않습니다.
+3. **정책**: `(user, action, target)`당 1회만 지급합니다(`AwardUserPoints`, `ON CONFLICT DO NOTHING`). 액션을 취소하면(추천 취소, 투표 0, 참가 해제, 평가 삭제) 회수하고, 작성 콘텐츠가 본인·관리자·투표에 의해 삭제돼도 회수합니다(`RevokeUserPoints`). 경험치는 0 아래로 내려가지 않지만, 토큰(UO)은 `000026`부터 이미 소모한 만큼 음수(빚)로 남아 다음 지급분에서 차감됩니다(참가→사용→참가 취소 반복 파밍 방지). 수정 리퀘스트가 반영(APPLIED)되거나 기간 만료, 적용 불가로 정리될 때는 회수하지 않습니다.
+
+## 9. 🍊 `000026` UO(울트라 오렌지)
+
+1. **재원**: 기존 `users.tokens`를 UI에서 "UO"로 표기합니다(컬럼·API 필드명 `tokens`는 호환을 위해 유지). `CHECK (tokens >= 0)`을 제거해 회수 시 음수 잔액을 허용합니다.
+2. **사용**(`POST /events/{eventId}/ultra-orange`, 1회 1~100개): 한 트랜잭션에서 이벤트 행 잠금(`GetEventForUpdate`) → `APPROVED` 여부 확인(승인 전 이벤트의 상시 노출 방지) → 종료 여부 확인 → 잔액 조건부 차감(`SpendUserTokens`, `tokens >= amount`) → 효과 누적(`AddEventUltraOrange`).
+3. **효과 규칙**: 효과 중(`ultra_orange_expires_at > NOW()`)이면 개수를 더하고 만료를 `개수 × 10분`(`service.UltraOrangeMinutesPerUnit`, 쿼리 인자 `duration_minutes`) 연장, 만료됐으면 새 개수와 `NOW() + 개수 × 10분`으로 다시 시작합니다.
+4. **조회**: 지도 목록 쿼리(`ListEvents`, `ListEventsByArtist`, `ListEventsByVenue`, `ListFollowingArtistsEventsForMap`, `ListMyActionEvents`의 북마크)는 효과 중이고 종료 전인 이벤트를 날짜 필터와 무관하게 포함하며, 효과 중인 개수 내림차순을 최우선으로 정렬합니다. 참가한 이벤트 조회(`ListMyActionEvents`, `include_ultra_orange = false`)는 제외합니다.

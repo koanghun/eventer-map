@@ -83,7 +83,9 @@ WITH ranked_events AS (
         e.rating_sum,
         e.rating_count,
         (SELECT COUNT(*)::int FROM event_user_actions eua WHERE eua.event_id = e.id AND eua.status = 2)::int AS attendee_count,
-        e.status
+        e.status,
+        (CASE WHEN e.ultra_orange_expires_at > NOW() THEN e.ultra_orange_count ELSE 0 END)::int AS active_ultra_orange_count,
+        e.ultra_orange_expires_at
     FROM events e
     LEFT JOIN venues v ON e.venue_id = v.id
     WHERE
@@ -91,15 +93,21 @@ WITH ranked_events AS (
         AND (sqlc.narg('max_lat')::double precision IS NULL OR v.latitude <= sqlc.narg('max_lat'))
         AND (sqlc.narg('min_lng')::double precision IS NULL OR v.longitude >= sqlc.narg('min_lng'))
         AND (sqlc.narg('max_lng')::double precision IS NULL OR v.longitude <= sqlc.narg('max_lng'))
-        AND (sqlc.narg('start_time_from')::timestamptz IS NULL OR e.end_time >= sqlc.narg('start_time_from'))
-        AND (sqlc.narg('start_time_to')::timestamptz IS NULL OR e.start_time <= sqlc.narg('start_time_to'))
+        AND (
+            (
+                (sqlc.narg('start_time_from')::timestamptz IS NULL OR e.end_time >= sqlc.narg('start_time_from'))
+                AND (sqlc.narg('start_time_to')::timestamptz IS NULL OR e.start_time <= sqlc.narg('start_time_to'))
+            )
+            -- 울트라 오렌지 효과 중인 이벤트는 검색 기간과 무관하게 표시 (종료 전까지)
+            OR (e.ultra_orange_expires_at > NOW() AND e.end_time >= NOW())
+        )
         AND (sqlc.narg('venue_id')::uuid IS NULL OR e.venue_id = sqlc.narg('venue_id'))
         AND (sqlc.narg('artist_id')::uuid IS NULL OR EXISTS (
             SELECT 1 FROM event_artists ea
             WHERE ea.event_id = e.id AND ea.artist_id = sqlc.narg('artist_id')
         ))
         AND (sqlc.narg('status')::varchar IS NULL OR e.status = sqlc.narg('status'))
-    ORDER BY attendee_count DESC, e.start_time ASC, e.id ASC
+    ORDER BY active_ultra_orange_count DESC, attendee_count DESC, e.start_time ASC, e.id ASC
     LIMIT sqlc.arg('limit')
 )
 SELECT
@@ -115,6 +123,8 @@ SELECT
     re.rating_count,
     re.attendee_count,
     re.status,
+    re.active_ultra_orange_count AS ultra_orange_count,
+    re.ultra_orange_expires_at,
     COALESCE(ta.official_name, '')::varchar AS top_artist_name,
     COALESCE(ta.profile_image_url, '')::varchar AS top_artist_profile_image_url
 FROM ranked_events re
@@ -132,18 +142,24 @@ LEFT JOIN LATERAL (
         a.official_name ASC
     LIMIT 1
 ) ta ON true
-ORDER BY re.attendee_count DESC, re.start_time ASC, re.id ASC;
+ORDER BY re.active_ultra_orange_count DESC, re.attendee_count DESC, re.start_time ASC, re.id ASC;
 
 -- name: ListEventsByArtist :many
 -- MATERIALIZED: 인라인되면 플래너가 idx_events_start_time 순서로 과거 이벤트 전체를 훑는 계획을 고를 수 있다
 WITH artist_events AS MATERIALIZED (
-    SELECT e.id, e.title, e.venue_id, e.start_time, e.end_time, e.rating_sum, e.rating_count, e.status
+    SELECT e.id, e.title, e.venue_id, e.start_time, e.end_time, e.rating_sum, e.rating_count, e.status, e.ultra_orange_count, e.ultra_orange_expires_at
     FROM event_artists fa
     JOIN events e ON e.id = fa.event_id
     WHERE
         fa.artist_id = sqlc.arg('artist_id')
-        AND (sqlc.narg('start_time_from')::timestamptz IS NULL OR e.end_time >= sqlc.narg('start_time_from'))
-        AND (sqlc.narg('start_time_to')::timestamptz IS NULL OR e.start_time <= sqlc.narg('start_time_to'))
+        AND (
+            (
+                (sqlc.narg('start_time_from')::timestamptz IS NULL OR e.end_time >= sqlc.narg('start_time_from'))
+                AND (sqlc.narg('start_time_to')::timestamptz IS NULL OR e.start_time <= sqlc.narg('start_time_to'))
+            )
+            -- 울트라 오렌지 효과 중인 이벤트는 검색 기간과 무관하게 표시 (종료 전까지)
+            OR (e.ultra_orange_expires_at > NOW() AND e.end_time >= NOW())
+        )
         AND (sqlc.narg('venue_id')::uuid IS NULL OR e.venue_id = sqlc.narg('venue_id'))
         AND (sqlc.narg('status')::varchar IS NULL OR e.status = sqlc.narg('status'))
 ),
@@ -160,7 +176,9 @@ ranked_events AS (
         ae.rating_sum,
         ae.rating_count,
         (SELECT COUNT(*)::int FROM event_user_actions eua WHERE eua.event_id = ae.id AND eua.status = 2)::int AS attendee_count,
-        ae.status
+        ae.status,
+        (CASE WHEN ae.ultra_orange_expires_at > NOW() THEN ae.ultra_orange_count ELSE 0 END)::int AS active_ultra_orange_count,
+        ae.ultra_orange_expires_at
     FROM artist_events ae
     LEFT JOIN venues v ON ae.venue_id = v.id
     WHERE
@@ -168,7 +186,7 @@ ranked_events AS (
         AND (sqlc.narg('max_lat')::double precision IS NULL OR v.latitude <= sqlc.narg('max_lat'))
         AND (sqlc.narg('min_lng')::double precision IS NULL OR v.longitude >= sqlc.narg('min_lng'))
         AND (sqlc.narg('max_lng')::double precision IS NULL OR v.longitude <= sqlc.narg('max_lng'))
-    ORDER BY ae.start_time ASC, ae.id ASC
+    ORDER BY active_ultra_orange_count DESC, ae.start_time ASC, ae.id ASC
     LIMIT sqlc.arg('limit')
 )
 SELECT
@@ -184,6 +202,8 @@ SELECT
     re.rating_count,
     re.attendee_count,
     re.status,
+    re.active_ultra_orange_count AS ultra_orange_count,
+    re.ultra_orange_expires_at,
     COALESCE(ta.official_name, '')::varchar AS top_artist_name,
     COALESCE(ta.profile_image_url, '')::varchar AS top_artist_profile_image_url
 FROM ranked_events re
@@ -201,7 +221,7 @@ LEFT JOIN LATERAL (
         a.official_name ASC
     LIMIT 1
 ) ta ON true
-ORDER BY re.start_time ASC, re.id ASC;
+ORDER BY re.active_ultra_orange_count DESC, re.start_time ASC, re.id ASC;
 
 -- name: ListEventsByVenue :many
 WITH ranked_events AS (
@@ -217,7 +237,9 @@ WITH ranked_events AS (
         e.rating_sum,
         e.rating_count,
         (SELECT COUNT(*)::int FROM event_user_actions eua WHERE eua.event_id = e.id AND eua.status = 2)::int AS attendee_count,
-        e.status
+        e.status,
+        (CASE WHEN e.ultra_orange_expires_at > NOW() THEN e.ultra_orange_count ELSE 0 END)::int AS active_ultra_orange_count,
+        e.ultra_orange_expires_at
     FROM events e
     LEFT JOIN venues v ON e.venue_id = v.id
     WHERE
@@ -226,10 +248,16 @@ WITH ranked_events AS (
         AND (sqlc.narg('max_lat')::double precision IS NULL OR v.latitude <= sqlc.narg('max_lat'))
         AND (sqlc.narg('min_lng')::double precision IS NULL OR v.longitude >= sqlc.narg('min_lng'))
         AND (sqlc.narg('max_lng')::double precision IS NULL OR v.longitude <= sqlc.narg('max_lng'))
-        AND (sqlc.narg('start_time_from')::timestamptz IS NULL OR e.end_time >= sqlc.narg('start_time_from'))
-        AND (sqlc.narg('start_time_to')::timestamptz IS NULL OR e.start_time <= sqlc.narg('start_time_to'))
+        AND (
+            (
+                (sqlc.narg('start_time_from')::timestamptz IS NULL OR e.end_time >= sqlc.narg('start_time_from'))
+                AND (sqlc.narg('start_time_to')::timestamptz IS NULL OR e.start_time <= sqlc.narg('start_time_to'))
+            )
+            -- 울트라 오렌지 효과 중인 이벤트는 검색 기간과 무관하게 표시 (종료 전까지)
+            OR (e.ultra_orange_expires_at > NOW() AND e.end_time >= NOW())
+        )
         AND (sqlc.narg('status')::varchar IS NULL OR e.status = sqlc.narg('status'))
-    ORDER BY e.start_time ASC, e.id ASC
+    ORDER BY active_ultra_orange_count DESC, e.start_time ASC, e.id ASC
     LIMIT sqlc.arg('limit')
 )
 SELECT
@@ -245,6 +273,8 @@ SELECT
     re.rating_count,
     re.attendee_count,
     re.status,
+    re.active_ultra_orange_count AS ultra_orange_count,
+    re.ultra_orange_expires_at,
     COALESCE(ta.official_name, '')::varchar AS top_artist_name,
     COALESCE(ta.profile_image_url, '')::varchar AS top_artist_profile_image_url
 FROM ranked_events re
@@ -262,7 +292,7 @@ LEFT JOIN LATERAL (
         a.official_name ASC
     LIMIT 1
 ) ta ON true
-ORDER BY re.start_time ASC, re.id ASC;
+ORDER BY re.active_ultra_orange_count DESC, re.start_time ASC, re.id ASC;
 
 -- name: ListMyActionEvents :many
 WITH ranked_events AS (
@@ -278,7 +308,9 @@ WITH ranked_events AS (
         e.rating_sum,
         e.rating_count,
         (SELECT COUNT(*)::int FROM event_user_actions eua2 WHERE eua2.event_id = e.id AND eua2.status = 2)::int AS attendee_count,
-        e.status
+        e.status,
+        (CASE WHEN e.ultra_orange_expires_at > NOW() THEN e.ultra_orange_count ELSE 0 END)::int AS active_ultra_orange_count,
+        e.ultra_orange_expires_at
     FROM event_user_actions eua
     JOIN events e ON e.id = eua.event_id
     LEFT JOIN venues v ON e.venue_id = v.id
@@ -289,15 +321,21 @@ WITH ranked_events AS (
         AND (sqlc.narg('max_lat')::double precision IS NULL OR v.latitude <= sqlc.narg('max_lat'))
         AND (sqlc.narg('min_lng')::double precision IS NULL OR v.longitude >= sqlc.narg('min_lng'))
         AND (sqlc.narg('max_lng')::double precision IS NULL OR v.longitude <= sqlc.narg('max_lng'))
-        AND (sqlc.narg('start_time_from')::timestamptz IS NULL OR e.end_time >= sqlc.narg('start_time_from'))
-        AND (sqlc.narg('start_time_to')::timestamptz IS NULL OR e.start_time <= sqlc.narg('start_time_to'))
+        AND (
+            (
+                (sqlc.narg('start_time_from')::timestamptz IS NULL OR e.end_time >= sqlc.narg('start_time_from'))
+                AND (sqlc.narg('start_time_to')::timestamptz IS NULL OR e.start_time <= sqlc.narg('start_time_to'))
+            )
+            -- 울트라 오렌지 효과 중인 이벤트는 검색 기간과 무관하게 표시 (종료 전까지)
+            OR (sqlc.arg('include_ultra_orange')::boolean AND e.ultra_orange_expires_at > NOW() AND e.end_time >= NOW())
+        )
         AND (sqlc.narg('venue_id')::uuid IS NULL OR e.venue_id = sqlc.narg('venue_id'))
         AND (sqlc.narg('artist_id')::uuid IS NULL OR EXISTS (
             SELECT 1 FROM event_artists ea
             WHERE ea.event_id = e.id AND ea.artist_id = sqlc.narg('artist_id')
         ))
         AND (sqlc.narg('status')::varchar IS NULL OR e.status = sqlc.narg('status'))
-    ORDER BY e.start_time DESC, e.id ASC
+    ORDER BY active_ultra_orange_count DESC, e.start_time DESC, e.id ASC
     LIMIT sqlc.arg('limit')
 )
 SELECT
@@ -313,6 +351,8 @@ SELECT
     re.rating_count,
     re.attendee_count,
     re.status,
+    re.active_ultra_orange_count AS ultra_orange_count,
+    re.ultra_orange_expires_at,
     COALESCE(ta.official_name, '')::varchar AS top_artist_name,
     COALESCE(ta.profile_image_url, '')::varchar AS top_artist_profile_image_url
 FROM ranked_events re
@@ -330,7 +370,7 @@ LEFT JOIN LATERAL (
         a.official_name ASC
     LIMIT 1
 ) ta ON true
-ORDER BY re.start_time DESC, re.id ASC;
+ORDER BY re.active_ultra_orange_count DESC, re.start_time DESC, re.id ASC;
 
 -- name: ListFollowingArtistsEventsForMap :many
 WITH followed_event_ids AS (
@@ -362,7 +402,9 @@ ranked_events AS (
         e.rating_sum,
         e.rating_count,
         (SELECT COUNT(*)::int FROM event_user_actions eua WHERE eua.event_id = e.id AND eua.status = 2)::int AS attendee_count,
-        e.status
+        e.status,
+        (CASE WHEN e.ultra_orange_expires_at > NOW() THEN e.ultra_orange_count ELSE 0 END)::int AS active_ultra_orange_count,
+        e.ultra_orange_expires_at
     FROM followed_event_ids fe
     JOIN events e ON e.id = fe.event_id
     LEFT JOIN venues v ON e.venue_id = v.id
@@ -371,11 +413,17 @@ ranked_events AS (
         AND (sqlc.narg('max_lat')::double precision IS NULL OR v.latitude <= sqlc.narg('max_lat'))
         AND (sqlc.narg('min_lng')::double precision IS NULL OR v.longitude >= sqlc.narg('min_lng'))
         AND (sqlc.narg('max_lng')::double precision IS NULL OR v.longitude <= sqlc.narg('max_lng'))
-        AND (sqlc.narg('start_time_from')::timestamptz IS NULL OR e.end_time >= sqlc.narg('start_time_from'))
-        AND (sqlc.narg('start_time_to')::timestamptz IS NULL OR e.start_time <= sqlc.narg('start_time_to'))
+        AND (
+            (
+                (sqlc.narg('start_time_from')::timestamptz IS NULL OR e.end_time >= sqlc.narg('start_time_from'))
+                AND (sqlc.narg('start_time_to')::timestamptz IS NULL OR e.start_time <= sqlc.narg('start_time_to'))
+            )
+            -- 울트라 오렌지 효과 중인 이벤트는 검색 기간과 무관하게 표시 (종료 전까지)
+            OR (e.ultra_orange_expires_at > NOW() AND e.end_time >= NOW())
+        )
         AND (sqlc.narg('venue_id')::uuid IS NULL OR e.venue_id = sqlc.narg('venue_id'))
         AND (sqlc.narg('status')::varchar IS NULL OR e.status = sqlc.narg('status'))
-    ORDER BY e.start_time ASC, e.id ASC
+    ORDER BY active_ultra_orange_count DESC, e.start_time ASC, e.id ASC
     LIMIT sqlc.arg('limit')
 )
 SELECT
@@ -391,6 +439,8 @@ SELECT
     re.rating_count,
     re.attendee_count,
     re.status,
+    re.active_ultra_orange_count AS ultra_orange_count,
+    re.ultra_orange_expires_at,
     COALESCE(ta.official_name, '')::varchar AS top_artist_name,
     COALESCE(ta.profile_image_url, '')::varchar AS top_artist_profile_image_url
 FROM ranked_events re
@@ -408,7 +458,7 @@ LEFT JOIN LATERAL (
         a.official_name ASC
     LIMIT 1
 ) ta ON true
-ORDER BY re.start_time ASC, re.id ASC;
+ORDER BY re.active_ultra_orange_count DESC, re.start_time ASC, re.id ASC;
 
 -- name: UpdateEvent :one
 UPDATE events
@@ -505,3 +555,15 @@ RETURNING *;
 -- name: DeleteEvent :exec
 DELETE FROM events
 WHERE id = $1;
+
+-- name: AddEventUltraOrange :one
+-- 효과 중이면 개수를 누적하고 만료를 duration_minutes만큼 연장, 만료됐으면 새로 시작합니다.
+UPDATE events
+SET ultra_orange_count = CASE
+        WHEN ultra_orange_expires_at > NOW() THEN ultra_orange_count + sqlc.arg('amount')::int
+        ELSE sqlc.arg('amount')::int
+    END,
+    ultra_orange_expires_at = GREATEST(COALESCE(ultra_orange_expires_at, NOW()), NOW())
+        + make_interval(mins => sqlc.arg('duration_minutes')::int)
+WHERE id = sqlc.arg('id')
+RETURNING ultra_orange_count, ultra_orange_expires_at;
