@@ -28,6 +28,11 @@ Parameters:
     Default: ""
     Description: Comma-separated allowed CORS origins (e.g., https://d12345.cloudfront.net,https://eventermap.com)
 
+  CloudFrontDomain:
+    Type: String
+    Default: ""
+    Description: Existing CloudFront domain (e.g., d12345.cloudfront.net) for CORS and the X callback fallback. make deploy fills it from the stack output CloudFrontDomainName; empty on the very first deploy.
+
   CookieDomain:
     Type: String
     Default: ""
@@ -111,6 +116,7 @@ Parameters:
 Conditions:
   HasCustomCorsOrigins: !Not [!Equals [!Ref CorsOrigins, ""]]
   HasCustomXRedirectUri: !Not [!Equals [!Ref XRedirectUri, ""]]
+  HasCloudFrontDomainParam: !Not [!Equals [!Ref CloudFrontDomain, ""]]
   HasCustomDomain: !And
     - !Not [!Equals [!Ref CustomDomainName, ""]]
     - !Not [!Equals [!Ref AcmCertificateArn, ""]]
@@ -150,16 +156,14 @@ Resources:
           ENV: !Ref Stage
           DATABASE_URL: !Ref DatabaseUrl
           JWT_SECRET: !Ref JwtSecret
-          CORS_ORIGINS: !If
-            - HasCustomCorsOrigins
-            - !If
-              - HasCustomDomain
-              - !Sub "${CorsOrigins},https://${CustomDomainName},https://${FrontendDistribution.DomainName}"
-              - !Sub "${CorsOrigins},https://${FrontendDistribution.DomainName}"
-            - !If
-              - HasCustomDomain
-              - !Sub "https://${CustomDomainName},https://${FrontendDistribution.DomainName}"
-              - !Sub "https://${FrontendDistribution.DomainName}"
+          # Do not reference FrontendDistribution here: the distribution proxies /api/* to this
+          # function's HTTP API, so a reference back would be circular. The CloudFront domain
+          # comes in as a parameter (make deploy reads it from the existing stack outputs).
+          CORS_ORIGINS: !Join
+            - ","
+            - - !If [HasCustomCorsOrigins, !Ref CorsOrigins, !Ref AWS::NoValue]
+              - !If [HasCustomDomain, !Sub "https://${CustomDomainName}", !Ref AWS::NoValue]
+              - !If [HasCloudFrontDomainParam, !Sub "https://${CloudFrontDomain}", !Ref AWS::NoValue]
           COOKIE_DOMAIN: !Ref CookieDomain
           COOKIE_SAMESITE: !Ref CookieSameSite
           S3_MEDIA_BUCKET: !Ref MediaBucket
@@ -173,7 +177,10 @@ Resources:
             - !If
               - HasCustomDomain
               - !Sub "https://${CustomDomainName}/auth/x/callback"
-              - !Sub "https://${FrontendDistribution.DomainName}/auth/x/callback"
+              - !If
+                - HasCloudFrontDomainParam
+                - !Sub "https://${CloudFrontDomain}/auth/x/callback"
+                - ""
           X_REQUEST_EMAIL: !Ref XRequestEmail
           SMTP_HOST: !Ref SmtpHost
           SMTP_PORT: !Ref SmtpPort
