@@ -162,7 +162,10 @@
             "X_ACCOUNT_MISMATCH": "验证的 X 账号与当前关联的账号不一致。",
             "CANNOT_UNLINK_LAST_AUTH": "无法解除最后一个登录方式，请先关联其他登录方式。",
             "DUPLICATE_MODIFICATION_REQUEST": "已存在相同内容的修改请求。",
-            "VENUE_ALREADY_EXISTS": "已存在同名的会场。"
+            "VENUE_ALREADY_EXISTS": "已存在同名的会场。",
+            "INSUFFICIENT_ULTRA_ORANGE": "UO 数量不足。",
+            "EVENT_ALREADY_ENDED": "已结束的活动无法掰亮 UO。",
+            "EVENT_NOT_APPROVED": "只能为已批准的活动掰亮 UO。"
         },
         "accessDenied": "没有访问权限。",
         "serverError": "发生服务器错误，请稍后重试。",
@@ -475,7 +478,29 @@
         "experience": "经验值",
         "experienceProgress": "{{current}} / {{next}}",
         "nextLevelProgress": "距下一级的进度",
-        "tokens": "代币",
+        "tokens": "UO",
         "adminBadge": "管理员"
+    },
+    "ultraOrange": {
+        "snapButton": "掰亮 UO",
+        "dialogTitle": "要掰亮几根 UO？",
+        "dialogDescription": "活动图标会发出明亮的橙光，并且不受搜索日期限制，在地图上优先显示。掰得越多越亮、持续越久（每根 10 分钟）。",
+        "balance": "持有 UO",
+        "noBalance": "没有可以掰亮的 UO。可以通过登记、参加活动等方式获得。",
+        "decrease": "减少",
+        "increase": "增加",
+        "amountLabel": "掰亮数量",
+        "max": "最多（{{count}}）",
+        "durationHint": "发光时间 +{{duration}}",
+        "durationHours": "{{count}} 小时",
+        "durationMinutes": "{{count}} 分钟",
+        "confirm": "掰亮 {{count}} 根",
+        "success": "已掰亮 UO！这个活动正以 {{count}} 根 UO 的光芒闪耀。",
+        "failed": "掰亮 UO 失败。",
+        "activeCount": "UO {{count}} 根",
+        "until": "发光至 {{time}}",
+        "balanceShort": "持有 {{count}}",
+        "notApproved": "只能为已批准的活动掰亮 UO",
+        "ended": "活动已结束"
     }
 }

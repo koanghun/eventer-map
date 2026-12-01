@@ -120,7 +120,10 @@
             "X_ACCOUNT_MISMATCH": "連携済みのXアカウントと異なるアカウントで認証されました。",
             "CANNOT_UNLINK_LAST_AUTH": "最後のログイン方法は解除できません。別のログイン方法を先に連携してください。",
             "DUPLICATE_MODIFICATION_REQUEST": "すでに同じ内容の修正リクエストが登録されています。",
-            "VENUE_ALREADY_EXISTS": "同じ名前の会場がすでに登録されています。"
+            "VENUE_ALREADY_EXISTS": "同じ名前の会場がすでに登録されています。",
+            "INSUFFICIENT_ULTRA_ORANGE": "UOが足りません。",
+            "EVENT_ALREADY_ENDED": "終了したイベントにはUOを折れません。",
+            "EVENT_NOT_APPROVED": "UOは承認済みのイベントにのみ折れます。"
         },
         "accessDenied": "アクセス権限がありません。",
         "serverError": "サーバーエラーが発生しました。しばらくしてから再度お試しください。",
@@ -475,7 +478,29 @@
         "experience": "経験値",
         "experienceProgress": "{{current}} / {{next}}",
         "nextLevelProgress": "次のレベルまでの進捗",
-        "tokens": "トークン",
+        "tokens": "UO",
         "adminBadge": "管理者"
+    },
+    "ultraOrange": {
+        "snapButton": "UOを折る",
+        "dialogTitle": "UOを何本折りますか？",
+        "dialogDescription": "イベントのアイコンが明るいオレンジ色に光り、検索期間に関係なく地図で優先表示されます。たくさん折るほど明るく、長く（1本につき10分）光ります。",
+        "balance": "所持UO",
+        "noBalance": "折れるUOがありません。イベントの登録や参加などの活動で集められます。",
+        "decrease": "減らす",
+        "increase": "増やす",
+        "amountLabel": "折る本数",
+        "max": "最大（{{count}}）",
+        "durationHint": "光る時間 +{{duration}}",
+        "durationHours": "{{count}}時間",
+        "durationMinutes": "{{count}}分",
+        "confirm": "{{count}}本折る",
+        "success": "UOを折りました！このイベントがUO {{count}}本の光で輝いています。",
+        "failed": "UOを折れませんでした。",
+        "activeCount": "UO {{count}}本",
+        "until": "{{time}}まで点灯",
+        "balanceShort": "所持 {{count}}",
+        "notApproved": "UOは承認済みのイベントにのみ折れます",
+        "ended": "終了したイベントです"
     }
 }

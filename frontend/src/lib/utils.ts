@@ -43,7 +43,7 @@ const DATE_FNS_LOCALE_MAP: Record<string, Locale> = {
   zh: zhCN,
 };
 
-function getLocaleTag(lang?: string): string {
+export function getLocaleTag(lang?: string): string {
   const prefix = lang?.toLowerCase().split('-')[0];
   return (prefix && LOCALE_MAP[prefix]) || 'ja-JP';
 }

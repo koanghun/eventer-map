@@ -21,6 +21,17 @@ var (
 	ErrFollowingArtistsAuthRequired = errors.New("authenticated user is required for followingArtists filter")
 	ErrConflictingEventFilters      = errors.New("conflicting event filters")
 	ErrInvalidActionStatus          = errors.New("action status must be 1 or 2")
+	ErrInvalidUltraOrangeAmount     = errors.New("ultra orange amount must be between 1 and 100")
+	ErrInsufficientUltraOrange      = errors.New("not enough ultra oranges")
+	ErrEventAlreadyEnded            = errors.New("event has already ended")
+	ErrEventNotApproved             = errors.New("ultra oranges can only be used on approved events")
+)
+
+const (
+	// MaxUltraOrangePerUse 는 한 번에 꺾을 수 있는 UO 최대 개수입니다.
+	MaxUltraOrangePerUse int32 = 100
+	// UltraOrangeMinutesPerUnit 은 UO 1개당 효과가 연장되는 시간(분)입니다.
+	UltraOrangeMinutesPerUnit int32 = 10
 )
 
 const (
@@ -258,6 +269,8 @@ func (s *EventService) ListEvents(ctx context.Context, filter ListEventsFilter) 
 			ArtistID:      common.ArtistID,
 			Status:        common.Status,
 			Limit:         common.QueryLimit,
+			// 참가한 이벤트 조회만 울트라 오렌지 상시 표시에서 제외한다
+			IncludeUltraOrange: *filter.ActionStatus != 2,
 		})
 		if err != nil {
 			return nil, false, err
@@ -336,6 +349,66 @@ func (s *EventService) ListEvents(ctx context.Context, filter ListEventsFilter) 
 	}
 
 	return rows, hasMore, nil
+}
+
+// UltraOrangeResult 는 울트라 오렌지 사용 후 이벤트 효과와 유저 잔액입니다.
+type UltraOrangeResult struct {
+	Count     int32
+	ExpiresAt time.Time
+	Remaining int32
+}
+
+// UseUltraOrange 는 유저의 울트라 오렌지(tokens)를 소모해 이벤트 효과를 누적·연장합니다.
+func (s *EventService) UseUltraOrange(ctx context.Context, userID, eventID uuid.UUID, amount int32) (*UltraOrangeResult, error) {
+	if amount < 1 || amount > MaxUltraOrangePerUse {
+		return nil, ErrInvalidUltraOrangeAmount
+	}
+	if _, err := getActiveUser(ctx, s.repo, userID); err != nil {
+		return nil, err
+	}
+
+	var result UltraOrangeResult
+	if err := runInTx(ctx, s.db, s.repo, func(q *repository.Queries) error {
+		event, err := q.GetEventForUpdate(ctx, eventID)
+		if err != nil {
+			return err
+		}
+		// 승인 전 이벤트를 UO로 지도에 상시 노출시키는 것을 막는다
+		if event.Status != "APPROVED" {
+			return ErrEventNotApproved
+		}
+		if !event.EndTime.After(time.Now()) {
+			return ErrEventAlreadyEnded
+		}
+		spent, err := q.SpendUserTokens(ctx, repository.SpendUserTokensParams{Amount: amount, UserID: userID})
+		if err != nil {
+			return err
+		}
+		if spent == 0 {
+			return ErrInsufficientUltraOrange
+		}
+		boost, err := q.AddEventUltraOrange(ctx, repository.AddEventUltraOrangeParams{
+			Amount:          amount,
+			DurationMinutes: amount * UltraOrangeMinutesPerUnit,
+			ID:              eventID,
+		})
+		if err != nil {
+			return err
+		}
+		user, err := q.GetUserByID(ctx, userID)
+		if err != nil {
+			return err
+		}
+		result = UltraOrangeResult{
+			Count:     boost.UltraOrangeCount,
+			ExpiresAt: boost.UltraOrangeExpiresAt.Time,
+			Remaining: user.Tokens,
+		}
+		return nil
+	}); err != nil {
+		return nil, err
+	}
+	return &result, nil
 }
 
 func (s *EventService) GetEventDetail(ctx context.Context, id uuid.UUID) (*EventDetail, error) {

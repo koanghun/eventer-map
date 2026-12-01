@@ -5,6 +5,8 @@ import { Button } from '../ui/button';
 import { Edit2, Trash2, MapPin, Clock, Users } from 'lucide-react';
 import { formatEventTimeRange } from '../../lib/utils';
 import type { EventSummary } from '../../api/generated/model';
+import UltraOrangeIcon from '../common/UltraOrangeIcon';
+import { getUltraOrangeCount } from '../../lib/ultraOrange';
 
 interface EventListProps {
     events: EventSummary[];
@@ -118,12 +120,23 @@ function EventList({ events, loading, emptyTitle, emptyDescription, onEventEdit,
                                                 {event.venueName || (event.venueId ? 'Venue: ' + event.venueId.split('-')[0] + '...' : 'Location TBD')}
                                             </span>
                                         </div>
-                                        {typeof event.attendeeCount === 'number' && (
-                                            <span className="inline-flex items-center gap-1 text-xs font-medium text-primary bg-primary/10 px-2 py-0.5 rounded-full shrink-0">
-                                                <Users className="h-3 w-3" />
-                                                {event.attendeeCount}
-                                            </span>
-                                        )}
+                                        <div className="flex items-center gap-1 shrink-0">
+                                            {getUltraOrangeCount(event) > 0 && (
+                                                <span
+                                                    className="inline-flex items-center gap-0.5 text-xs font-bold text-white bg-orange-500 px-1.5 py-0.5 rounded-full"
+                                                    title={t('ultraOrange.activeCount', { count: getUltraOrangeCount(event), defaultValue: '{{count}} UO' })}
+                                                >
+                                                    <UltraOrangeIcon className="h-3 w-3" />
+                                                    {getUltraOrangeCount(event)}
+                                                </span>
+                                            )}
+                                            {typeof event.attendeeCount === 'number' && (
+                                                <span className="inline-flex items-center gap-1 text-xs font-medium text-primary bg-primary/10 px-2 py-0.5 rounded-full shrink-0">
+                                                    <Users className="h-3 w-3" />
+                                                    {event.attendeeCount}
+                                                </span>
+                                            )}
+                                        </div>
                                     </div>
 
                                     <div className="flex items-start gap-2 text-muted-foreground min-w-0">

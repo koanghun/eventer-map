@@ -3,6 +3,8 @@ import { useTranslation } from 'react-i18next';
 import { MapPin, Calendar, ChevronRight, X } from 'lucide-react';
 import { formatEventTimeRange } from '../../lib/utils';
 import type { EventSummary } from '../../api/generated/model';
+import UltraOrangeIcon from '../common/UltraOrangeIcon';
+import { getUltraOrangeCount } from '../../lib/ultraOrange';
 
 interface GroupEventInfoWindowProps {
     events: EventSummary[];
@@ -93,9 +95,17 @@ export default function GroupEventInfoWindow({
                                     onClick={() => onEventSelect(event)}
                                 >
                                     <div className="min-w-0 flex-1 pr-2">
-                                        <h4 className="font-bold text-foreground text-sm truncate group-hover:text-primary transition-colors">
-                                            {event.title}
-                                        </h4>
+                                        <div className="flex items-center gap-1.5 min-w-0">
+                                            {getUltraOrangeCount(event) > 0 && (
+                                                <span className="inline-flex items-center gap-0.5 text-[11px] font-bold text-white bg-orange-500 px-1.5 py-0.5 rounded-full shrink-0">
+                                                    <UltraOrangeIcon className="h-3 w-3" />
+                                                    {getUltraOrangeCount(event)}
+                                                </span>
+                                            )}
+                                            <h4 className="font-bold text-foreground text-sm truncate group-hover:text-primary transition-colors">
+                                                {event.title}
+                                            </h4>
+                                        </div>
                                         {(formattedStart || formattedEnd || formattedDate) && (
                                             <div className="flex items-start gap-1.5 mt-1 text-xs text-muted-foreground">
                                                 <Calendar className="w-3 h-3 shrink-0 mt-0.5" />

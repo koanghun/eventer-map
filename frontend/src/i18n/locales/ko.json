@@ -120,7 +120,10 @@
             "X_ACCOUNT_MISMATCH": "현재 계정에 연동된 X 계정과 다른 계정으로 인증되었습니다.",
             "CANNOT_UNLINK_LAST_AUTH": "마지막 로그인 수단은 해제할 수 없습니다. 다른 로그인 수단을 먼저 연동해주세요.",
             "DUPLICATE_MODIFICATION_REQUEST": "이미 동일한 내용의 수정 요청이 등록되어 있습니다.",
-            "VENUE_ALREADY_EXISTS": "이미 같은 이름의 회장이 등록되어 있습니다."
+            "VENUE_ALREADY_EXISTS": "이미 같은 이름의 회장이 등록되어 있습니다.",
+            "INSUFFICIENT_ULTRA_ORANGE": "UO가 부족합니다.",
+            "EVENT_ALREADY_ENDED": "이미 종료된 이벤트에는 UO를 꺾을 수 없습니다.",
+            "EVENT_NOT_APPROVED": "승인된 이벤트에만 UO를 꺾을 수 있습니다."
         },
         "accessDenied": "접근 권한이 없습니다.",
         "serverError": "서버 오류가 발생했습니다. 잠시 후 다시 시도해주세요.",
@@ -475,7 +478,29 @@
         "experience": "경험치",
         "experienceProgress": "{{current}} / {{next}}",
         "nextLevelProgress": "다음 레벨까지 진행도",
-        "tokens": "토큰",
+        "tokens": "UO",
         "adminBadge": "관리자"
+    },
+    "ultraOrange": {
+        "snapButton": "UO 꺾기",
+        "dialogTitle": "UO를 몇 개 꺾을까요?",
+        "dialogDescription": "이벤트 아이콘이 밝은 주황색으로 빛나고, 검색 날짜와 관계없이 지도에 우선 표시됩니다. 많이 꺾을수록 더 밝게, 더 오래(1개당 10분) 빛나요.",
+        "balance": "보유 UO",
+        "noBalance": "꺾을 수 있는 UO가 없습니다. 이벤트 등록·참가 등 활동으로 모을 수 있어요.",
+        "decrease": "줄이기",
+        "increase": "늘리기",
+        "amountLabel": "꺾을 개수",
+        "max": "최대 ({{count}})",
+        "durationHint": "빛나는 시간 +{{duration}}",
+        "durationHours": "{{count}}시간",
+        "durationMinutes": "{{count}}분",
+        "confirm": "{{count}}개 꺾기",
+        "success": "UO를 꺾었습니다! 이 이벤트가 UO {{count}}개의 빛으로 빛나고 있어요.",
+        "failed": "UO를 꺾지 못했습니다.",
+        "activeCount": "UO {{count}}개",
+        "until": "{{time}}까지 빛남",
+        "balanceShort": "보유 {{count}}",
+        "notApproved": "승인된 이벤트에만 UO를 꺾을 수 있어요",
+        "ended": "종료된 이벤트예요"
     }
 }

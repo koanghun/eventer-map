@@ -63,7 +63,7 @@ WITH removed AS (
 )
 UPDATE users u
 SET experience = GREATEST(u.experience - t.exp_total, 0),
-    tokens = GREATEST(u.tokens - t.token_total, 0)
+    tokens = u.tokens - t.token_total
 FROM totals t
 WHERE u.id = t.user_id
 `
@@ -75,9 +75,29 @@ type RevokeUserPointsParams struct {
 }
 
 // 대상의 지급 내역을 지우고 잔액을 회수합니다. user_id가 NULL이면 대상 기준 전체 회수(콘텐츠 삭제).
-// 이미 소모한 토큰은 0 아래로 내려가지 않습니다.
+// 이미 소모한 울트라 오렌지(tokens)는 음수 잔액(빚)으로 남아 다음 지급분에서 차감됩니다.
 func (q *Queries) RevokeUserPoints(ctx context.Context, arg RevokeUserPointsParams) (int64, error) {
 	result, err := q.db.ExecContext(ctx, revokeUserPoints, arg.Action, pq.Array(arg.TargetIds), arg.UserID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
+const spendUserTokens = `-- name: SpendUserTokens :execrows
+UPDATE users
+SET tokens = tokens - $1::int
+WHERE id = $2 AND tokens >= $1::int
+`
+
+type SpendUserTokensParams struct {
+	Amount int32
+	UserID uuid.UUID
+}
+
+// 잔액이 충분할 때만 울트라 오렌지(tokens)를 차감합니다. 잔액 부족이면 0을 반환합니다.
+func (q *Queries) SpendUserTokens(ctx context.Context, arg SpendUserTokensParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, spendUserTokens, arg.Amount, arg.UserID)
 	if err != nil {
 		return 0, err
 	}

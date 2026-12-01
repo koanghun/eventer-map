@@ -3,10 +3,12 @@ import { useTranslation } from 'react-i18next';
 import { useAuth } from '../../context/AuthContext';
 import { Popover, PopoverContent, PopoverTrigger } from '../ui/popover';
 import { Button } from '../ui/button';
-import { LogOut, UserCog, Coins } from 'lucide-react';
+import { LogOut, UserCog } from 'lucide-react';
 import ProfileSettingsModal from './ProfileSettingsModal';
 import LevelBadge from './LevelBadge';
+import UltraOrangeIcon from './UltraOrangeIcon';
 import { levelProgressPercent } from '../../lib/userLevel';
+import { cn } from '../../lib/utils';
 
 export default function UserProfile() {
     const { t } = useTranslation();
@@ -86,9 +88,9 @@ export default function UserProfile() {
                                 <div className="h-full rounded-full bg-primary transition-all" style={{ width: `${progress}%` }} />
                             </div>
                             <div className="flex items-center justify-between">
-                                <span className="text-muted-foreground">{t('points.tokens', 'Tokens')}</span>
-                                <span className="inline-flex items-center gap-1 font-semibold tabular-nums">
-                                    <Coins className="h-3.5 w-3.5 text-amber-500" aria-hidden="true" />
+                                <span className="text-muted-foreground">{t('points.tokens', 'UO')}</span>
+                                <span className={cn('inline-flex items-center gap-1 font-semibold tabular-nums', (user.tokens ?? 0) < 0 && 'text-destructive')}>
+                                    <UltraOrangeIcon className="h-4 w-4" />
                                     {user.tokens ?? 0}
                                 </span>
                             </div>

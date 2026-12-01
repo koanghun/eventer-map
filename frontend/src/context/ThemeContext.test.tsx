@@ -95,4 +95,10 @@ describe('ThemeContext', () => {
         expect(setItemSpy).toHaveBeenCalledWith('theme', 'dark');
         setItemSpy.mockRestore();
     });
+
+    it('keeps Tailwind dark: variants keyed to the data-theme attribute the provider sets', () => {
+        // eslint-disable-next-line @typescript-eslint/no-var-requires
+        const tailwindConfig = require('../../tailwind.config.js');
+        expect(tailwindConfig.darkMode).toEqual(['selector', '[data-theme="dark"]']);
+    });
 });

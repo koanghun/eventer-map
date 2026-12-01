@@ -34,6 +34,7 @@ func respondUserProfile(w http.ResponseWriter, user *repository.User) {
 	experience := int(user.Experience)
 	currentLevelExperience := int(service.ExperienceForLevel(level))
 	nextLevelExperience := int(service.ExperienceForLevel(level + 1))
+	// 회수로 생긴 음수 잔액(빚)도 그대로 보여준다
 	tokens := int(user.Tokens)
 
 	resp := UserProfile{

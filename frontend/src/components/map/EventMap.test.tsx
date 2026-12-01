@@ -2,6 +2,7 @@ import { fireEvent, render, screen } from '@testing-library/react';
 import '@testing-library/jest-dom';
 import { useEventStore } from '../../store/useEventStore';
 import EventMap from './EventMap';
+import '../../i18n/config';
 import type { EventSummary } from '../../api/generated/model';
 
 jest.mock('../../context/ThemeContext', () => ({
@@ -123,5 +124,66 @@ describe('EventMap GroupEventInfoWindow and avatar marker state resets', () => {
             'src',
             'https://example.com/a.jpg'
         );
+    });
+
+    describe('ultra orange priority', () => {
+        const at = (lat: number, lng: number) => ({ latitude: lat, longitude: lng });
+
+        it('shows the ultra orange event as the representative over a more popular one at the same venue', () => {
+            render(
+                <EventMap
+                    events={[
+                        { id: 'popular', title: 'Popular Live', attendeeCount: 300, ...at(35.7056, 139.7519) },
+                        { id: 'boosted', title: 'Boosted Live', attendeeCount: 1, ultraOrangeCount: 2, ...at(35.7056, 139.7519) },
+                    ]}
+                />
+            );
+            expect(screen.getByTitle('Boosted Live')).toBeInTheDocument();
+            expect(screen.queryByTitle('Popular Live')).not.toBeInTheDocument();
+        });
+
+        it('prefers the event with more ultra oranges when two boosted events overlap', () => {
+            render(
+                <EventMap
+                    events={[
+                        { id: 'few', title: 'Few Oranges', ultraOrangeCount: 3, attendeeCount: 50, ...at(35.7056, 139.7519) },
+                        { id: 'many', title: 'Many Oranges', ultraOrangeCount: 12, ...at(35.7056, 139.7519) },
+                    ]}
+                />
+            );
+            const marker = screen.getByTitle('Many Oranges');
+            expect(marker).toHaveTextContent('12');
+            expect(marker).toHaveTextContent('+1');
+        });
+
+        it('raises boosted markers above others and stacks more oranges higher', () => {
+            render(
+                <EventMap
+                    events={[
+                        { id: 'plain', title: 'Plain', attendeeCount: 99, ...at(35.0, 135.0) },
+                        { id: 'small', title: 'Small', ultraOrangeCount: 1, ...at(34.0, 133.0) },
+                        { id: 'big', title: 'Big', ultraOrangeCount: 30, ...at(33.0, 131.0) },
+                    ]}
+                />
+            );
+            const z = (title: string) => Number(screen.getByTitle(title).style.zIndex || 0);
+            expect(z('Small')).toBeGreaterThan(z('Plain'));
+            expect(z('Big')).toBeGreaterThan(z('Small'));
+        });
+
+        it('replaces a cluster with the glowing representative when it contains an ultra orange event', () => {
+            const nearby = [
+                { id: 'a', title: 'Hall A', attendeeCount: 80, ...at(35.70560, 139.75190) },
+                { id: 'b', title: 'Hall B', attendeeCount: 2, ...at(35.70562, 139.75192) },
+            ];
+            const { rerender } = render(<EventMap events={nearby} />);
+            // 부스트가 없으면 일반 클러스터(개수 표시)
+            expect(screen.getByText('2')).toBeInTheDocument();
+            expect(screen.queryByTitle('Hall A')).not.toBeInTheDocument();
+
+            rerender(<EventMap events={[nearby[0], { ...nearby[1], ultraOrangeCount: 1 }]} />);
+            const marker = screen.getByTitle('Hall B');
+            expect(marker).toHaveTextContent('+1');
+        });
     });
 });

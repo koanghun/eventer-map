@@ -8,6 +8,7 @@ import { toast } from '../../store/useToastStore';
 import { Button } from '../ui/button';
 import { cn, formatLocalizedDate, formatLocalizedTime, getSafeExternalUrl } from '../../lib/utils';
 import EventThreadSection from './EventThreadSection';
+import UltraOrangeSection from './UltraOrangeSection';
 import { CreditVoteSection } from '../common/CreditVoteSection';
 import { ModificationRequestsSection } from '../common/ModificationRequestsSection';
 import { RelatedLinkBadge } from '../common/RelatedLinkBadge';
@@ -634,6 +635,23 @@ export default function EventDetailPane({
                                 </svg>
                                 {t('eventDetail.share.shareToX', 'Share on X')}
                             </Button>
+                        </div>
+                    )}
+
+                    {/* 울트라 오렌지 꺾기: 이벤트 응원 (지도 아이콘 광채 + 상시·우선 표시) */}
+                    {eventId && (
+                        <div className="mt-2.5">
+                            <UltraOrangeSection
+                                eventId={eventId}
+                                activeCount={displayEvent.ultraOrangeCount ?? 0}
+                                expiresAt={displayEvent.ultraOrangeExpiresAt}
+                                isApproved={displayEvent.status === 'APPROVED'}
+                                // 종료 시각 미지정 이벤트는 서버와 같이 개최일 23:59:59(UTC+9)를 종료로 본다
+                                eventEndsAt={
+                                    displayEvent.endTime ??
+                                    (displayEvent.date ? `${displayEvent.date}T23:59:59+09:00` : undefined)
+                                }
+                            />
                         </div>
                     )}
 

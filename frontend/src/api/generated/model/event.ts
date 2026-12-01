@@ -40,5 +40,15 @@ export interface Event {
   startTime?: string;
   status?: EventStatus;
   title?: string;
+  /**
+   * 효과 중인 울트라 오렌지 누적 개수 (효과가 없으면 0)
+   * @minimum 0
+   */
+  ultraOrangeCount?: number;
+  /**
+   * 울트라 오렌지 효과 만료 시각 (효과가 없으면 null)
+   * @nullable
+   */
+  ultraOrangeExpiresAt?: string | null;
   venue?: VenueSummary;
 }

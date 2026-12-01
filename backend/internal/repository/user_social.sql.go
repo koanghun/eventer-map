@@ -183,7 +183,7 @@ func (q *Queries) ListFollowing(ctx context.Context, arg ListFollowingParams) ([
 }
 
 const listFollowingEvents = `-- name: ListFollowingEvents :many
-SELECT DISTINCT e.id, e.title, e.venue_id, e.opening_time, e.start_time, e.end_time, e.related_links, e.rating_sum, e.rating_count, e.status, e.author_id, e.created_at, e.updated_at, e.credit_score, e.credit_count, e.high_credit_since, e.low_credit_since
+SELECT DISTINCT e.id, e.title, e.venue_id, e.opening_time, e.start_time, e.end_time, e.related_links, e.rating_sum, e.rating_count, e.status, e.author_id, e.created_at, e.updated_at, e.credit_score, e.credit_count, e.high_credit_since, e.low_credit_since, e.ultra_orange_count, e.ultra_orange_expires_at
 FROM events e
 JOIN event_user_actions eua ON e.id = eua.event_id
 JOIN user_follows uf ON eua.user_id = uf.followee_id
@@ -225,6 +225,8 @@ func (q *Queries) ListFollowingEvents(ctx context.Context, arg ListFollowingEven
 			&i.CreditCount,
 			&i.HighCreditSince,
 			&i.LowCreditSince,
+			&i.UltraOrangeCount,
+			&i.UltraOrangeExpiresAt,
 		); err != nil {
 			return nil, err
 		}

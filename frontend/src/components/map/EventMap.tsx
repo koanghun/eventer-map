@@ -10,6 +10,13 @@ import { MIN_MAP_ZOOM, useEventStore } from '../../store/useEventStore';
 import { getEventCoords, useGoogleMapViewportSync } from '../../hooks/useGoogleMapViewportSync';
 import { useInitialUserLocation } from '../../hooks/useInitialUserLocation';
 import type { EventSummary } from '../../api/generated/model';
+import UltraOrangeIcon from '../common/UltraOrangeIcon';
+import {
+    compareEventPriority,
+    getUltraOrangeCount,
+    getUltraOrangeGlowStyle,
+    getUltraOrangeZIndex,
+} from '../../lib/ultraOrange';
 
 export { getEventCoords };
 
@@ -92,6 +99,8 @@ function EventAvatarMarker({
     const initials = getInitials(displayName);
     const gradientClass = getAvatarGradient(displayName);
     const isGrouped = eventCount > 1;
+    const ultraOrangeCount = getUltraOrangeCount(representativeEvent);
+    const isGlowing = ultraOrangeCount > 0;
 
     const fontSize = Math.max(11, Math.round(size * 0.32));
 
@@ -105,6 +114,8 @@ function EventAvatarMarker({
             style={{
                 width: `${size}px`,
                 height: `${size}px`,
+                // 선택 마커가 최상단, 그다음 울트라 오렌지가 많은 순으로 위에 겹친다
+                zIndex: isSelected ? 20_000 : getUltraOrangeZIndex(ultraOrangeCount),
             }}
             title={
                 representativeEvent.topArtistName
@@ -113,11 +124,21 @@ function EventAvatarMarker({
             }
             className={`group relative -translate-x-1/2 -translate-y-1/2 rounded-full flex items-center justify-center cursor-pointer select-none transition-transform duration-200 hover:scale-110 hover:z-40 focus:outline-none ${isSelected
                 ? 'ring-4 ring-primary ring-offset-2 ring-offset-background scale-110 z-30 shadow-xl'
+                : isGlowing
+                    ? 'ring-[3px] ring-orange-400 shadow-lg'
                 : isGrouped
                     ? 'ring-[3px] ring-purple-500 shadow-lg z-20'
                     : 'ring-[3px] ring-white dark:ring-slate-800 shadow-lg z-10'
                 }`}
         >
+            {/* 울트라 오렌지 광채: 꺾은 수가 많을수록 밝고 넓게 빛남 */}
+            {isGlowing && (
+                <span
+                    aria-hidden="true"
+                    className="pointer-events-none absolute inset-0 rounded-full animate-pulse"
+                    style={getUltraOrangeGlowStyle(ultraOrangeCount)}
+                />
+            )}
             <div
                 className={`w-full h-full rounded-full overflow-hidden flex items-center justify-center bg-gradient-to-br ${gradientClass} text-white font-extrabold tracking-tight`}
             >
@@ -143,6 +164,17 @@ function EventAvatarMarker({
             {isGrouped && (
                 <span className="absolute -top-1 -right-1 min-w-[20px] h-5 px-1 rounded-full bg-purple-600 text-white text-[11px] font-bold flex items-center justify-center border-2 border-white dark:border-slate-900 shadow-sm">
                     +{eventCount - 1}
+                </span>
+            )}
+
+            {/* UO 효과 중일 때 개수 배지: 마커 왼쪽 옆 세로 가운데 (+N·참가자 배지와 겹치지 않게) */}
+            {isGlowing && (
+                <span
+                    data-testid="uo-marker-badge"
+                    className="absolute top-1/2 right-[calc(100%-8px)] -translate-y-1/2 h-6 pl-0.5 pr-2 rounded-full bg-orange-500 text-white text-[11px] font-bold flex items-center gap-0.5 border-2 border-white dark:border-slate-900 shadow-md whitespace-nowrap"
+                >
+                    <UltraOrangeIcon className="h-4 w-4" />
+                    {ultraOrangeCount}
                 </span>
             )}
 
@@ -447,15 +479,9 @@ const mapStyles = [
                 }
             });
 
-            // 동일 좌표에 복수의 이벤트가 있을 때 참가자 수(attendeeCount)가 가장 많은 이벤트가 맨 앞(대표)에 오도록 정렬
+            // 동일 좌표의 대표 이벤트: 울트라 오렌지가 많은 순 → 참가자 수가 많은 순
             groups.forEach((groupEvents) => {
-                groupEvents.sort((a, b) => {
-                    const countDiff = (b.attendeeCount ?? 0) - (a.attendeeCount ?? 0);
-                    if (countDiff !== 0) return countDiff;
-                    const timeA = a.startTime ? new Date(a.startTime).getTime() : 0;
-                    const timeB = b.startTime ? new Date(b.startTime).getTime() : 0;
-                    return timeA - timeB;
-                });
+                groupEvents.sort(compareEventPriority);
             });
 
             return groups;
@@ -629,6 +655,27 @@ const mapStyles = [
                     {clusters.map((cluster) => {
                         if (cluster.members.length > 1) {
                             const totalEvents = cluster.members.reduce((sum, m) => sum + m.events.length, 0);
+                            const topEvent = cluster.members
+                                .map((m) => m.events[0])
+                                .reduce((best, ev) => (compareEventPriority(ev, best) < 0 ? ev : best));
+                            // 울트라 오렌지 효과 중인 이벤트가 있으면 클러스터 대신 대표 아이콘을 빛나게 표시
+                            if (getUltraOrangeCount(topEvent) > 0) {
+                                return (
+                                    <LatLngOverlay
+                                        key={`cluster-${cluster.key}`}
+                                        lat={cluster.lat}
+                                        lng={cluster.lng}
+                                        mapPaneName="overlayMouseTarget"
+                                    >
+                                        <EventAvatarMarker
+                                            representativeEvent={topEvent}
+                                            eventCount={totalEvents}
+                                            isSelected={false}
+                                            onClick={() => handleClusterClick(cluster)}
+                                        />
+                                    </LatLngOverlay>
+                                );
+                            }
                             return (
                                 <LatLngOverlay
                                     key={`cluster-${cluster.key}`}

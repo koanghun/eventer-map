@@ -22,7 +22,7 @@
 | `POST` | `/auth/x/login` | **X 로그인/회원가입 완료**: 콜백 `code`와 `state`를 1회 소비 검증 후 로그인(또는 이메일 없는/있는 신규 가입)을 처리하고 JWT를 발급합니다. | ❌ |
 | `POST` | `/auth/refresh` | **토큰 갱신**: `HttpOnly` 쿠키의 Refresh Token으로 새 Access Token을 발급받습니다. | ❌ |
 | `POST` | `/auth/logout` | **로그아웃**: Refresh Token 쿠키를 만료시킵니다. | ❌ |
-| `GET` | `/users/me` | **내 프로필 조회**: `id`, `email`(이메일 없는 X 계정은 생략/null), `displayName`, `isGoogleLinked`, `isXLinked`, `xUsername`, `hasPassword`, `role`과 포인트 정보(`level`, `experience`, `currentLevelExperience`, `nextLevelExperience`, `tokens`)를 조회합니다. 스레드 작성자(`author.level`, `author.isAdmin`)와 수정 리퀘스트(`authorLevel`, `authorIsAdmin`)에도 레벨/관리자 여부가 포함되며, 관리자는 레벨 대신 관리자 배지로 표시됩니다. | 🟢 |
+| `GET` | `/users/me` | **내 프로필 조회**: `id`, `email`(이메일 없는 X 계정은 생략/null), `displayName`, `isGoogleLinked`, `isXLinked`, `xUsername`, `hasPassword`, `role`과 포인트 정보(`level`, `experience`, `currentLevelExperience`, `nextLevelExperience`, `tokens`)를 조회합니다. `tokens`는 UI에서 "UO"로 표기되는 보유량이며, 이미 소모한 양이 회수되면 음수(빚)로 응답합니다. 스레드 작성자(`author.level`, `author.isAdmin`)와 수정 리퀘스트(`authorLevel`, `authorIsAdmin`)에도 레벨/관리자 여부가 포함되며, 관리자는 레벨 대신 관리자 배지로 표시됩니다. | 🟢 |
 | `PATCH` | `/users/me` | **프로필 수정**: 표시 이름(닉네임)을 변경하고 갱신된 `UserProfile`을 반환합니다. | 🟢 |
 | `DELETE` | `/users/me` | **회원 탈퇴**: 비밀번호 확인 또는 Google(`googleAccessToken`) / X(`xReauthToken`) 재인증 후 계정을 삭제합니다. | 🟢 |
 | `PUT` | `/users/me/password` | **비밀번호 변경/설정**: 이메일이 등록된 계정에서 비밀번호를 변경·설정합니다 (이메일 없는 X 계정은 `400 EMAIL_REQUIRED_FOR_PASSWORD`). | 🟢 |
@@ -105,7 +105,7 @@
 
 | Method | Endpoint | Description | Auth Required |
 | :--- | :--- | :--- | :---: |
-| `GET` | `/events` | **이벤트 목록 조회**: 바운딩 박스(`minLat`, `maxLat`, `minLng`, `maxLng`), 날짜(`startDate`, `endDate`), `artistId`, `venueId`, `timeRange` (`upcoming` \| `past`), `status`, **`myAction`** (`bookmarked` \| `attending`), **`followingArtists`** (`boolean`), **`createdAfter`** (`date-time`, `followingArtists=true` 전용), `limit` (기본 50, 최대 100, `hasMore` 반환)으로 필터링 조회합니다. 개인화 필터 없이 `artistId`/`venueId`로 검색할 때는 `limit` 최대 200이며 시작 시각순으로 자릅니다(참가자순 정렬은 클라이언트 담당). 그 외 조회는 참가자 많은 순으로 자릅니다. | ⚪️ (`myAction` / `followingArtists` 사용 시 🟢) |
+| `GET` | `/events` | **이벤트 목록 조회**: 바운딩 박스(`minLat`, `maxLat`, `minLng`, `maxLng`), 날짜(`startDate`, `endDate`), `artistId`, `venueId`, `timeRange` (`upcoming` \| `past`), `status`, **`myAction`** (`bookmarked` \| `attending`), **`followingArtists`** (`boolean`), **`createdAfter`** (`date-time`, `followingArtists=true` 전용), `limit` (기본 50, 최대 100, `hasMore` 반환)으로 필터링 조회합니다. 개인화 필터 없이 `artistId`/`venueId`로 검색할 때는 `limit` 최대 200이며 시작 시각순으로 자릅니다(참가자순 정렬은 클라이언트 담당). 그 외 조회는 참가자 많은 순으로 자릅니다. **UO 효과 중**이고 종료 전인 이벤트는 날짜 필터와 무관하게 포함되며(`myAction=attending` 제외) 효과 중인 개수 내림차순이 최우선 정렬입니다. 응답 `EventSummary`/`Event`에 `ultraOrangeCount`(효과 없으면 0), `ultraOrangeExpiresAt`(효과 없으면 생략)이 포함됩니다. | ⚪️ (`myAction` / `followingArtists` 사용 시 🟢) |
 | `POST` | `/events` | **새 이벤트 등록 (`multipart/form-data`)**: `title`, `venueId`(이상 필수), `date`(`YYYY-MM-DD`), `openingTime`, `startTime`, `endTime`(시간 미지정 시 해당일 `00:00:59`/`23:59:59` 센티넬 처리), `artistIds`, `relatedLinks`를 전달받아 이벤트를 생성합니다. | 🟢 |
 | `GET` | `/events/{eventId}` | **이벤트 단건 상세 조회**: 이벤트 기본 정보(`date`, 선택적 `openingTime`, `startTime`, `endTime` 포함), 공연장 요약(`VenueSummary`), 출연자 목록(`ArtistSummary[]`), 참가자 수(`attendeeCount`), 평점 통계 및 본인 평점(`myRating`)을 반환합니다. | ⚪️ (`myRating` 포함 시 🟢) |
 | `PUT` | `/events/{eventId}` | **이벤트 정보 수정 (`multipart/form-data`)**: 이벤트 정보를 수정하고 공연장/출연자 평점 통계를 재동기화합니다. | 🟢 |
@@ -131,6 +131,7 @@
 | `POST` | `/events/{eventId}/rate` | **이벤트 평점 등록/수정**: 이벤트 참가자(`status=2`)만 1~5점 평점을 부여할 수 있습니다 (`operationId: postEventsEventIdRate`). | 🟢 |
 | `DELETE` | `/events/{eventId}/rate` | **이벤트 평점 삭제**: 본인이 등록한 평점을 삭제하고 공연장·출연자 평점 통계를 재계산합니다 (`operationId: deleteEventsEventIdRate`). | 🟢 |
 | `GET` | `/events/{eventId}/threads` | **이벤트 스레드 목록 조회**: 추천수 순 및 커서 기반 페이지네이션으로 스레드를 조회합니다. 로그인 시 추천 여부(`isRecommended`) 및 본인 작성 여부(`isMine`)가 포함됩니다. | ⚪️ |
+| `POST` | `/events/{eventId}/ultra-orange` | **UO 꺾기**: 본문 `{ amount }`(1~100)만큼 보유 UO(울트라 오렌지, `tokens`)를 소모해 **승인(`APPROVED`)된 미종료 이벤트**를 응원합니다. 효과 중이면 개수 누적·1개당 10분 만료 연장, 만료 후에는 새로 시작합니다. 응답 `UltraOrangeResult`(`ultraOrangeCount`, `ultraOrangeExpiresAt`, `remainingUltraOranges`). `400` 잘못된 개수, `403` 정지 유저, `404` 이벤트 없음, `409 INSUFFICIENT_ULTRA_ORANGE`/`EVENT_NOT_APPROVED`/`EVENT_ALREADY_ENDED` (`operationId: postEventsEventIdUltraOrange`). | 🟢 |
 | `POST` | `/events/{eventId}/threads` | **이벤트 스레드 작성**: 이벤트에 스레드를 작성합니다 (최대 1,000자). | 🟢 |
 | `DELETE` | `/event-threads/{threadId}` | **이벤트 스레드 삭제**: 작성자 본인 또는 관리자가 스레드를 삭제합니다. | 🟢 |
 | `PUT` | `/event-threads/{threadId}/recommend` | **스레드 추천**: 유용한 스레드를 추천합니다 (본인 글 제외, 멱등). | 🟢 |

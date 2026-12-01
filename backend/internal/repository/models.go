@@ -45,23 +45,25 @@ type DailyVisit struct {
 }
 
 type Event struct {
-	ID              uuid.UUID
-	Title           string
-	VenueID         uuid.NullUUID
-	OpeningTime     sql.NullTime
-	StartTime       time.Time
-	EndTime         time.Time
-	RelatedLinks    []string
-	RatingSum       float64
-	RatingCount     int32
-	Status          string
-	AuthorID        uuid.NullUUID
-	CreatedAt       time.Time
-	UpdatedAt       time.Time
-	CreditScore     int32
-	CreditCount     int32
-	HighCreditSince sql.NullTime
-	LowCreditSince  sql.NullTime
+	ID                   uuid.UUID
+	Title                string
+	VenueID              uuid.NullUUID
+	OpeningTime          sql.NullTime
+	StartTime            time.Time
+	EndTime              time.Time
+	RelatedLinks         []string
+	RatingSum            float64
+	RatingCount          int32
+	Status               string
+	AuthorID             uuid.NullUUID
+	CreatedAt            time.Time
+	UpdatedAt            time.Time
+	CreditScore          int32
+	CreditCount          int32
+	HighCreditSince      sql.NullTime
+	LowCreditSince       sql.NullTime
+	UltraOrangeCount     int32
+	UltraOrangeExpiresAt sql.NullTime
 }
 
 type EventArtist struct {
