@@ -60,6 +60,7 @@ jest.mock('../api/generated/venues/venues', () => ({
 
 jest.mock('../components/common/DatePicker', () => () => <div data-testid="date-picker" />);
 jest.mock('../components/events/ArtistSearch', () => () => <div data-testid="artist-search" />);
+jest.mock('../components/events/PersonalFilterTabs', () => () => <div data-testid="personal-filter-tabs" />);
 jest.mock('../components/events/EntityInfoCard', () => ({
     ArtistInfoCard: () => <div data-testid="artist-info" />,
     FollowingArtistsInfoCard: () => <div data-testid="following-info" />,

@@ -182,12 +182,12 @@ SMTP_FROM=your_service_account@gmail.com
 ```env
 SMTP_HOST=smtp.gmail.com
 SMTP_PORT=587
-SMTP_USER=eventermap.official@gmail.com
+SMTP_USER=your_service_account@gmail.com
 SMTP_PASSWORD=abcd efgh ijkl mnop   # 공백 없이 16자리 입력
-SMTP_FROM=eventermap.official@gmail.com
+SMTP_FROM=your_service_account@gmail.com
 ```
 
-> 💡 **Tip**: 개인 계정 대신 `eventermap.official@gmail.com`과 같은 **서비스 전용 구글 계정**을 생성하여 등록하는 것을 강력히 권장합니다. (개인정보 보호, 수신자 신뢰도, 반송 메일 분리)
+> 💡 **Tip**: 개인 계정 대신 `your_service_account@gmail.com`과 같은 **서비스 전용 구글 계정**을 생성하여 등록하는 것을 강력히 권장합니다. (개인정보 보호, 수신자 신뢰도, 반송 메일 분리)
 
 ---
 

@@ -29,6 +29,7 @@ import DatePicker from '../components/common/DatePicker';
 import ArtistSearch from '../components/events/ArtistSearch';
 import { ArtistInfoCard, FollowingArtistsInfoCard, VenueInfoCard } from '../components/events/EntityInfoCard';
 import EventList from '../components/events/EventList';
+import PersonalFilterTabs from '../components/events/PersonalFilterTabs';
 import EventMap from '../components/map/EventMap';
 import EventFormPane from '../components/events/EventFormPane';
 import EventDetailPane from '../components/events/EventDetailPane';
@@ -132,47 +133,55 @@ function MapSidebar({
     };
 
     return (
-        <aside
+        <div
             className={cn(
-                'w-full flex flex-col shrink-0 md:w-[20%] md:min-w-[280px] md:min-h-0 bg-card/50 backdrop-blur-sm border border-border rounded-xl shadow-md transition-all duration-500 overflow-x-hidden overflow-y-auto',
+                'w-full flex flex-col shrink-0 md:w-[20%] md:min-w-[280px] md:min-h-0',
                 // 모바일: 지도 위를 덮는 패널. display:none 대신 invisible로 스크롤 위치와 폼 상태를 유지한다.
-                'max-md:absolute max-md:inset-0 max-md:z-10 max-md:bg-background max-md:border-0 max-md:rounded-none max-md:shadow-none max-md:transition-none',
+                'max-md:absolute max-md:inset-0 max-md:z-10 max-md:bg-background max-md:pt-2',
                 isHiddenOnMobile && 'max-md:invisible'
             )}
         >
-            {isFormOpen ? (
-                <EventFormPane
-                    key={editingEvent?.id ?? 'new'}
-                    editingEvent={editingEvent}
-                    initialDate={startDate ?? today}
-                    onCreated={onEventCreated}
-                    onDelete={
-                        isAuthenticated && editingEvent?.id
-                            ? () => onDeleteEvent(editingEvent.id!)
-                            : undefined
-                    }
-                    isDeleting={isDeleting}
-                    onClose={handleCloseForm}
-                />
-            ) : selectedEvent ? (
-                <EventDetailPane
-                    onEdit={isAuthenticated ? () => handleEditEvent(selectedEvent) : undefined}
-                    onDelete={
-                        isAuthenticated && selectedEvent?.id
-                            ? () => onDeleteEvent(selectedEvent.id!)
-                            : undefined
-                    }
-                    isDeleting={isDeleting}
-                    onArtistSelect={onSearchByArtist}
-                    onVenueSelect={onSearchByVenue}
-                />
-            ) : (
-                renderDefaultContent({
-                    onOpenForm: handleOpenForm,
-                    onEditEvent: handleEditEvent,
-                })
-            )}
-        </aside>
+            {isAuthenticated && <PersonalFilterTabs />}
+            <aside
+                className={cn(
+                    'flex-1 min-h-0 flex flex-col bg-card/50 backdrop-blur-sm border border-border rounded-xl shadow-md transition-all duration-500 overflow-x-hidden overflow-y-auto',
+                    'max-md:bg-background max-md:border-x-0 max-md:border-b-0 max-md:rounded-none max-md:shadow-none max-md:transition-none'
+                )}
+            >
+                {isFormOpen ? (
+                    <EventFormPane
+                        key={editingEvent?.id ?? 'new'}
+                        editingEvent={editingEvent}
+                        initialDate={startDate ?? today}
+                        onCreated={onEventCreated}
+                        onDelete={
+                            isAuthenticated && editingEvent?.id
+                                ? () => onDeleteEvent(editingEvent.id!)
+                                : undefined
+                        }
+                        isDeleting={isDeleting}
+                        onClose={handleCloseForm}
+                    />
+                ) : selectedEvent ? (
+                    <EventDetailPane
+                        onEdit={isAuthenticated ? () => handleEditEvent(selectedEvent) : undefined}
+                        onDelete={
+                            isAuthenticated && selectedEvent?.id
+                                ? () => onDeleteEvent(selectedEvent.id!)
+                                : undefined
+                        }
+                        isDeleting={isDeleting}
+                        onArtistSelect={onSearchByArtist}
+                        onVenueSelect={onSearchByVenue}
+                    />
+                ) : (
+                    renderDefaultContent({
+                        onOpenForm: handleOpenForm,
+                        onEditEvent: handleEditEvent,
+                    })
+                )}
+            </aside>
+        </div>
     );
 }
 

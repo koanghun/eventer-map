@@ -134,10 +134,7 @@
         "xUnlinked": "已解除 X 账号关联。",
         "xUnlinkFailed": "解除 X 账号关联失败。",
         "noEmailPlaceholder": "无电子邮箱（使用 X 账号注册）",
-        "passwordUnavailableNoEmail": "未绑定电子邮箱的 X 账号无法设置密码。",
-        "bookmarkedEvents": "收藏的活动",
-        "participatedEvents": "参加的活动",
-        "followingArtists": "已关注的艺人"
+        "passwordUnavailableNoEmail": "未绑定电子邮箱的 X 账号无法设置密码。"
     },
     "errors": {
         "api": {
@@ -266,6 +263,12 @@
         }
     },
     "filter": {
+        "quickTabs": {
+            "label": "我的活动快捷入口",
+            "bookmarked": "收藏",
+            "attending": "参加",
+            "following": "关注"
+        },
         "myEvents": {
             "bookmarkedTitle": "收藏的活动",
             "participatedTitle": "参加的活动",

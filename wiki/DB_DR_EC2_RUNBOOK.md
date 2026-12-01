@@ -16,12 +16,12 @@
 ```mermaid
 flowchart LR
     subgraph Normal["평상시"]
-        L1["Lambda"] -->|"TLS :6930"| N1[("NAS PostgreSQL<br/>타임라인 1")]
+        L1["Lambda"] -->|"TLS (DB 포트)"| N1[("NAS PostgreSQL<br/>타임라인 1")]
         N1 -->|"wal-push"| P1[("S3 WAL 버킷<br/>eventer/")]
     end
     subgraph DR["장애 중 (이 문서 §4)"]
         P2[("S3 eventer/")] -->|"backup-fetch + wal-fetch<br/>(읽기 전용)"| E[("EC2 PostgreSQL<br/>타임라인 2")]
-        L2["Lambda"] -->|"TLS :6930"| E
+        L2["Lambda"] -->|"TLS (DB 포트)"| E
         E -->|"wal-push"| D[("S3 eventer-dr-…/")]
     end
     subgraph Back["복귀 (이 문서 §6)"]
@@ -54,7 +54,7 @@ flowchart LR
 
 아래가 **모두** 맞으면 전환합니다. 하나라도 아니면 NAS 복구를 기다립니다.
 
-1. 외부에서 DB에 닿지 않는다: 서비스 오류 + `nc -vz <NAS DDNS> 6930` 실패 (가능하면 휴대폰 LTE 등 다른 회선에서도 확인).
+1. 외부에서 DB에 닿지 않는다: 서비스 오류 + `nc -vz <NAS DDNS> $DB_PORT` 실패 (가능하면 휴대폰 LTE 등 다른 회선에서도 확인).
 2. 원인이 1시간 안에 해결될 가망이 없다 (장기 정전, 회선 장애, NAS 하드웨어 고장, 자택 부재 등).
 3. 마지막 5분 이내의 쓰기를 잃어도 된다. NAS가 살아 있고 회선만 끊긴 경우 그 쓰기는 **NAS에만 남고, 복귀 시 버려집니다**(§6에서 EC2 데이터로 덮어씀).
 
@@ -71,6 +71,7 @@ out() { aws cloudformation describe-stacks --stack-name eventer-map-db-backup --
   --query "Stacks[0].Outputs[?OutputKey=='$1'].OutputValue" --output text; }
 WAL=$(out WalBucketName); PROFILE=$(out DrInstanceProfileName)
 DR_ID=eventer-dr-$(date -u +%Y%m%d%H%M)
+DB_PORT=<운영 DB 포트>                             # 비밀번호 관리자에 기록된 값
 echo "WAL=$WAL PROFILE=$PROFILE DR_ID=$DR_ID"     # 장애 기록에 남김 (복귀 때 필요)
 ```
 `PROFILE`이 비어 있으면 §2의 `make setup-db-backup`이 안 된 것입니다. 지금 실행합니다.
@@ -81,7 +82,7 @@ VPC=$(aws ec2 describe-vpcs --filters Name=isDefault,Values=true --query 'Vpcs[0
 SG=$(aws ec2 create-security-group --group-name eventer-db-dr --vpc-id $VPC \
   --description "eventer-map temporary DB (DR)" --query GroupId --output text)
 # Lambda는 VPC 밖이라 IP가 고정되지 않음 → NAS와 같은 노출 수준(hostssl + scram)으로 전체 허용
-aws ec2 authorize-security-group-ingress --group-id $SG --protocol tcp --port 6930 --cidr 0.0.0.0/0
+aws ec2 authorize-security-group-ingress --group-id $SG --protocol tcp --port $DB_PORT --cidr 0.0.0.0/0
 
 # user-data: Docker 설치 + 저장소의 Dockerfile 그대로 이미지 빌드 (postgres:18 + WAL-G, amd64)
 UD=$(mktemp)
@@ -111,7 +112,7 @@ echo "IID=$IID SG=$SG DNS=$DNS"                    # 장애 기록에 남김
 | :--- | :--- |
 | `t3.small` (x86) | Dockerfile의 WAL-G 바이너리가 amd64용. Graviton(t4g)은 쓰지 않습니다 |
 | `HttpPutResponseHopLimit=2` | 컨테이너 안의 WAL-G가 인스턴스 역할 자격 증명(IMDSv2)에 닿으려면 홉이 하나 더 필요합니다. 1이면 `NoCredentialProviders` 오류 |
-| 포트 6930 | NAS와 같게 두어 DB URL에서 **호스트만** 바꾸면 되게 합니다 |
+| DB 포트 | NAS와 같게 두어 DB URL에서 **호스트만** 바꾸면 되게 합니다 |
 
 > ⚠️ 장애 기간에는 인스턴스를 **중지(stop)하지 않습니다**. 다시 켜면 공인 IP·DNS가 바뀌어 Lambda 재배포가 또 필요합니다(재부팅은 괜찮음).
 
@@ -121,7 +122,7 @@ echo "IID=$IID SG=$SG DNS=$DNS"                    # 장애 기록에 남김
 sudo -i
 cloud-init status --wait && ls /opt/eventer-pg/READY      # 이미지 빌드 완료 확인 (수 분)
 cd /opt/eventer-pg
-WAL=<4.1의 WAL>; DR_ID=<4.1의 DR_ID>
+WAL=<4.1의 WAL>; DR_ID=<4.1의 DR_ID>; DB_PORT=<4.1의 DB_PORT>
 umask 077
 cat > walg.env <<EOF
 WALG_S3_PREFIX=s3://$WAL/eventer
@@ -143,7 +144,7 @@ docker run --rm --env-file walg.env -u postgres -v /data/pg:/var/lib/postgresql 
 install -o 999 -g 999 -m 600 /dev/null /data/pg/18/docker/recovery.signal
 
 docker run -d --name eventer-postgres --restart unless-stopped --env-file walg.env \
-  -v /data/pg:/var/lib/postgresql -p 6930:5432 --shm-size=256m \
+  -v /data/pg:/var/lib/postgresql -p $DB_PORT:5432 --shm-size=256m \
   eventer-postgres:18-walg postgres \
   -c archive_mode=on \
   -c "archive_command=WALG_S3_PREFIX=s3://$WAL/$DR_ID wal-g wal-push %p" \
@@ -178,13 +179,13 @@ docker exec -u postgres eventer-postgres psql -XAtc 'SELECT archived_count, fail
 
 개발 PC에서 외부 접속(SSL)도 확인합니다(`psql`이 있을 때):
 ```bash
-psql "postgresql://<사용자>@$DNS:6930/<DB>?sslmode=require" -c 'SELECT 1'
+psql "postgresql://<사용자>@$DNS:$DB_PORT/<DB>?sslmode=require" -c 'SELECT 1'
 ```
 
 ### 4.6. Lambda 전환 (개발 PC)
 ```bash
 gh secret set PROD_DATABASE_URL          # 프롬프트에 붙여넣기 (셸 기록에 남지 않음)
-#   postgresql://<사용자>:<비밀번호>@<DNS>:6930/<DB>?sslmode=require&connect_timeout=5
+#   postgresql://<사용자>:<비밀번호>@<DNS>:<DB 포트>/<DB>?sslmode=require&connect_timeout=5
 gh workflow run deploy.yml --ref release -f stage=prod
 gh run watch
 ```
@@ -213,7 +214,7 @@ DSM 작업 스케줄러의 일일 덤프·주간 `backup-push` 작업도 **비�
 | 덤프 백업 | 없음(EC2 역할에 덤프 버킷 쓰기 권한 없음). WAL-G 백업만 유지됩니다 |
 | 스키마 마이그레이션 | 가능하면 하지 않습니다. 꼭 필요하면 개발 PC에서 EC2 URL로 `make migrateup` |
 | 비용 | 하루 약 $0.85. 복귀 후 §6.5에서 반드시 정리 |
-| 보안 | 포트 6930이 인터넷에 열려 있습니다(NAS와 동일 수준: `hostssl` + `scram-sha-256`) |
+| 보안 | DB 포트가 인터넷에 열려 있습니다(NAS와 동일 수준: `hostssl` + `scram-sha-256`) |
 
 ---
 
@@ -298,7 +299,7 @@ aws ec2 delete-security-group --group-id $SG
 | 복호화 오류 (`libsodium`, `decrypt`) | `WALG_LIBSODIUM_KEY` 오타 또는 `_TRANSFORM=hex` 누락 |
 | `wal-push`가 `AccessDenied` | `archive_command` 경로가 `eventer-dr-`로 시작하지 않음. 역할은 그 경로에만 쓸 수 있음 |
 | Lambda에서 `no encryption` / `no pg_hba.conf entry` | URL에 `sslmode=require` 누락 |
-| Lambda에서 타임아웃 | 보안 그룹 6930 인바운드, 또는 URL 포트 확인 |
+| Lambda에서 타임아웃 | 보안 그룹의 DB 포트 인바운드, 또는 URL 포트 확인 |
 | 재생이 너무 오래 걸림 | 마지막 베이스 백업 이후 WAL이 많은 것. 기다립니다(`docker logs`로 진행 확인) |
 | `wal-push`가 반복 실패해 디스크 증가 | `docker logs eventer-postgres` 확인. 20 GB가 차면 DB가 멈춥니다 |
 

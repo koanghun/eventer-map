@@ -221,6 +221,12 @@
         }
     },
     "filter": {
+        "quickTabs": {
+            "label": "マイイベントへ移動",
+            "bookmarked": "ブックマーク",
+            "attending": "参加",
+            "following": "フォロー"
+        },
         "myEvents": {
             "bookmarkedTitle": "ブックマークしたイベント",
             "participatedTitle": "参加したイベント",
@@ -298,10 +304,7 @@
         "deleteXReauthFailed": "X再認証に失敗しました。",
         "noEmailPlaceholder": "メールアドレスなし（Xアカウントで登録）",
         "passwordUnavailableNoEmail": "メールアドレスが登録されていないXアカウントではパスワードを設定できません。",
-        "setPassword": "パスワードを設定する",
-        "bookmarkedEvents": "ブックマークしたイベント",
-        "participatedEvents": "参加したイベント",
-        "followingArtists": "フォロー中の出演者"
+        "setPassword": "パスワードを設定する"
     },
     "seo": {
         "title": "Eventer Map",

@@ -119,7 +119,7 @@ db.SetConnMaxIdleTime(1 * time.Minute) // 4) 1분 이상 놀고 있는 유휴 �
 루트 [`Makefile`](../Makefile)은 CloudFormation Stack Output(`EventerMapApi`, `FrontendBucketName`, `CloudFrontDistributionId`)을 자동으로 조회하여 수동 복사/붙여넣기 없이 배포합니다. (`backend/Makefile`의 `make deploy`는 SAM CLI가 없으면 AWS CLI `cloudformation package + deploy`로 자동 폴백합니다.)
 
 #### 로컬 DB vs AWS 배포 DB 분리 (`PROD_DATABASE_URL`)
-- `backend/.env`에서 로컬 개발용 내부망 DB(`DATABASE_URL`, 예: `192.168.11.2:6930`)와 AWS Lambda 배포용 공인/DDNS DB(`PROD_DATABASE_URL`, 예: `ludwig1824.synology.me:6930`)를 분리하여 관리할 수 있습니다.
+- `backend/.env`에서 로컬 개발용 내부망 DB(`DATABASE_URL`, 예: `<내부망 IP>:<DB 포트>`)와 AWS Lambda 배포용 공인/DDNS DB(`PROD_DATABASE_URL`, 예: `<NAS DDNS 호스트>:<DB 포트>`)를 분리하여 관리할 수 있습니다.
 - `make deploy-be` 실행 시 `PROD_DATABASE_URL`이 설정되어 있으면 우선 사용하며, 사설/루프백 IP가 Lambda에 잘못 주입되지 않도록 사전 차단합니다.
 
 #### 프론트엔드 차등 캐싱 전략 (`make deploy-fe`)

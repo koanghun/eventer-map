@@ -221,6 +221,12 @@
         }
     },
     "filter": {
+        "quickTabs": {
+            "label": "내 이벤트 바로가기",
+            "bookmarked": "북마크",
+            "attending": "참가",
+            "following": "팔로우"
+        },
         "myEvents": {
             "bookmarkedTitle": "북마크한 이벤트",
             "participatedTitle": "참가한 이벤트",
@@ -298,10 +304,7 @@
         "deleteXReauthFailed": "X 재인증에 실패했습니다.",
         "noEmailPlaceholder": "이메일 없음 (X 계정으로 가입)",
         "passwordUnavailableNoEmail": "이메일 정보가 없는 X 계정은 비밀번호를 설정할 수 없습니다.",
-        "setPassword": "비밀번호 설정하기",
-        "bookmarkedEvents": "북마크한 이벤트",
-        "participatedEvents": "참가한 이벤트",
-        "followingArtists": "팔로우한 출연자"
+        "setPassword": "비밀번호 설정하기"
     },
     "seo": {
         "title": "Eventer Map",

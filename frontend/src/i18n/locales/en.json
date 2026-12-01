@@ -222,6 +222,12 @@
         }
     },
     "filter": {
+        "quickTabs": {
+            "label": "My events shortcuts",
+            "bookmarked": "Saved",
+            "attending": "Going",
+            "following": "Following"
+        },
         "myEvents": {
             "bookmarkedTitle": "Bookmarked Events",
             "participatedTitle": "Participated Events",
@@ -299,10 +305,7 @@
         "deleteXReauthFailed": "X re-authentication failed.",
         "noEmailPlaceholder": "No email address (signed up with X)",
         "passwordUnavailableNoEmail": "Accounts without an email address cannot set a password.",
-        "setPassword": "Set Password",
-        "bookmarkedEvents": "Bookmarked Events",
-        "participatedEvents": "Participated Events",
-        "followingArtists": "Followed Performers"
+        "setPassword": "Set Password"
     },
     "seo": {
         "title": "Eventer Map",

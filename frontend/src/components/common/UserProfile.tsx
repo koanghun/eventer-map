@@ -1,14 +1,9 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
-import { format } from 'date-fns';
 import { useAuth } from '../../context/AuthContext';
-import { useEventStore } from '../../store/useEventStore';
-import { GetEventsMyAction } from '../../api/generated/model';
-import { cn } from '../../lib/utils';
 import { Popover, PopoverContent, PopoverTrigger } from '../ui/popover';
 import { Button } from '../ui/button';
-import { LogOut, UserCog, Bookmark, UserCheck, Heart, Check, Coins } from 'lucide-react';
+import { LogOut, UserCog, Coins } from 'lucide-react';
 import ProfileSettingsModal from './ProfileSettingsModal';
 import LevelBadge from './LevelBadge';
 import { levelProgressPercent } from '../../lib/userLevel';
@@ -16,79 +11,10 @@ import { levelProgressPercent } from '../../lib/userLevel';
 export default function UserProfile() {
     const { t } = useTranslation();
     const { user, logout, refreshUser } = useAuth();
-    const location = useLocation();
-    const navigate = useNavigate();
-    const [searchParams] = useSearchParams();
-    const clearSelection = useEventStore((state) => state.clearSelection);
     const [isOpen, setIsOpen] = useState(false);
     const [isSettingsOpen, setIsSettingsOpen] = useState(false);
 
     if (!user) return null;
-
-    const activeMyAction = location.pathname === '/' ? searchParams.get('myAction') : null;
-    const isFollowingArtistsActive =
-        location.pathname === '/' && searchParams.get('followingArtists') === 'true';
-    const isBookmarkedActive = activeMyAction === GetEventsMyAction.bookmarked;
-    const isAttendingActive = activeMyAction === GetEventsMyAction.attending;
-
-    const navigateWithUpdatedParams = (updater: (nextParams: URLSearchParams) => void) => {
-        setIsOpen(false);
-        clearSelection();
-
-        const nextParams = new URLSearchParams(location.pathname === '/' ? location.search : '');
-        updater(nextParams);
-
-        const query = nextParams.toString();
-        navigate(query ? `/?${query}` : '/', { replace: location.pathname === '/' });
-    };
-
-    const deleteParams = (params: URLSearchParams, keys: string[]) => {
-        keys.forEach((key) => params.delete(key));
-    };
-
-    const handleSelectMyAction = (action: GetEventsMyAction) => {
-        const isTogglingOff = location.pathname === '/' && activeMyAction === action;
-
-        navigateWithUpdatedParams((nextParams) => {
-            if (isTogglingOff) {
-                deleteParams(nextParams, ['myAction', 'followingArtists', 'newEventsSince', 'start', 'end']);
-            } else {
-                deleteParams(nextParams, [
-                    'followingArtists',
-                    'newEventsSince',
-                    'artistId',
-                    'artistName',
-                    'venueId',
-                    'venueName',
-                    'start',
-                    'end',
-                ]);
-                nextParams.set('myAction', action);
-            }
-        });
-    };
-
-    const handleSelectFollowingArtists = () => {
-        navigateWithUpdatedParams((nextParams) => {
-            if (isFollowingArtistsActive) {
-                deleteParams(nextParams, ['followingArtists', 'newEventsSince', 'start', 'end']);
-            } else {
-                deleteParams(nextParams, [
-                    'newEventsSince',
-                    'myAction',
-                    'artistId',
-                    'artistName',
-                    'venueId',
-                    'venueName',
-                    'end',
-                ]);
-                nextParams.set('followingArtists', 'true');
-                if (!nextParams.get('start')) {
-                    nextParams.set('start', format(new Date(), 'yyyy-MM-dd'));
-                }
-            }
-        });
-    };
 
     const handleOpenChange = (open: boolean) => {
         setIsOpen(open);
@@ -168,45 +94,6 @@ export default function UserProfile() {
                             </div>
                         </div>
 
-
-                        <div className="flex flex-col gap-1 pb-2 border-b border-border">
-                            <Button
-                                variant="ghost"
-                                className={cn(
-                                    'w-full justify-start text-sm h-9 px-2 text-foreground',
-                                    isBookmarkedActive && 'bg-amber-500/10 text-amber-700 dark:text-amber-300 font-semibold hover:bg-amber-500/15'
-                                )}
-                                onClick={() => handleSelectMyAction(GetEventsMyAction.bookmarked)}
-                            >
-                                <Bookmark className={cn('mr-2 h-4 w-4', isBookmarkedActive && 'fill-current')} />
-                                <span>{t('profile.bookmarkedEvents', 'Bookmarked Events')}</span>
-                                {isBookmarkedActive && <Check className="ml-auto h-4 w-4" />}
-                            </Button>
-                            <Button
-                                variant="ghost"
-                                className={cn(
-                                    'w-full justify-start text-sm h-9 px-2 text-foreground',
-                                    isAttendingActive && 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 font-semibold hover:bg-emerald-500/15'
-                                )}
-                                onClick={() => handleSelectMyAction(GetEventsMyAction.attending)}
-                            >
-                                <UserCheck className="mr-2 h-4 w-4" />
-                                <span>{t('profile.participatedEvents', 'Participated Events')}</span>
-                                {isAttendingActive && <Check className="ml-auto h-4 w-4" />}
-                            </Button>
-                            <Button
-                                variant="ghost"
-                                className={cn(
-                                    'w-full justify-start text-sm h-9 px-2 text-foreground',
-                                    isFollowingArtistsActive && 'bg-primary/10 text-primary font-semibold hover:bg-primary/15'
-                                )}
-                                onClick={handleSelectFollowingArtists}
-                            >
-                                <Heart className={cn('mr-2 h-4 w-4', isFollowingArtistsActive && 'fill-current')} />
-                                <span>{t('profile.followingArtists', 'Followed Performers')}</span>
-                                {isFollowingArtistsActive && <Check className="ml-auto h-4 w-4" />}
-                            </Button>
-                        </div>
 
                         <div className="flex flex-col gap-1">
                             <Button variant="ghost" className="w-full justify-start text-sm h-9 px-2 text-foreground" onClick={handleOpenSettings}>
