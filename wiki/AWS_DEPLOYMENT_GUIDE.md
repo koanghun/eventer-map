@@ -28,13 +28,20 @@ flowchart LR
     end
 
     subgraph NAS_Env["온프레미스 (Synology NAS - Docker)"]
-        PG[("PostgreSQL 컨테이너<br/>(max_connections 보호)")]
+        PG[("PostgreSQL 18 + WAL-G<br/>(eventer-postgres · hostssl 전용)")]
+    end
+
+    subgraph Backup_Stack["AWS 백업 스택 (eventer-map-db-backup · 별도 Stack · CI/CD 대상 아님)"]
+        DumpBucket[("S3 덤프 버킷<br/>(age 암호화 · Object Lock)")]
+        WalBucket[("S3 WAL 버킷<br/>(libsodium 암호화 · 버전 관리)")]
     end
 
     User -->|"정적 웹 접속 (HTTPS)"| CF
     User -->|"API 호출 (CORS + Credentials)"| APIGW
     Lambda -->|"TLS 암호화 연결<br/>(제한된 sql.DB 커넥션 풀)"| PG
     ShareLambda -->|"이벤트 읽기 전용"| PG
+    PG -.->|"WAL 연속 아카이빙 · 주간 베이스 백업"| WalBucket
+    PG -.->|"일일 덤프 (pg-backup.sh)"| DumpBucket
 ```
 
 ---
@@ -238,6 +245,119 @@ CloudFront는 기본적으로 `*.cloudfront.net` 주소만 가지므로, 공유 
 
 > ⚠️ **`postgres:latest` 금지**: 18부터 데이터 경로가 `/var/lib/postgresql/<메이저>/docker`라서, 메이저 버전이 바뀐 이미지로 재생성하면 기존 데이터 옆에 **빈 클러스터가 새로 기동**됩니다. 메이저 업그레이드는 `pg_upgrade`로 별도 진행합니다.
 
+#### 아키텍처
+
+```mermaid
+flowchart LR
+    subgraph NAS["Synology NAS (/volume2)"]
+        subgraph PGC["eventer-postgres 컨테이너 (postgres:18 + WAL-G)"]
+            PG[("PostgreSQL 18<br/>archive_mode=on")]
+            WALG["wal-g"]
+            PG -->|"archive_command<br/>(세그먼트 완료 또는 5분)"| WALG
+        end
+        Sched["DSM 작업 스케줄러 (root)"]
+        Script["pg-backup.sh<br/>(pg_dump → 검증 → age 암호화)"]
+        Sched -->|"매일 03:00"| Script
+        Sched -->|"매주 일 04:00 · backup-push"| WALG
+        Script -->|"docker exec pg_dump"| PG
+    end
+
+    Dev["개발 PC<br/>make migrateup"]
+
+    subgraph S3["AWS S3 · eventer-map-db-backup 스택"]
+        DumpB[("덤프 버킷<br/>daily/ · monthly/ · pre-migrate/<br/>Object Lock 30일")]
+        WalB[("WAL 버킷<br/>wal_005/ · basebackups_005/<br/>버전 관리 · 35일")]
+    end
+
+    Script -->|"put-object + Content-MD5<br/>(NAS 사용자: Put만)"| DumpB
+    WALG -->|"wal-push · backup-push<br/>(zstd + libsodium, 삭제 권한 없음)"| WalB
+    Dev -->|"마이그레이션 직전 스냅샷"| DumpB
+
+    Vault["비밀번호 관리자<br/>age 개인키 · WALG_LIBSODIUM_KEY"]
+    Drill["복원 훈련 · 장애 복구<br/>(임시 컨테이너)"]
+    DumpB -.-> Drill
+    WalB -.-> Drill
+    Vault -.->|"복원 시에만 사용"| Drill
+```
+
+**물리 백업과 논리 백업을 함께 두는 이유**: 한쪽이 망가져도 다른 쪽이 남도록 저장 방식·버킷·암호화 키를 모두 분리했습니다.
+
+| | 물리 (WAL + 베이스 백업, WAL-G) | 논리 (덤프, pg-backup.sh) |
+| :--- | :--- | :--- |
+| 강점 | 임의 **시점** 복구, RPO ≤ 5분 | 파일 하나로 완결, **다른 메이저 버전**에도 복원 가능 |
+| 약점 | WAL이 하나라도 빠지면 이후 복구 불가, 같은 메이저 버전만 | 덤프 시각으로만 복구 (최대 하루 손실) |
+| 복호화 키 | `WALG_LIBSODIUM_KEY` | age 개인키 |
+
+#### 워크플로우
+
+**① 일일 덤프**
+```mermaid
+sequenceDiagram
+    autonumber
+    participant Sch as DSM 스케줄러
+    participant B as pg-backup.sh
+    participant P as eventer-postgres
+    participant S3 as S3 덤프 버킷
+    Sch->>B: backup (매일 03:00, root)
+    B->>P: docker exec pg_dump -Fc
+    P-->>B: 덤프 파일 (임시 폴더, 권한 600)
+    B->>P: pg_restore --list (형식 검증)
+    alt 검증 실패
+        B-->>Sch: 비정상 종료 → DSM 이메일 (업로드 안 함)
+    end
+    B->>B: age 공개키로 암호화 후 평문 삭제
+    B->>S3: put-object daily/… (Content-MD5)
+    opt 매월 1일 (UTC)
+        B->>S3: put-object monthly/…
+    end
+    Note over S3: Object Lock 30일 동안 삭제 불가<br/>이후 수명 주기 규칙으로 만료
+```
+
+**② WAL 연속 아카이빙 + 주간 베이스 백업**
+```mermaid
+sequenceDiagram
+    autonumber
+    participant App as Lambda (앱)
+    participant P as PostgreSQL
+    participant W as wal-g
+    participant S3 as S3 WAL 버킷
+    App->>P: INSERT / UPDATE (TLS)
+    P->>P: WAL 기록 (pg_wal/)
+    Note over P: 16MB 세그먼트가 차거나<br/>변경 후 5분 경과 (변경 없으면 업로드 없음)
+    P->>W: archive_command: wal-push %p
+    W->>S3: zstd 압축 + libsodium 암호화 업로드
+    alt 성공
+        W-->>P: exit 0 → 세그먼트 재사용 가능
+    else 실패
+        W-->>P: exit ≠ 0 → pg_wal에 보관하고 재시도 (failed_count 증가)
+    end
+    Note over P,S3: 매주 일 04:00 backup-push: 데이터 폴더 전체를 basebackups_005/에 업로드 (WAL 재생의 출발점)
+```
+
+**③ 시점 복구 (복원 훈련 drill-pitr · 실제 장애 공통)**
+```mermaid
+sequenceDiagram
+    autonumber
+    actor Op as 운영자
+    participant N as 새 / 임시 컨테이너
+    participant W as wal-g
+    participant S3 as S3 WAL 버킷
+    Op->>N: 빈 data 폴더 준비 (기존 데이터는 이동·보존)
+    Op->>W: backup-fetch LATEST (또는 지정 백업)
+    W->>S3: 베이스 백업 다운로드 · 복호화
+    Op->>N: recovery.signal + restore_command (+ recovery_target_time)
+    loop 대상 시점까지
+        N->>W: wal-fetch %f %p
+        W->>S3: WAL 세그먼트 다운로드
+        N->>N: 변경 재생 (redo)
+    end
+    N->>N: promote (새 타임라인, 쓰기 가능)
+    Op->>N: 행 수 · 마이그레이션 버전 확인 (drill은 운영 DB와 자동 비교)
+    Note over N: 훈련 시 archive_mode=off · 포트 미공개 → 운영 WAL 접두사 오염 불가
+```
+
+**비용**: 변경이 없으면 WAL 업로드도 없고, 강제 전환된 세그먼트는 압축 후 수 KB입니다. 현재 규모에서 두 버킷 합계 월 $0.05 미만입니다(최악의 경우 5분마다 업로드 = 월 약 8,640 PUT ≈ $0.04). 예상치 못한 요금 감시는 AWS Budgets 월 $1 알림을 권장합니다.
+
 #### 백업 종류와 보관
 | 종류 | 생성 | 보관 | 복구 가능 시점 |
 | :--- | :--- | :--- | :--- |
@@ -268,7 +388,8 @@ docker exec -u postgres eventer-postgres wal-g backup-list
 **A. 덤프 복원 훈련** — 개인키를 비밀번호 관리자에서 꺼낼 수 있는지까지 검증합니다.
 ```bash
 # 개발 PC: 최신 daily 덤프 다운로드 후 NAS로 전송
-B=eventer-map-db-backups-380734413449-ap-northeast-1
+B=$(aws cloudformation describe-stacks --stack-name eventer-map-db-backup --region ap-northeast-1 \
+  --query "Stacks[0].Outputs[?OutputKey=='BackupBucketName'].OutputValue" --output text)
 K=$(aws s3 ls s3://$B/daily/ | sort | tail -1 | awk '{print $4}')
 aws s3 cp s3://$B/daily/$K . && scp -O -P <SSH포트> $K <계정>@<NAS>:/volume2/scripts/tmp/
 
