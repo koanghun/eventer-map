@@ -5,6 +5,14 @@ on:
     branches:
       - main
       - release
+    paths-ignore:
+      - '**.md'
+      - 'docs/**'
+      - 'wiki/**'
+      - '.vscode/**'
+      - '.claude/**'
+      - '.agents/**'
+      - '.github/workflows/ci.yml'
   workflow_dispatch:
     inputs:
       stage:

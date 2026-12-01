@@ -19,9 +19,40 @@ concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' || (github.ref != 'refs/heads/main' && github.ref != 'refs/heads/release') }}
 
+permissions:
+  contents: read
+  pull-requests: read
+
 jobs:
+  # Detect which parts changed. Jobs below are skipped (reported as success,
+  # so required status checks still pass) when their paths are untouched.
+  changes:
+    name: Detect Changes
+    runs-on: ubuntu-latest
+    outputs:
+      backend: ${{ steps.filter.outputs.backend }}
+      frontend: ${{ steps.filter.outputs.frontend }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+
+      - name: Filter changed paths
+        id: filter
+        uses: dorny/paths-filter@v3
+        with:
+          filters: |
+            backend:
+              - 'backend/**'
+              - '.github/workflows/ci.yml'
+            frontend:
+              - 'frontend/**'
+              - 'backend/api/openapi.yaml'
+              - '.github/workflows/ci.yml'
+
   backend-ci:
     name: Backend CI (Codegen, Vet, Test, Lambda Build)
+    needs: changes
+    if: ${{ needs.changes.outputs.backend == 'true' || github.event_name == 'workflow_dispatch' }}
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
@@ -62,6 +93,8 @@ jobs:
 
   frontend-ci:
     name: Frontend CI (Codegen, Typecheck, Test, Build)
+    needs: changes
+    if: ${{ needs.changes.outputs.frontend == 'true' || github.event_name == 'workflow_dispatch' }}
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository

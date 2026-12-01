@@ -43,7 +43,7 @@ ci: vet test build
 
 # Target invoked by AWS SAM (if using 'sam build')
 build-EventerMapApiFunction:
-	GOOS=linux GOARCH=arm64 CGO_ENABLED=0 go build -tags lambda.norpc -ldflags="-s -w" -o $(ARTIFACTS_DIR)/bootstrap ./cmd/server
+	GOOS=linux GOARCH=arm64 CGO_ENABLED=0 go build -buildvcs=false -trimpath -tags lambda.norpc -ldflags="-s -w" -o $(ARTIFACTS_DIR)/bootstrap ./cmd/server
 
 build-SharePreviewFunction: build-EventerMapApiFunction
 
@@ -51,7 +51,7 @@ build-SharePreviewFunction: build-EventerMapApiFunction
 build:
 	@echo "Building Go Lambda binary (linux/arm64)..."
 	@mkdir -p .build
-	GOOS=linux GOARCH=arm64 CGO_ENABLED=0 go build -tags lambda.norpc -ldflags="-s -w" -o .build/bootstrap ./cmd/server
+	GOOS=linux GOARCH=arm64 CGO_ENABLED=0 go build -buildvcs=false -trimpath -tags lambda.norpc -ldflags="-s -w" -o .build/bootstrap ./cmd/server
 	@echo "Build complete: .build/bootstrap"
 
 # Guided interactive SAM deployment (creates samconfig.toml when SAM CLI is installed)
