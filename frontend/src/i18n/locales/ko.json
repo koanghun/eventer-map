@@ -147,6 +147,7 @@
     },
     "errors": {
         "api": {
+            "DB_UNAVAILABLE": "서버 이상! 지속되면 관리자에게 문의 주세요!",
             "REAUTH_REQUIRED": "본인 확인이 필요합니다. 다시 인증해주세요.",
             "INVALID_CURRENT_PASSWORD": "현재 비밀번호가 올바르지 않습니다.",
             "USER_EXISTS": "이미 가입된 이메일입니다.",

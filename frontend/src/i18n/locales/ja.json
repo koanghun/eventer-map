@@ -147,6 +147,7 @@
     },
     "errors": {
         "api": {
+            "DB_UNAVAILABLE": "サーバーに異常が発生しました！解決しない場合は管理者にお問い合わせください。",
             "REAUTH_REQUIRED": "本人確認が必要です。再度認証してください。",
             "INVALID_CURRENT_PASSWORD": "現在のパスワードが正しくありません。",
             "USER_EXISTS": "このメールアドレスは既に登録されています。",

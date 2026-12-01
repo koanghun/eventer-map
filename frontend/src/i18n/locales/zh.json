@@ -189,6 +189,7 @@
     },
     "errors": {
         "api": {
+            "DB_UNAVAILABLE": "服务器异常！如果问题持续存在，请联系管理员。",
             "REAUTH_REQUIRED": "需要验证身份，请重新验证。",
             "INVALID_CURRENT_PASSWORD": "当前密码不正确。",
             "USER_EXISTS": "该邮箱已注册。",

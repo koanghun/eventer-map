@@ -147,6 +147,7 @@
     },
     "errors": {
         "api": {
+            "DB_UNAVAILABLE": "Server error! If this persists, please contact the administrator.",
             "REAUTH_REQUIRED": "Identity verification is required. Please re-authenticate.",
             "INVALID_CURRENT_PASSWORD": "The current password is incorrect.",
             "USER_EXISTS": "This email is already registered.",
