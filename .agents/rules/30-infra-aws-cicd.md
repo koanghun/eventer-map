@@ -34,4 +34,5 @@ description: AWS SAM serverless infrastructure, GitHub Actions CI/CD, secrets hy
 - **Differential S3/CloudFront Caching**: Hashed static assets use `public, max-age=31536000, immutable`; `index.html` and `asset-manifest.json` use `no-cache, no-store, must-revalidate`; invalidate only `/index.html` and `/`.
 - **Database Safety**:
   - Run PostgreSQL migrations (`cd backend && make migrateup`) from local/LAN only — NEVER from GitHub Actions.
-  - `scripts/backup-db.sh` and `scripts/restore-db.sh` are legacy SQLite scripts; NEVER run them against PostgreSQL.
+  - `make migrateup`/`migratedown` take an encrypted `pre-migrate` snapshot first (`scripts/pg-backup.sh`); bypass only with `SKIP_DB_SNAPSHOT=1`.
+  - Backups: `scripts/pg-backup.sh` -> separate `backend/db-backup.yaml` stack (Object Lock). Keep the NAS IAM user PutObject-only.

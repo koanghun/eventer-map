@@ -222,5 +222,51 @@ CloudFront는 기본적으로 `*.cloudfront.net` 주소만 가지므로, 공유 
 
 > **💡 DB 마이그레이션 보안 팁**: NAS의 PostgreSQL 포트를 GitHub Actions의 불특정 IP 대역에 개방하는 대신, 스키마 마이그레이션(`cd backend && make migrateup`)은 로컬 개발 PC 또는 NAS 내부망에서 실행하는 것을 권장합니다.
 
+### 4.5. DB 오프사이트 백업 (NAS ➔ S3)
+`scripts/pg-backup.sh`가 `pg_dump -Fc` ➔ `pg_restore --list` 검증 ➔ `age` 공개키 암호화 ➔ S3 업로드를 수행합니다. 백업 버킷은 앱 스택과 분리된 `eventer-map-db-backup` 스택(`backend/db-backup.yaml`)에 있으며 Object Lock(기본 30일), 버전 관리, `DeletionPolicy: Retain`이 적용됩니다.
+
+| 접두사 | 생성 시점 | 보관 |
+| :--- | :--- | :--- |
+| `daily/` | NAS 일일 작업 | 35일 |
+| `monthly/` | 매월 1일(UTC) 일일 백업의 사본 | 400일 (30일 후 Glacier IR) |
+| `pre-migrate/` | `make migrateup`/`migratedown` 직전 자동 | 90일 |
+
+**최초 설정**
+1. 키 생성(개발 PC): `age-keygen -o eventer-backup.key` — 출력된 공개키(`age1...`)만 NAS에 둡니다. **개인키는 NAS와 저장소에 두지 말고** 비밀번호 관리자 + 오프라인 사본으로 보관합니다. 개인키를 잃으면 모든 백업을 복호화할 수 없습니다.
+2. 스택 배포: `make setup-db-backup` ➔ Output `BackupBucketName`, `BackupWriterUserName` 확인.
+3. NAS용 액세스 키: `aws iam create-access-key --user-name eventer-map-db-backup-writer` (이 사용자는 `s3:PutObject`만 가능 — NAS가 침해되어도 기존 백업을 읽거나 지울 수 없습니다).
+4. NAS에 `scripts/pg-backup.sh`, `scripts/pg-backup.env`(`pg-backup.env.example` 참고, `PG_CONTAINER` 지정), `age` 바이너리를 배치하고 DSM 작업 스케줄러에 root로 매일 등록: `/volume1/<경로>/pg-backup.sh backup`. NAS에 `aws` CLI가 없으면 `amazon/aws-cli` 컨테이너를 자동 사용합니다.
+5. 개발 PC에도 `scripts/pg-backup.env`(`BACKUP_BUCKET`, `AGE_RECIPIENTS`)와 서버 메이저 버전 이상의 `pg_dump`, `age`를 준비합니다(마이그레이션 전 스냅샷용). 긴급 시에만 `SKIP_DB_SNAPSHOT=1 make migrateup`.
+
+**복원** (읽기 권한이 있는 관리자 자격 증명 필요)
+```bash
+# 최신 daily 백업을 임시 DB에 복원 (대상의 기존 객체를 DROP 후 재생성, 단일 트랜잭션)
+scripts/pg-backup.sh restore --identity eventer-backup.key --latest daily \
+  --target "postgresql://postgres:***@localhost:5432/restore_test"
+# 특정 객체: --key pre-migrate/eventer_20261201T030000Z.dump.age   |  로컬 파일: --file x.dump.age
+```
+운영 DB를 대상으로 할 때는 대화형으로 `restore` 입력을 요구하며, 비대화형 실행은 `--yes` 없이는 거부됩니다.
+
+### 4.6. 시점 복구(PITR, WAL-G)
+`infra/nas/postgres/`의 이미지(`postgres:18` 고정 + WAL-G)로 WAL을 `WalBucketName` 버킷에 연속 아카이빙합니다(RPO ≤ 5분, `archive_timeout=300`). 이 버킷은 Object Lock 대신 버전 관리 + 삭제 권한 없는 NAS 사용자로 보호되며, 35일 후 수명 주기로 만료됩니다.
+
+> ⚠️ **`postgres:latest` 금지**: 18부터 데이터 경로가 `/var/lib/postgresql/<메이저>/docker`라서, 메이저 버전이 바뀐 이미지로 재생성하면 기존 데이터 옆에 **빈 클러스터가 새로 기동**됩니다. 메이저 업그레이드는 `pg_upgrade`로 별도 진행합니다.
+
+**적용 (DB 재시작 필요)**
+1. NAS에 `infra/nas/postgres/` 복사 ➔ `walg.env.example`을 `walg.env`로 채움(`WALG_LIBSODIUM_KEY`는 NAS 밖에도 보관).
+2. 기존 compose 서비스에 `compose.example.yml`의 `build`/`env_file`/`command`를 병합(볼륨 경로는 기존 값 유지) ➔ `docker compose up -d --build`.
+3. 첫 베이스 백업: `docker exec -u postgres eventer-postgres wal-g backup-push /var/lib/postgresql/18/docker`
+4. DSM 작업 스케줄러에 3번 명령을 **주 1회** 등록. 확인: `docker exec -u postgres eventer-postgres wal-g backup-list`
+5. 아카이빙 상태: `SELECT archived_count, failed_count, last_failed_wal FROM pg_stat_archiver;` — S3 업로드가 계속 실패하면 `pg_wal`이 쌓여 NAS 디스크가 가득 찰 수 있으므로 `failed_count` 증가를 감시합니다.
+
+**시점 복구 절차** (빈 데이터 디렉터리의 새 컨테이너에서 수행, 운영 컨테이너는 중지 상태로 보존)
+```bash
+wal-g backup-fetch /var/lib/postgresql/18/docker LATEST      # postgres 사용자로, 같은 walg.env
+touch /var/lib/postgresql/18/docker/recovery.signal
+# postgres 기동 옵션에 추가:
+#   -c restore_command='wal-g wal-fetch %f %p'
+#   -c recovery_target_time='2026-12-01 12:34:00+09'  -c recovery_target_action=promote
+```
+
 ---
-*문서 최종 업데이트: 2026-11-30*
+*문서 최종 업데이트: 2026-12-01*

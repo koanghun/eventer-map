@@ -45,7 +45,7 @@ Keep tool versions synchronized across `backend/Makefile`, `.github/workflows/ci
 
 ### Critical Database Pitfalls
 - **PostgreSQL Migrations**: Production PostgreSQL runs in Docker on Synology NAS. Run `cd backend && make migrateup` from local/LAN **before** deploying incompatible backend code — NEVER run migrations from GitHub Actions.
-- **Legacy SQLite Scripts Warning**: `scripts/backup-db.sh` and `scripts/restore-db.sh` target a legacy SQLite container (`/app/data/eventer.db`) and **MUST NOT** be run against the current PostgreSQL database.
+- **Backups**: `scripts/pg-backup.sh backup|restore` (pg_dump -Fc -> age -> S3 Object Lock bucket from `backend/db-backup.yaml`, deployed with `make setup-db-backup`). Migrations auto-snapshot to `pre-migrate/` first.
 
 ---
 

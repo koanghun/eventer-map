@@ -69,3 +69,7 @@ client_secret_*.json
 
 # Synology NAS metadata
 @eaDir/
+
+# DB backup config (contains AWS keys)
+scripts/pg-backup.env
+infra/nas/postgres/walg.env

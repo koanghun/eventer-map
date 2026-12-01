@@ -1,4 +1,4 @@
-.PHONY: generate verify-codegen test-be test-fe ci install-aws-cli deploy-check setup-oidc setup-github-secrets deploy-init deploy-be deploy-fe deploy-all stack-outputs
+.PHONY: generate verify-codegen test-be test-fe ci install-aws-cli deploy-check setup-oidc setup-db-backup setup-github-secrets deploy-init deploy-be deploy-fe deploy-all stack-outputs
 
 STACK_NAME ?= eventer-map-stack
 AWS_REGION ?= ap-northeast-1
@@ -37,6 +37,10 @@ deploy-check:
 # Provision GitHub Actions OIDC Identity Provider and IAM Deploy Role
 setup-oidc:
 	cd backend && $(MAKE) setup-oidc AWS_REGION=$(AWS_REGION)
+
+# Provision off-site DB backup bucket + NAS writer IAM user (separate stack)
+setup-db-backup:
+	cd backend && $(MAKE) setup-db-backup AWS_REGION=$(AWS_REGION)
 
 # Sync GitHub Actions Secrets from .env files and OIDC Role ARN
 setup-github-secrets:

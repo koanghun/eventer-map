@@ -19,5 +19,7 @@ paths:
 - Never deploy a private/loopback DB URL to Lambda (`PROD_DATABASE_URL` overrides `DATABASE_URL`).
 - Keep `ci.yml` and `deploy.yml` gates/tool versions aligned (Go from `backend/go.mod`, `oapi-codegen@v2.8.2`, `sqlc@v1.31.1`, Node 20).
 - S3 caching: hashed assets `max-age=31536000, immutable`; `index.html`/`asset-manifest.json` `no-cache, no-store, must-revalidate`; invalidate only `/index.html` and `/`.
-- Migrations run only from local/LAN (`cd backend && make migrateup`), never from Actions. `scripts/backup-db.sh`/`restore-db.sh` are legacy SQLite; never run them against PostgreSQL.
+- Migrations run only from local/LAN (`cd backend && make migrateup`), never from Actions. `migrateup`/`migratedown` first take an encrypted `pre-migrate` snapshot via `scripts/pg-backup.sh` (bypass only with `SKIP_DB_SNAPSHOT=1`).
+- DB backups: `scripts/pg-backup.sh` (pg_dump -> age -> S3) into the separate `backend/db-backup.yaml` stack (Object Lock, `DeletionPolicy: Retain`). The NAS IAM user stays `s3:PutObject`-only; never grant it Get/List/Delete. Never put the age private key on the NAS or in the repo.
+- NAS PostgreSQL image (`infra/nas/postgres/Dockerfile`) stays pinned to a major version (`postgres:18`); never `latest`. WAL-G bucket has no Object Lock (SDK v1 checksum); protection = versioning + no Delete permission.
 - Verify: `bash -n scripts/*.sh`, YAML parse, `cd backend && make build`.

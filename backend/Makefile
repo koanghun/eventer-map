@@ -1,4 +1,4 @@
-.PHONY: install-tools generate vet test ci build build-EventerMapApiFunction build-SharePreviewFunction deploy deploy-guided setup-oidc local migrateup migratedown migrateversion
+.PHONY: install-tools generate vet test ci build build-EventerMapApiFunction build-SharePreviewFunction deploy deploy-guided setup-oidc setup-db-backup local db-snapshot migrateup migratedown migrateversion
 
 -include .env
 export
@@ -7,6 +7,7 @@ STACK_NAME ?= eventer-map-stack
 AWS_REGION ?= ap-northeast-1
 ARTIFACT_BUCKET ?=
 OIDC_STACK_NAME ?= eventer-map-github-oidc
+DB_BACKUP_STACK_NAME ?= eventer-map-db-backup
 GITHUB_ORG ?= koanghun
 GITHUB_REPO ?= eventer-map
 GITHUB_BRANCH ?= *
@@ -91,6 +92,18 @@ setup-oidc:
 	aws cloudformation describe-stacks --stack-name $(OIDC_STACK_NAME) --region $(AWS_REGION) \
 		--query "Stacks[0].Outputs[*].[OutputKey,OutputValue]" --output table
 
+# Provision the off-site DB backup bucket (Object Lock) + PutObject-only NAS IAM user (separate stack)
+setup-db-backup:
+	@echo "Deploying DB backup stack ($(DB_BACKUP_STACK_NAME)) in $(AWS_REGION)..."
+	aws cloudformation deploy \
+		--template-file db-backup.yaml \
+		--stack-name $(DB_BACKUP_STACK_NAME) \
+		--region $(AWS_REGION) \
+		--capabilities CAPABILITY_NAMED_IAM \
+		--no-fail-on-empty-changeset
+	@aws cloudformation describe-stacks --stack-name $(DB_BACKUP_STACK_NAME) --region $(AWS_REGION) \
+		--query "Stacks[0].Outputs[*].[OutputKey,OutputValue]" --output table
+
 # Deploy using SAM CLI if installed, otherwise fallback to standard AWS CLI (cloudformation package + deploy)
 deploy: build
 	@set -e; \
@@ -171,10 +184,18 @@ deploy: build
 local:
 	sam local start-api
 
-migrateup:
+# Encrypted pre-migration snapshot to S3 (scripts/pg-backup.env). Emergency bypass: SKIP_DB_SNAPSHOT=1
+db-snapshot:
+	@if [ "$(SKIP_DB_SNAPSHOT)" = "1" ]; then \
+		echo "WARNING: SKIP_DB_SNAPSHOT=1 - migrating without a pre-migration snapshot"; \
+	else \
+		../scripts/pg-backup.sh backup --kind pre-migrate; \
+	fi
+
+migrateup: db-snapshot
 	go run -tags 'postgres' github.com/golang-migrate/migrate/v4/cmd/migrate@latest -path db/migration -database "$(DATABASE_URL)" up
 
-migratedown:
+migratedown: db-snapshot
 	go run -tags 'postgres' github.com/golang-migrate/migrate/v4/cmd/migrate@latest -path db/migration -database "$(DATABASE_URL)" down
 
 migrateversion:

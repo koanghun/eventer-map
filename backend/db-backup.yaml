@@ -1,0 +1,220 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: >
+  Off-site PostgreSQL backup storage for eventer-map (NAS -> S3).
+  Deployed as its own stack so deleting the application stack never touches backups.
+  Dumps are age-encrypted and Object Locked; WAL-G archives are libsodium-encrypted and versioned.
+  The NAS writer can never delete or overwrite-without-history anything in either bucket.
+
+Parameters:
+  StackNamePrefix:
+    Type: String
+    Default: eventer-map
+    Description: Prefix for managed AWS resources
+
+  ObjectLockMode:
+    Type: String
+    Default: GOVERNANCE
+    AllowedValues: [GOVERNANCE, COMPLIANCE]
+    Description: >
+      GOVERNANCE can be bypassed by principals with s3:BypassGovernanceRetention.
+      COMPLIANCE cannot be bypassed by anyone (including root) until retention ends.
+
+  ObjectLockDays:
+    Type: Number
+    Default: 30
+    MinValue: 1
+    Description: Default Object Lock retention applied to every uploaded backup object
+
+  DailyRetentionDays:
+    Type: Number
+    Default: 35
+    Description: Expire daily/ backups after N days (must be >= ObjectLockDays)
+
+  MonthlyRetentionDays:
+    Type: Number
+    Default: 400
+    Description: Expire monthly/ backups after N days
+
+  WalRetentionDays:
+    Type: Number
+    Default: 35
+    Description: Expire WAL-G base backups and WAL segments after N days (PITR window ~ N minus base backup interval)
+
+  PreMigrateRetentionDays:
+    Type: Number
+    Default: 90
+    Description: Expire pre-migrate/ snapshots after N days
+
+Resources:
+  BackupBucket:
+    Type: AWS::S3::Bucket
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      BucketName: !Sub "${StackNamePrefix}-db-backups-${AWS::AccountId}-${AWS::Region}"
+      ObjectLockEnabled: true
+      ObjectLockConfiguration:
+        ObjectLockEnabled: Enabled
+        Rule:
+          DefaultRetention:
+            Mode: !Ref ObjectLockMode
+            Days: !Ref ObjectLockDays
+      VersioningConfiguration:
+        Status: Enabled
+      OwnershipControls:
+        Rules:
+          - ObjectOwnership: BucketOwnerEnforced
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault:
+              SSEAlgorithm: AES256
+      LifecycleConfiguration:
+        Rules:
+          - Id: daily
+            Status: Enabled
+            Prefix: daily/
+            ExpirationInDays: !Ref DailyRetentionDays
+            NoncurrentVersionExpiration:
+              NoncurrentDays: 1
+          - Id: monthly
+            Status: Enabled
+            Prefix: monthly/
+            Transitions:
+              - StorageClass: GLACIER_IR
+                TransitionInDays: 30
+            ExpirationInDays: !Ref MonthlyRetentionDays
+            NoncurrentVersionExpiration:
+              NoncurrentDays: 1
+          - Id: pre-migrate
+            Status: Enabled
+            Prefix: pre-migrate/
+            ExpirationInDays: !Ref PreMigrateRetentionDays
+            NoncurrentVersionExpiration:
+              NoncurrentDays: 1
+          - Id: cleanup
+            Status: Enabled
+            AbortIncompleteMultipartUpload:
+              DaysAfterInitiation: 1
+            ExpiredObjectDeleteMarker: true
+
+  BackupBucketPolicy:
+    Type: AWS::S3::BucketPolicy
+    Properties:
+      Bucket: !Ref BackupBucket
+      PolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Sid: DenyInsecureTransport
+            Effect: Deny
+            Principal: '*'
+            Action: 's3:*'
+            Resource:
+              - !GetAtt BackupBucket.Arn
+              - !Sub "${BackupBucket.Arn}/*"
+            Condition:
+              Bool:
+                aws:SecureTransport: 'false'
+
+  # WAL-G (PITR) archive. No Object Lock: WAL-G's AWS SDK v1 does not send the checksum header that
+  # Object Lock PUTs require. Versioning + a writer without any Delete permission protects it instead.
+  WalBucket:
+    Type: AWS::S3::Bucket
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      BucketName: !Sub "${StackNamePrefix}-db-wal-${AWS::AccountId}-${AWS::Region}"
+      VersioningConfiguration:
+        Status: Enabled
+      OwnershipControls:
+        Rules:
+          - ObjectOwnership: BucketOwnerEnforced
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault:
+              SSEAlgorithm: AES256
+      LifecycleConfiguration:
+        Rules:
+          - Id: wal-retention
+            Status: Enabled
+            ExpirationInDays: !Ref WalRetentionDays
+            NoncurrentVersionExpiration:
+              NoncurrentDays: 7
+            AbortIncompleteMultipartUpload:
+              DaysAfterInitiation: 1
+          - Id: cleanup-delete-markers
+            Status: Enabled
+            ExpiredObjectDeleteMarker: true
+
+  WalBucketPolicy:
+    Type: AWS::S3::BucketPolicy
+    Properties:
+      Bucket: !Ref WalBucket
+      PolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Sid: DenyInsecureTransport
+            Effect: Deny
+            Principal: '*'
+            Action: 's3:*'
+            Resource:
+              - !GetAtt WalBucket.Arn
+              - !Sub "${WalBucket.Arn}/*"
+            Condition:
+              Bool:
+                aws:SecureTransport: 'false'
+
+  # Long-lived credentials for the NAS (it cannot use OIDC). Create the access key manually:
+  #   aws iam create-access-key --user-name <BackupWriterUserName output>
+  BackupWriterUser:
+    Type: AWS::IAM::User
+    Properties:
+      UserName: !Sub "${StackNamePrefix}-db-backup-writer"
+      Policies:
+        - PolicyName: PutBackupObjectsOnly
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Sid: WriteOnly
+                Effect: Allow
+                Action: s3:PutObject
+                Resource:
+                  - !Sub "${BackupBucket.Arn}/daily/*"
+                  - !Sub "${BackupBucket.Arn}/monthly/*"
+                  - !Sub "${BackupBucket.Arn}/pre-migrate/*"
+        - PolicyName: WalGArchiveNoDelete
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Sid: WalGReadWrite
+                Effect: Allow
+                Action:
+                  - s3:PutObject
+                  - s3:GetObject
+                Resource: !Sub "${WalBucket.Arn}/*"
+              - Sid: WalGList
+                Effect: Allow
+                Action: s3:ListBucket
+                Resource: !GetAtt WalBucket.Arn
+
+Outputs:
+  BackupBucketName:
+    Description: Set as BACKUP_BUCKET for scripts/pg-backup.sh
+    Value: !Ref BackupBucket
+
+  WalBucketName:
+    Description: Use as WALG_S3_PREFIX=s3://<this>/eventer
+    Value: !Ref WalBucket
+
+  BackupWriterUserName:
+    Description: IAM user for the NAS backup job (create its access key manually)
+    Value: !Ref BackupWriterUser
