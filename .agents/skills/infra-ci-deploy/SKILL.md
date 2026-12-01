@@ -45,7 +45,7 @@ Keep tool versions synchronized across `backend/Makefile`, `.github/workflows/ci
 
 ### Critical Database Pitfalls
 - **PostgreSQL Migrations**: Production PostgreSQL runs in Docker on Synology NAS. Run `cd backend && make migrateup` from local/LAN **before** deploying incompatible backend code — NEVER run migrations from GitHub Actions.
-- **Backups**: `scripts/pg-backup.sh backup|restore` (pg_dump -Fc -> age -> S3 Object Lock bucket from `backend/db-backup.yaml`, deployed with `make setup-db-backup`). Migrations auto-snapshot to `pre-migrate/` first.
+- **Backups**: `scripts/pg-backup.sh backup|restore` (pg_dump -Fc -> age -> S3 Object Lock bucket from `backend/db-backup.yaml`, deployed with `make setup-db-backup`). Migrations auto-snapshot to `pre-migrate/` first. Monthly restore drills: `drill` / `drill-pitr` (runbook `wiki/AWS_DEPLOYMENT_GUIDE.md` §4.5). DB requires TLS: all URLs `sslmode=require`+.
 
 ---
 

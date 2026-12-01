@@ -1,5 +1,5 @@
-# Reference for the NAS docker-compose service. Merge into your existing (gitignored) compose file;
-# KEEP your current volume path and POSTGRES_* settings.
+# Production compose file as deployed on the NAS at /volume2/docker/eventer-postgres/compose.yml.
+# Data was copied out of the old anonymous volume into ./data (2026-12-01).
 services:
   postgres:
     build: .                       # this directory's Dockerfile (postgres:18 + wal-g)
@@ -7,7 +7,7 @@ services:
     container_name: eventer-postgres
     restart: unless-stopped
     env_file:
-      - walg.env                   # plus your existing POSTGRES_PASSWORD etc.
+      - walg.env
     command:
       - postgres
       - -c
@@ -18,6 +18,6 @@ services:
       - archive_timeout=300        # force a WAL switch every 5 min when idle -> RPO <= 5 min
     volumes:
       # PostgreSQL 18+ images: mount the PARENT dir; data lives in /var/lib/postgresql/18/docker
-      - /volume1/docker/eventer-postgres:/var/lib/postgresql
+      - ./data:/var/lib/postgresql
     ports:
       - "6930:5432"

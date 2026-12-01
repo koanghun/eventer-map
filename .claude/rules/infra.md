@@ -21,5 +21,7 @@ paths:
 - S3 caching: hashed assets `max-age=31536000, immutable`; `index.html`/`asset-manifest.json` `no-cache, no-store, must-revalidate`; invalidate only `/index.html` and `/`.
 - Migrations run only from local/LAN (`cd backend && make migrateup`), never from Actions. `migrateup`/`migratedown` first take an encrypted `pre-migrate` snapshot via `scripts/pg-backup.sh` (bypass only with `SKIP_DB_SNAPSHOT=1`).
 - DB backups: `scripts/pg-backup.sh` (pg_dump -> age -> S3) into the separate `backend/db-backup.yaml` stack (Object Lock, `DeletionPolicy: Retain`). The NAS IAM user stays `s3:PutObject`-only; never grant it Get/List/Delete. Never put the age private key on the NAS or in the repo.
+- Restore drills: `scripts/pg-backup.sh drill|drill-pitr` (throwaway containers, `archive_mode=off`, no published ports). Never point `restore` at production except during an incident. Runbook: `wiki/AWS_DEPLOYMENT_GUIDE.md` §4.5.
+- DB connections require TLS (`pg_hba` `hostssl`); every DB URL must use `sslmode=require` or stricter.
 - NAS PostgreSQL image (`infra/nas/postgres/Dockerfile`) stays pinned to a major version (`postgres:18`); never `latest`. WAL-G bucket has no Object Lock (SDK v1 checksum); protection = versioning + no Delete permission.
 - Verify: `bash -n scripts/*.sh`, YAML parse, `cd backend && make build`.

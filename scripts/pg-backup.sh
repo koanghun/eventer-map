@@ -9,6 +9,14 @@
 #          The plaintext dump never leaves the temp dir and is deleted before upload.
 # restore: S3/local .age -> age decrypt -> pg_restore --clean --single-transaction into DB.
 #
+#   pg-backup.sh drill      --identity AGE_KEY_FILE --file LOCAL.age
+#   pg-backup.sh drill-pitr [--target-time 'YYYY-MM-DD HH:MM:SS+09']
+#
+# drill     : restore a dump into a throwaway, network-less container and compare row counts with
+#             PG_CONTAINER (read-only). Never writes to PG_CONTAINER.
+# drill-pitr: WAL-G backup-fetch LATEST + WAL replay into a throwaway container (archive_mode=off,
+#             no published ports) using WALG_ENV_FILE / WALG_IMAGE, then the same comparison.
+#
 # Connection modes (config: scripts/pg-backup.env, or PG_BACKUP_CONFIG, or environment):
 #   PG_CONTAINER set : run pg_dump/pg_restore inside that Docker container (NAS; versions always match).
 #                      Uses PGUSER / PGDATABASE (PGPASSWORD forwarded if set). --target is a DB name.
@@ -95,7 +103,7 @@ s3_latest() { # newest object key under prefix (keys embed a sortable UTC timest
 new_tmp() {
   mkdir -p "$WORK_DIR"
   TMP="$(mktemp -d "$WORK_DIR/pg-backup.XXXXXX")"
-  trap 'rm -rf "$TMP"' EXIT
+  trap "rm -rf '$TMP'" EXIT
 }
 
 # ---------- backup ----------
@@ -219,8 +227,131 @@ cmd_restore() {
   log "restore OK"
 }
 
+# ---------- restore drills (throwaway containers only) ----------
+DRILL_SQL="
+SELECT 'schema_migrations', version::text || CASE WHEN dirty THEN ' DIRTY' ELSE '' END FROM schema_migrations
+UNION ALL SELECT 'users', count(*)::text FROM users
+UNION ALL SELECT 'events', count(*)::text FROM events
+UNION ALL SELECT 'artists', count(*)::text FROM artists
+UNION ALL SELECT 'venues', count(*)::text FROM venues
+UNION ALL SELECT 'event_threads', count(*)::text FROM event_threads
+UNION ALL SELECT 'modification_requests', count(*)::text FROM modification_requests"
+
+drill_compare() { # drill_compare <drill-container>
+  local drill="$1" mine prod="" line t v p
+  mine="$(docker exec -i "$drill" psql -U postgres -d postgres -X -At -F ' ' -c "$DRILL_SQL")" \
+    || die "sanity queries failed on the restored database"
+  if [ -n "${PG_CONTAINER:-}" ] && docker inspect -f '{{.State.Running}}' "$PG_CONTAINER" 2>/dev/null | grep -qx true; then
+    prod="$(docker exec -i "$PG_CONTAINER" psql -U "${PGUSER:-postgres}" -d "${PGDATABASE:-${PGUSER:-postgres}}" \
+      -X -At -F ' ' -c "$DRILL_SQL" 2>/dev/null || true)"
+  fi
+  printf '%-24s %-14s %s\n' TABLE RESTORED "PRODUCTION(now)" >&2
+  while read -r t v; do
+    p="$(awk -v t="$t" '$1==t {print $2 ($3 ? " " $3 : "")}' <<<"$prod")"
+    printf '%-24s %-14s %s\n' "$t" "$v" "${p:--}" >&2
+  done <<<"$mine"
+  grep -q '^schema_migrations [0-9]\+$' <<<"$mine" || die "schema_migrations missing or DIRTY in restored database"
+  grep -q '^users [1-9]' <<<"$mine" || die "restored database has no users"
+}
+
+wait_until() { # wait_until <seconds> <command...>   (returns 1 on timeout)
+  local limit="$1" i=0; shift
+  until "$@" >/dev/null 2>&1; do
+    i=$((i + 2)); [ "$i" -le "$limit" ] || return 1
+    sleep 2
+  done
+}
+
+cmd_drill() {
+  local identity="" file=""
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --identity) identity="${2:?}"; shift 2 ;;
+      --file) file="${2:?}"; shift 2 ;;
+      *) die "unknown drill option: $1" ;;
+    esac
+  done
+  [ -f "$identity" ] || die "--identity <age private key file> is required"
+  [ -f "$file" ] || die "--file <backup .dump.age> is required (download it from S3 with admin credentials)"
+  need docker; need "$AGE_BIN"
+
+  umask 077
+  new_tmp
+  local name="pg-drill-$$" dump="$TMP/drill.dump"
+  # Values are expanded now: locals are out of scope by the time the EXIT trap runs.
+  trap "docker rm -f '$name' >/dev/null 2>&1 || true; rm -rf '$TMP'" EXIT
+
+  "$AGE_BIN" -d -i "$identity" -o "$dump" "$file" || die "decryption failed (wrong key?)"
+  log "decrypted $(basename "$file") ($(wc -c <"$dump" | tr -d ' ') bytes)"
+
+  docker run -d --name "$name" --network none -e POSTGRES_HOST_AUTH_METHOD=trust "${DRILL_IMAGE:-postgres:18}" >/dev/null
+  wait_until 120 sh -c \
+    "docker logs '$name' 2>&1 | grep -q 'init process complete' && docker exec '$name' pg_isready -U postgres -q" \
+    || die "throwaway postgres did not start"
+
+  docker exec -i "$name" pg_restore --list <"$dump" >/dev/null || die "not a valid pg_dump archive"
+  docker exec -i "$name" pg_restore -U postgres -d postgres --no-owner --no-acl \
+    --single-transaction --exit-on-error <"$dump" || die "pg_restore failed"
+  log "restored into throwaway container $name"
+  drill_compare "$name"
+  log "DRILL OK (dump restore)"
+}
+
+cmd_drill_pitr() {
+  local target=""
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --target-time) target="${2:?}"; shift 2 ;;
+      *) die "unknown drill-pitr option: $1" ;;
+    esac
+  done
+  local envf="${WALG_ENV_FILE:-}" image="${WALG_IMAGE:-eventer-postgres:18-walg}"
+  [ -f "$envf" ] || die "WALG_ENV_FILE must point to the NAS walg.env"
+  need docker
+
+  if [ -n "${PG_CONTAINER:-}" ]; then # push the newest WAL so the drill can reach "now"
+    local seg
+    seg="$(docker exec "$PG_CONTAINER" psql -U "${PGUSER:-postgres}" -X -Atc "SELECT pg_walfile_name(pg_switch_wal())")"
+    wait_until 60 sh -c \
+      "docker exec '$PG_CONTAINER' psql -U '${PGUSER:-postgres}' -X -Atc 'SELECT last_archived_wal FROM pg_stat_archiver' | grep -qx '$seg'" \
+      && log "archived newest WAL $seg" \
+      || log "WARNING: $seg not archived within 60s; drill may stop slightly earlier"
+  fi
+
+  new_tmp
+  local name="pitr-drill-$$" root="$TMP/pgroot"
+  # Values are expanded now: locals are out of scope by the time the EXIT trap runs.
+  trap "docker rm -f '$name' >/dev/null 2>&1 || true; rm -rf '$TMP'" EXIT
+  install -d -m 755 "$root" "$root/18"
+  install -d -o 999 -g 999 -m 700 "$root/18/docker"
+
+  log "fetching LATEST base backup..."
+  docker run --rm --env-file "$envf" -u postgres -v "$root:/var/lib/postgresql" \
+    --entrypoint wal-g "$image" backup-fetch /var/lib/postgresql/18/docker LATEST
+  install -o 999 -g 999 -m 600 /dev/null "$root/18/docker/recovery.signal"
+
+  local args=(postgres -c archive_mode=off -c "restore_command=wal-g wal-fetch %f %p"
+              -c recovery_target_action=promote)
+  [ -n "$target" ] && args+=(-c "recovery_target_time=$target")
+  # No published ports; archive_mode=off so the drill can never push WAL into the production prefix.
+  docker run -d --name "$name" --env-file "$envf" -v "$root:/var/lib/postgresql" "$image" "${args[@]}" >/dev/null
+
+  log "replaying WAL${target:+ up to $target}..."
+  wait_until "${DRILL_RECOVERY_TIMEOUT:-3600}" sh -c \
+    "docker inspect -f '{{.State.Running}}' '$name' | grep -qx true || exit 0;
+     docker exec -u postgres '$name' psql -X -Atc 'SELECT pg_is_in_recovery()' | grep -qx f" \
+    || die "recovery did not finish within ${DRILL_RECOVERY_TIMEOUT:-3600}s"
+  docker inspect -f '{{.State.Running}}' "$name" | grep -qx true \
+    || { docker logs --tail 30 "$name" >&2; die "recovery container exited"; }
+  docker logs "$name" 2>&1 | grep -E 'last completed transaction|recovery stopping|redo done' | sed 's/^/  /' >&2 || true
+  drill_compare "$name"
+  log "DRILL OK (PITR)"
+}
+
 case "${1:-}" in
   backup) shift; cmd_backup "$@" ;;
   restore) shift; cmd_restore "$@" ;;
-  *) sed -n '2,16p' "$0" | sed 's/^# \{0,1\}//'; exit 2 ;;
+  drill) shift; cmd_drill "$@" ;;
+  drill-pitr) shift; cmd_drill_pitr "$@" ;;
+  *) sed -n '2,23p' "$0" | sed 's/^# \{0,1\}//'; exit 2 ;;
 esac
