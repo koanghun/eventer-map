@@ -407,6 +407,8 @@ shred -u /dev/shm/age.key /volume2/scripts/tmp/<파일명>
 `pg-backup.env`에 `WALG_ENV_FILE=/volume2/docker/eventer-postgres/walg.env`가 필요합니다. 재생할 WAL이 많으면 수십 분 걸릴 수 있습니다(`DRILL_RECOVERY_TIMEOUT`, 기본 3600초).
 
 #### 실제 장애 시 복구
+> NAS 자체(또는 자택 회선·전원)가 오래 복구되지 않으면 아래 대신 **[EC2 임시 DB 전환 절차서](./DB_DR_EC2_RUNBOOK.md)**를 따릅니다. 아래는 NAS가 살아 있을 때의 복구입니다.
+
 **운영 컨테이너를 지우지 말고 먼저 `docker stop eventer-postgres`로 보존**한 뒤 진행합니다.
 
 *시점 복구 (데이터 오삭제, 잘못된 마이그레이션 등)*
@@ -449,6 +451,7 @@ PG_CONTAINER=eventer-postgres /volume2/scripts/pg-backup.sh restore \
 - [ ] 옛 컨테이너 `postgres-1` + 익명 볼륨 `b25d9e…` 삭제 (2026-12-15 이후, `docker rm postgres-1` ➔ `docker volume rm <이름>`)
 - [ ] 모니터링: `pg_stat_archiver.failed_count`, 최근 백업 시각, 디스크 사용률 알림
 - [ ] `sslmode=verify-full`
+- [ ] DR 역할 배포(`make setup-db-backup`) 후 [EC2 전환 리허설](./DB_DR_EC2_RUNBOOK.md#8-리허설-분기-1회-운영-영향-없음) 1회
 
 ---
 *문서 최종 업데이트: 2026-12-01*

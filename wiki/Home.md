@@ -9,6 +9,7 @@ Eventer Map 프로젝트의 통합 위키입니다. API-First 풀스택 아키�
 - [시스템 아키텍처 (System Architecture - 백엔드 4계층 & 프론트엔드 통합 검색/신규 이벤트 알림/개인화 필터/이벤트 공유/지도 연동)](./ARCHITECTURE.md)
 - [데이터 신뢰도 시스템: 거버넌스 정책 · 신용 점수 · 수정 요청 (Data Governance & Credit Policy)](./DATA_GOVERNANCE_AND_CREDIT_POLICY.md)
 - [AWS 서버리스 & 정적 배포 가이드 (AWS Deployment Guide - S3/CloudFront/Lambda/NAS DB, DB 백업·복구·SSL, 공유 미리보기 Lambda, GitHub Actions CI/CD)](./AWS_DEPLOYMENT_GUIDE.md)
+- [NAS 장애 시 EC2 임시 DB 전환 절차서 (DR Runbook - WAL-G 콜드 스탠바이 전환·복귀·리허설)](./DB_DR_EC2_RUNBOOK.md)
 
 ### 🔌 API 및 인증
 - [API 상세 설계서 (API Specification)](./API_SPECIFICATION.md)

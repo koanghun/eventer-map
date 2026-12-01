@@ -206,7 +206,57 @@ Resources:
                 Action: s3:ListBucket
                 Resource: !GetAtt WalBucket.Arn
 
+  # Instance role for the temporary EC2 DB used during a NAS outage (wiki/DB_DR_EC2_RUNBOOK.md).
+  # Created ahead of time (costs nothing) so failover needs no IAM work. Read-only on the production
+  # WAL-G prefix and the dump bucket; writes only to its own eventer-dr-* WAL prefixes; never deletes.
+  # Shell access is via SSM Session Manager (no SSH key, no port 22).
+  DrRestoreRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: !Sub "${StackNamePrefix}-db-dr-restore"
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: ec2.amazonaws.com
+            Action: sts:AssumeRole
+      ManagedPolicyArns:
+        - arn:aws:iam::aws:policy/AmazonSSMManagedInstanceCore
+      Policies:
+        - PolicyName: DrRestoreReadOnlyPlusDrPrefix
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Sid: ReadBackups
+                Effect: Allow
+                Action: s3:GetObject
+                Resource:
+                  - !Sub "${WalBucket.Arn}/*"
+                  - !Sub "${BackupBucket.Arn}/*"
+              - Sid: ListBackups
+                Effect: Allow
+                Action: s3:ListBucket
+                Resource:
+                  - !GetAtt WalBucket.Arn
+                  - !GetAtt BackupBucket.Arn
+              - Sid: ArchiveDrTimelineOnly
+                Effect: Allow
+                Action: s3:PutObject
+                Resource: !Sub "${WalBucket.Arn}/eventer-dr-*"
+
+  DrRestoreInstanceProfile:
+    Type: AWS::IAM::InstanceProfile
+    Properties:
+      InstanceProfileName: !Sub "${StackNamePrefix}-db-dr-restore"
+      Roles:
+        - !Ref DrRestoreRole
+
 Outputs:
+  DrInstanceProfileName:
+    Description: Attach to the temporary EC2 DB during a NAS outage (wiki/DB_DR_EC2_RUNBOOK.md)
+    Value: !Ref DrRestoreInstanceProfile
+
   BackupBucketName:
     Description: Set as BACKUP_BUCKET for scripts/pg-backup.sh
     Value: !Ref BackupBucket
