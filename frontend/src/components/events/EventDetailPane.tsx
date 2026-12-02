@@ -6,7 +6,7 @@ import { useAuth } from '../../context/AuthContext';
 import { useEventStore } from '../../store/useEventStore';
 import { toast } from '../../store/useToastStore';
 import { Button } from '../ui/button';
-import { cn, formatLocalizedDate, formatLocalizedTime, getSafeExternalUrl } from '../../lib/utils';
+import { cn, formatEventPeriod, formatLocalizedDate, formatLocalizedTime, getSafeExternalUrl } from '../../lib/utils';
 import EventThreadSection from './EventThreadSection';
 import UltraOrangeSection from './UltraOrangeSection';
 import { CreditVoteSection } from '../common/CreditVoteSection';
@@ -390,7 +390,8 @@ export default function EventDetailPane({
                 : null;
 
 
-    const formattedDate = formatLocalizedDate(displayEvent, i18n.language, true);
+    const period = formatEventPeriod(displayEvent, i18n.language, true);
+    const formattedDate = period?.dateRange ?? formatLocalizedDate(displayEvent, i18n.language, true);
     const openingTimeFormatted = formatLocalizedTime(displayEvent.openingTime, i18n.language);
     const startTimeFormatted = formatLocalizedTime(displayEvent.startTime, i18n.language);
     const endTimeFormatted = formatLocalizedTime(displayEvent.endTime, i18n.language);
@@ -423,7 +424,7 @@ export default function EventDetailPane({
                 : [];
         const text = buildEventShareText({
             title: displayEvent.title || '',
-            dateTime: [formattedDate, startTimeFormatted].filter(Boolean).join(' ') || null,
+            dateTime: (period ? formattedDate : [formattedDate, startTimeFormatted].filter(Boolean).join(' ')) || null,
             venueName,
             artistNames,
         });
@@ -496,23 +497,27 @@ export default function EventDetailPane({
                         <div className="flex items-start gap-2 min-w-0">
                             <Clock className="w-4 h-4 text-primary shrink-0 mt-0.5" />
                             <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-foreground min-w-0">
+                                {!period && (
+                                    <>
+                                        <span>
+                                            <span className="text-[10px] font-semibold uppercase tracking-wider opacity-70 border border-border rounded px-1 mr-1">
+                                                {t('eventList.timePrefix.door')}
+                                            </span>
+                                            {openingTimeFormatted || '-'}
+                                        </span>
+                                        <span className="text-border">|</span>
+                                    </>
+                                )}
                                 <span>
                                     <span className="text-[10px] font-semibold uppercase tracking-wider opacity-70 border border-border rounded px-1 mr-1">
-                                        {t('eventList.timePrefix.door')}
-                                    </span>
-                                    {openingTimeFormatted || '-'}
-                                </span>
-                                <span className="text-border">|</span>
-                                <span>
-                                    <span className="text-[10px] font-semibold uppercase tracking-wider opacity-70 border border-border rounded px-1 mr-1">
-                                        {t('eventList.timePrefix.start')}
+                                        {period ? t('eventList.timePrefix.open') : t('eventList.timePrefix.start')}
                                     </span>
                                     {startTimeFormatted || '-'}
                                 </span>
                                 <span className="text-border">|</span>
                                 <span>
                                     <span className="text-[10px] font-semibold uppercase tracking-wider opacity-70 border border-border rounded px-1 mr-1">
-                                        {t('eventList.timePrefix.end')}
+                                        {period ? t('eventList.timePrefix.close') : t('eventList.timePrefix.end')}
                                     </span>
                                     {endTimeFormatted || '-'}
                                 </span>
@@ -649,7 +654,9 @@ export default function EventDetailPane({
                                 // 종료 시각 미지정 이벤트는 서버와 같이 개최일 23:59:59(UTC+9)를 종료로 본다
                                 eventEndsAt={
                                     displayEvent.endTime ??
-                                    (displayEvent.date ? `${displayEvent.date}T23:59:59+09:00` : undefined)
+                                    ((displayEvent.endDate ?? displayEvent.date)
+                                        ? `${displayEvent.endDate ?? displayEvent.date}T23:59:59+09:00`
+                                        : undefined)
                                 }
                             />
                         </div>
@@ -662,6 +669,7 @@ export default function EventDetailPane({
                                 entityType="EVENT"
                                 entityId={eventId}
                                 initialValues={{ title: displayEvent.title }}
+                                isPeriodEvent={displayEvent.eventType === 'PERIOD'}
                                 onProposeEdit={canEdit && onEdit ? onEdit : undefined}
                             />
                         </div>

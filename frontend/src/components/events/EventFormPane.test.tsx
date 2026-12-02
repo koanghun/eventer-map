@@ -19,6 +19,8 @@ jest.mock('../../context/AuthContext', () => ({
     }),
 }));
 
+const mockCreateEvent = jest.fn();
+
 let mockEventDetailResponse: { data: Event | undefined; isFetching: boolean } = {
     data: undefined,
     isFetching: false,
@@ -27,7 +29,7 @@ let mockEventDetailResponse: { data: Event | undefined; isFetching: boolean } = 
 jest.mock('../../api/generated/events/events', () => ({
     ...jest.requireActual('../../api/generated/events/events'),
     useGetEventsEventId: () => mockEventDetailResponse,
-    usePostEvents: () => ({ mutateAsync: jest.fn(), isPending: false }),
+    usePostEvents: () => ({ mutateAsync: mockCreateEvent, isPending: false }),
     usePutEventsEventId: () => ({ mutateAsync: jest.fn(), isPending: false }),
 }));
 
@@ -178,6 +180,64 @@ describe('EventFormPane', () => {
         );
 
         expect(screen.getByDisplayValue('User Edited Title')).toBeInTheDocument();
+    });
+
+    it('switches to period inputs and submits start/end dates with daily opening hours', async () => {
+        mockCreateEvent.mockResolvedValue({});
+        sessionStorage.setItem(
+            EVENT_FORM_DRAFT_KEY,
+            JSON.stringify({
+                title: 'Pop-up Store',
+                eventType: 'SINGLE',
+                date: '2026-12-01',
+                endDate: '2026-12-25',
+                doorsOpen: '10:00',
+                startTime: '11:00',
+                endTime: '20:00',
+                venueId: 'v-1',
+                venueQuery: 'Shibuya',
+                selectedVenue: { id: 'v-1', officialName: 'Shibuya' },
+                selectedArtists: [],
+                links: [''],
+            })
+        );
+
+        renderPane({ editingEvent: null });
+        expect(screen.getByLabelText('개장 시간')).toBeInTheDocument();
+        expect(screen.queryByText('종료일')).not.toBeInTheDocument();
+
+        fireEvent.click(screen.getByRole('radio', { name: '기간 (전시회·팝업 스토어 등)' }));
+
+        expect(screen.queryByLabelText('개장 시간')).not.toBeInTheDocument();
+        expect(screen.getByText('시작일')).toBeInTheDocument();
+        expect(screen.getByText('종료일')).toBeInTheDocument();
+        expect(screen.getByLabelText('개점 시간')).toHaveValue('11:00');
+        expect(screen.getByLabelText('폐점 시간')).toHaveValue('20:00');
+
+        fireEvent.click(screen.getByRole('button', { name: i18n.t('buttons.register') }));
+
+        await waitFor(() => expect(mockCreateEvent).toHaveBeenCalledTimes(1));
+        const payload = mockCreateEvent.mock.calls[0][0].data;
+        expect(payload).toMatchObject({ eventType: 'PERIOD', date: '2026-12-01', endDate: '2026-12-25' });
+        expect(payload.openingTime).toBeUndefined();
+        expect(payload.startTime).toBe(new Date('2026-12-01T11:00:00').toISOString());
+        expect(payload.endTime).toBe(new Date('2026-12-25T20:00:00').toISOString());
+    });
+
+    it('disables the event type toggle in edit mode', () => {
+        renderPane({
+            editingEvent: {
+                id: 'e-1',
+                title: 'Exhibition',
+                eventType: 'PERIOD',
+                date: '2026-12-01',
+                endDate: '2026-12-25',
+                status: 'PENDING',
+            } as EventSummary,
+        });
+        expect(screen.getByRole('radio', { name: '기간 (전시회·팝업 스토어 등)' })).toBeDisabled();
+        expect(screen.getByRole('radio', { name: '기간 (전시회·팝업 스토어 등)' })).toHaveAttribute('aria-checked', 'true');
+        expect(screen.getByText('종료일')).toBeInTheDocument();
     });
 
     it('loads saved sessionStorage draft in create mode and persists edits back to sessionStorage', async () => {

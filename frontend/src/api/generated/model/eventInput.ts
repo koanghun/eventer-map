@@ -4,12 +4,16 @@
  * Eventer Map API
  * OpenAPI spec version: 1.0.0
  */
+import type { EventType } from './eventType';
 
 export interface EventInput {
   artistIds?: string[];
   /** 개최일 (YYYY-MM-DD) */
   date?: string;
+  /** 기간 이벤트(PERIOD)의 종료일 (YYYY-MM-DD, PERIOD일 때 필수). PERIOD에서 startTime/endTime은 매일 개점/폐점 시각이며 openingTime은 무시됩니다 */
+  endDate?: string;
   endTime?: string;
+  eventType?: EventType;
   openingTime?: string;
   relatedLinks?: string[];
   startTime?: string;

@@ -1468,6 +1468,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Event"
+        "400":
+          description: 잘못된 입력
         "401":
           description: 인증 필요
         "403":
@@ -1520,6 +1522,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Event"
+        "400":
+          description: 잘못된 입력 (eventType 변경 시도 포함)
         "403":
           description: 권한 없음 (공인 이벤트 일반 유저 수정 시도, 작성자 불일치, 또는 Ban)
     delete:
@@ -1963,7 +1967,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/ModificationRequest"
         "400":
-          description: 잘못된 요청 (공인 데이터가 아니거나 변경 내용 없음)
+          description: 잘못된 요청 (공인 데이터가 아니거나 변경 내용 없음, 또는 기간 이벤트의 결과 일정이 무효)
         "403":
           description: 권한 없음 (Ban)
         "404":
@@ -2095,6 +2099,11 @@ components:
         date:
           type: string
           description: 개최일 (YYYY-MM-DD)
+        eventType:
+          $ref: "#/components/schemas/EventType"
+        endDate:
+          type: string
+          description: 기간 이벤트(PERIOD)의 종료일 (YYYY-MM-DD). 단일 이벤트는 date와 같음
         openingTime:
           type: string
           format: date-time
@@ -2190,6 +2199,11 @@ components:
         date:
           type: string
           description: 개최일 (YYYY-MM-DD)
+        eventType:
+          $ref: "#/components/schemas/EventType"
+        endDate:
+          type: string
+          description: 기간 이벤트(PERIOD)의 종료일 (YYYY-MM-DD). 단일 이벤트는 date와 같음
         openingTime:
           type: string
           format: date-time
@@ -2249,6 +2263,11 @@ components:
           type: string
           format: date-time
           nullable: true
+    EventType:
+      type: string
+      enum: [SINGLE, PERIOD]
+      default: SINGLE
+      description: "SINGLE: 라이브 등 단일 이벤트, PERIOD: 전시회·팝업 스토어 등 기간 이벤트 (등록 후 변경 불가. 입력에서 생략하면 SINGLE로 간주하므로 PERIOD 이벤트 수정 시 반드시 PERIOD를 보내야 함)"
     EventInput:
       type: object
       required:
@@ -2263,6 +2282,11 @@ components:
         date:
           type: string
           description: 개최일 (YYYY-MM-DD)
+        eventType:
+          $ref: "#/components/schemas/EventType"
+        endDate:
+          type: string
+          description: "기간 이벤트(PERIOD)의 종료일 (YYYY-MM-DD, PERIOD일 때 필수). PERIOD에서 startTime/endTime은 매일 개점/폐점 시각이며 openingTime은 무시됩니다"
         artistIds:
           type: array
           items:

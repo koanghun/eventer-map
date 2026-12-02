@@ -799,11 +799,13 @@ func TestGetUsersMeFollowingEventsNullVenueID(t *testing.T) {
 					"related_links", "rating_sum", "rating_count", "status", "author_id",
 					"created_at", "updated_at", "credit_score", "credit_count",
 					"high_credit_since", "low_credit_since", "ultra_orange_count", "ultra_orange_expires_at",
+					"event_type",
 				},
 				data: [][]driver.Value{{
 					eventID.String(), "Venue-less Event", nil, nil, now, now.Add(2 * time.Hour),
 					"{}", float64(0), int64(0), "APPROVED", nil,
 					now, now, int64(0), int64(0), nil, nil, int64(0), nil,
+					"SINGLE",
 				}},
 			}, nil
 		},

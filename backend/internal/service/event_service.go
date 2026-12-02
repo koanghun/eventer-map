@@ -77,6 +77,21 @@ type CreateEventInput struct {
 	EndTime      time.Time
 	RelatedLinks []string
 	AuthorID     uuid.UUID
+	EventType    string
+}
+
+const (
+	EventTypeSingle = "SINGLE"
+	EventTypePeriod = "PERIOD"
+)
+
+var ErrEventTypeImmutable = errors.New("eventType cannot be changed after creation")
+
+func normalizeEventType(t string) string {
+	if t == EventTypePeriod {
+		return EventTypePeriod
+	}
+	return EventTypeSingle
 }
 
 type EventDetail struct {
@@ -458,6 +473,7 @@ func (s *EventService) CreateEvent(ctx context.Context, input CreateEventInput) 
 		RelatedLinks: relatedLinks,
 		Status:       status,
 		AuthorID:     uuid.NullUUID{UUID: input.AuthorID, Valid: input.AuthorID != uuid.Nil},
+		EventType:    normalizeEventType(input.EventType),
 	}
 
 	if input.OpeningTime != nil {
@@ -504,6 +520,9 @@ func (s *EventService) UpdateEvent(ctx context.Context, eventID uuid.UUID, input
 
 	if err := canMutateEntity(user, oldEvent.Status, oldEvent.AuthorID); err != nil {
 		return nil, err
+	}
+	if normalizeEventType(input.EventType) != oldEvent.EventType {
+		return nil, ErrEventTypeImmutable
 	}
 
 	relatedLinks := input.RelatedLinks

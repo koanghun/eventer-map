@@ -114,6 +114,12 @@ formData.append('venueId', eventInput.venueId)
 if(eventInput.date !== undefined) {
  formData.append('date', eventInput.date)
  }
+if(eventInput.eventType !== undefined) {
+ formData.append('eventType', eventInput.eventType)
+ }
+if(eventInput.endDate !== undefined) {
+ formData.append('endDate', eventInput.endDate)
+ }
 if(eventInput.artistIds !== undefined) {
  eventInput.artistIds.forEach(value => formData.append('artistIds', value));
  }
@@ -254,6 +260,12 @@ formData.append('title', eventInput.title)
 formData.append('venueId', eventInput.venueId)
 if(eventInput.date !== undefined) {
  formData.append('date', eventInput.date)
+ }
+if(eventInput.eventType !== undefined) {
+ formData.append('eventType', eventInput.eventType)
+ }
+if(eventInput.endDate !== undefined) {
+ formData.append('endDate', eventInput.endDate)
  }
 if(eventInput.artistIds !== undefined) {
  eventInput.artistIds.forEach(value => formData.append('artistIds', value));

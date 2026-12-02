@@ -105,7 +105,9 @@ func buildPageData(detail *service.EventDetail) pageData {
 	date := eventDate(ev.StartTime, ev.OpeningTime, ev.EndTime)
 
 	var descParts []string
-	if dateTime := formatDateTime(ev.StartTime, date); dateTime != "" {
+	if ev.EventType == service.EventTypePeriod && date != "" {
+		descParts = append(descParts, date+" ~ "+ev.EndTime.In(eventLocation).Format("2006-01-02"))
+	} else if dateTime := formatDateTime(ev.StartTime, date); dateTime != "" {
 		descParts = append(descParts, dateTime)
 	}
 	if detail.Venue != nil && detail.Venue.OfficialName != "" {

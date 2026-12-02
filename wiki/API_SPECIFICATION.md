@@ -106,9 +106,9 @@
 | Method | Endpoint | Description | Auth Required |
 | :--- | :--- | :--- | :---: |
 | `GET` | `/events` | **이벤트 목록 조회**: 바운딩 박스(`minLat`, `maxLat`, `minLng`, `maxLng`), 날짜(`startDate`, `endDate`), `artistId`, `venueId`, `timeRange` (`upcoming` \| `past`), `status`, **`myAction`** (`bookmarked` \| `attending`), **`followingArtists`** (`boolean`), **`createdAfter`** (`date-time`, `followingArtists=true` 전용), `limit` (기본 50, 최대 100, `hasMore` 반환)으로 필터링 조회합니다. 개인화 필터 없이 `artistId`/`venueId`로 검색할 때는 `limit` 최대 200이며 시작 시각순으로 자릅니다(참가자순 정렬은 클라이언트 담당). 그 외 조회는 참가자 많은 순으로 자릅니다. **UO 효과 중**이고 종료 전인 이벤트는 날짜 필터와 무관하게 포함되며(`myAction=attending` 제외) 효과 중인 개수 내림차순이 최우선 정렬입니다. 응답 `EventSummary`/`Event`에 `ultraOrangeCount`(효과 없으면 0), `ultraOrangeExpiresAt`(효과 없으면 생략)이 포함됩니다. | ⚪️ (`myAction` / `followingArtists` 사용 시 🟢) |
-| `POST` | `/events` | **새 이벤트 등록 (`multipart/form-data`)**: `title`, `venueId`(이상 필수), `date`(`YYYY-MM-DD`), `openingTime`, `startTime`, `endTime`(시간 미지정 시 해당일 `00:00:59`/`23:59:59` 센티넬 처리), `artistIds`, `relatedLinks`를 전달받아 이벤트를 생성합니다. | 🟢 |
-| `GET` | `/events/{eventId}` | **이벤트 단건 상세 조회**: 이벤트 기본 정보(`date`, 선택적 `openingTime`, `startTime`, `endTime` 포함), 공연장 요약(`VenueSummary`), 출연자 목록(`ArtistSummary[]`), 참가자 수(`attendeeCount`), 평점 통계 및 본인 평점(`myRating`)을 반환합니다. | ⚪️ (`myRating` 포함 시 🟢) |
-| `PUT` | `/events/{eventId}` | **이벤트 정보 수정 (`multipart/form-data`)**: 이벤트 정보를 수정하고 공연장/출연자 평점 통계를 재동기화합니다. | 🟢 |
+| `POST` | `/events` | **새 이벤트 등록 (`multipart/form-data`)**: `title`, `venueId`(이상 필수), `date`(`YYYY-MM-DD`), `openingTime`, `startTime`, `endTime`(시간 미지정 시 해당일 `00:00:59`/`23:59:59` 센티넬 처리), `artistIds`, `relatedLinks`를 전달받아 이벤트를 생성합니다. `eventType`(`SINGLE` 기본 / `PERIOD`)이 `PERIOD`면 `endDate`(`YYYY-MM-DD`, `date` 이상) 필수이고, `startTime`/`endTime`은 매일 개점/폐점 시각으로 `date`/`endDate`에 결합되며 `openingTime`은 무시됩니다. | 🟢 |
+| `GET` | `/events/{eventId}` | **이벤트 단건 상세 조회**: 이벤트 기본 정보(`eventType`, `date`, `endDate`, 선택적 `openingTime`, `startTime`, `endTime` 포함; 목록 `EventSummary`도 `eventType`/`endDate` 포함), 공연장 요약(`VenueSummary`), 출연자 목록(`ArtistSummary[]`), 참가자 수(`attendeeCount`), 평점 통계 및 본인 평점(`myRating`)을 반환합니다. | ⚪️ (`myRating` 포함 시 🟢) |
+| `PUT` | `/events/{eventId}` | **이벤트 정보 수정 (`multipart/form-data`)**: 이벤트 정보를 수정하고 공연장/출연자 평점 통계를 재동기화합니다. `eventType`은 등록 후 변경할 수 없습니다(다르면 `400`). | 🟢 |
 | `GET` | `/events/{eventId}/attendees` | **이벤트 참가자 목록 조회**: 해당 이벤트에 참가(`status=2`)한 유저 목록(`UserProfile[]`, `limit`/`offset`)을 반환하며 상호 차단 유저는 제외됩니다. | 🟢 |
 
 ### 💡 `GET /events` 필터 모드별 조회 및 정렬 규칙
@@ -154,7 +154,7 @@
 | `DELETE` | `/events/{eventId}` | **이벤트 삭제**: `APPROVED`는 관리자만, `PENDING`은 작성자 또는 관리자 삭제 | 🟢 |
 | `POST` | `/events/{eventId}/approve` | **이벤트 승인 (관리자 전용)**: `PENDING` 이벤트를 `APPROVED`로 승격 | 🟢 |
 | `GET` | `/modification-requests` | **수정 요청 목록 조회**: `entityType`, `entityId`, `status` 기준 필드별 수정 리퀘스트 목록 및 내 신뢰 투표(`myTrustScore`) 조회 | ⚪️ |
-| `POST` | `/modification-requests` | **수정 요청 등록**: 공인(`APPROVED`) 엔티티에 대한 `proposedData` 변경 필드를 각각 독립된 수정 리퀘스트 행으로 분리 등록 (동일 필드·동일 값 `PENDING` 중복 시 `409 DUPLICATE_MODIFICATION_REQUEST`). **관리자(`ADMIN`) 요청은 즉시 반영(`status: "APPLIED"`)**됩니다. | 🟢 |
+| `POST` | `/modification-requests` | **수정 요청 등록**: 공인(`APPROVED`) 엔티티에 대한 `proposedData` 변경 필드(기간 이벤트는 `date`/`endDate`/`startTime`/`endTime`을 하나의 일정 리퀘스트로 묶고 결과 구간이 무효면 `400`; 단일 이벤트의 `endDate`, 기간 이벤트의 `openingTime`은 무시)를 각각 독립된 수정 리퀘스트 행으로 분리 등록 (동일 필드·동일 값 `PENDING` 중복 시 `409 DUPLICATE_MODIFICATION_REQUEST`). **관리자(`ADMIN`) 요청은 즉시 반영(`status: "APPLIED"`)**됩니다. | 🟢 |
 | `POST` | `/artists/{artistId}/profile-image-requests` | **아티스트 프로필 이미지 수정 요청 (`multipart/form-data`)**: 공인(`APPROVED`) 아티스트의 새 `profileImage`(최대 5MB, JPG/PNG) 변경을 요청합니다. 관리자는 즉시 반영(`status: "APPLIED"`)되며, 일반 유저의 요청은 삭제·반려(`-5`)·만료(7일) 시 업로드된 S3 이미지도 자동 삭제됩니다. | 🟢 |
 | `DELETE` | `/modification-requests/{requestId}` | **수정 요청 삭제**: `PENDING` 상태의 작성자 본인 또는 관리자 삭제 | 🟢 |
 | `PUT` | `/modification-requests/{requestId}/trust` | **수정 요청 신뢰 점수 투표**: `+1` / `-1` / `0`(취소) 투표 (작성자 본인 제외). 최소 5표 & `+5` 도달 시 24시간 대기 없이 즉시 반영 후 리퀘스트 삭제(`status: "APPLIED"` 반환), `-5` 이하 도달 시 즉시 삭제 | 🟢 |

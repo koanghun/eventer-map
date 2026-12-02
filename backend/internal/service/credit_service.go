@@ -37,6 +37,7 @@ var (
 	ErrInvalidCreditScore          = errors.New("score must be -1, 0, or 1")
 	ErrSelfVoteNotAllowed          = errors.New("author cannot vote on their own submission")
 	ErrEntityNotOfficial           = errors.New("modification requests are only allowed on approved entities")
+	ErrInvalidEventSchedule        = errors.New("proposed schedule must end after it starts")
 	ErrModificationAlreadyResolved = errors.New("modification request is already resolved")
 	ErrForbidden                   = errors.New("forbidden")
 	ErrInvalidEntityType           = errors.New("entityType must be EVENT, ARTIST, or VENUE")
@@ -512,6 +513,9 @@ func splitProposedDataFields(entityType string, data map[string]interface{}) []m
 		if v, ok := data["date"].(string); ok && strings.TrimSpace(v) != "" {
 			items = append(items, map[string]interface{}{"date": strings.TrimSpace(v)})
 		}
+		if v, ok := data["endDate"].(string); ok && strings.TrimSpace(v) != "" {
+			items = append(items, map[string]interface{}{"endDate": strings.TrimSpace(v)})
+		}
 		if v, ok := data["openingTime"].(string); ok {
 			items = append(items, map[string]interface{}{"openingTime": strings.TrimSpace(v)})
 		}
@@ -700,6 +704,7 @@ func (s *CreditService) CreateModificationRequest(ctx context.Context, input Cre
 		return nil, ErrEmptyModification
 	}
 
+	var targetEvent *repository.Event
 	switch input.EntityType {
 	case "EVENT":
 		ev, err := s.repo.GetEvent(ctx, input.EntityID)
@@ -709,6 +714,7 @@ func (s *CreditService) CreateModificationRequest(ctx context.Context, input Cre
 		if ev.Status != "APPROVED" {
 			return nil, ErrEntityNotOfficial
 		}
+		targetEvent = &ev
 	case "ARTIST":
 		ar, err := s.repo.GetArtist(ctx, input.EntityID)
 		if err != nil {
@@ -733,6 +739,12 @@ func (s *CreditService) CreateModificationRequest(ctx context.Context, input Cre
 	}
 
 	items := splitProposedDataFields(input.EntityType, input.ProposedData)
+	if targetEvent != nil {
+		var err error
+		if items, err = adaptEventModificationItems(*targetEvent, items); err != nil {
+			return nil, err
+		}
+	}
 	if len(items) == 0 {
 		return nil, ErrEmptyModification
 	}
@@ -1201,6 +1213,9 @@ func applyEventModification(ctx context.Context, q *repository.Queries, eventID 
 	}
 
 	jst := time.FixedZone("UTC+9", 9*60*60)
+	if ev.EventType == EventTypePeriod {
+		return applyPeriodEventModification(ctx, q, ev, data, jst)
+	}
 	baseTime := ev.StartTime.In(jst)
 	if baseTime.IsZero() && ev.OpeningTime.Valid {
 		baseTime = ev.OpeningTime.Time.In(jst)
@@ -1208,17 +1223,6 @@ func applyEventModification(ctx context.Context, q *repository.Queries, eventID 
 	baseYear, baseMonth, baseDay := baseTime.Date()
 
 	params := repository.UpdateEventParams{ID: eventID}
-	if v, ok := data["title"].(string); ok && strings.TrimSpace(v) != "" {
-		params.Title = sql.NullString{String: strings.TrimSpace(v), Valid: true}
-	}
-
-	var venueChanged bool
-	if v, ok := data["venueId"].(string); ok {
-		if id, err := uuid.Parse(v); err == nil && id != uuid.Nil {
-			params.VenueID = uuid.NullUUID{UUID: id, Valid: true}
-			venueChanged = !ev.VenueID.Valid || ev.VenueID.UUID != id
-		}
-	}
 
 	if v, ok := data["date"].(string); ok && strings.TrimSpace(v) != "" {
 		if newDate, err := time.ParseInLocation("2006-01-02", strings.TrimSpace(v), jst); err == nil {
@@ -1282,6 +1286,124 @@ func applyEventModification(ctx context.Context, q *repository.Queries, eventID 
 			params.EndTime = sql.NullTime{Time: endT, Valid: true}
 		}
 	}
+	return updateEventWithModification(ctx, q, ev, params, data)
+}
+
+// applyPeriodEventModification 은 기간 이벤트의 수정 요청을 적용합니다.
+// date/endDate는 시작일/종료일, startTime/endTime은 매일 개점/폐점 시각이며 openingTime은 무시합니다.
+// 적용 결과 종료가 시작보다 앞서면 일정 변경은 반영하지 않습니다.
+func applyPeriodEventModification(ctx context.Context, q *repository.Queries, ev repository.Event, data map[string]interface{}, jst *time.Location) error {
+	start, end := resolvePeriodSchedule(ev, data, jst)
+	params := repository.UpdateEventParams{ID: ev.ID}
+	if end.After(start) && (!start.Equal(ev.StartTime) || !end.Equal(ev.EndTime)) {
+		params.StartTime = sql.NullTime{Time: start, Valid: true}
+		params.EndTime = sql.NullTime{Time: end, Valid: true}
+	}
+	return updateEventWithModification(ctx, q, ev, params, data)
+}
+
+// periodScheduleFields 는 기간 이벤트에서 하나의 일정으로 묶어 처리하는 필드입니다.
+var periodScheduleFields = []string{"date", "endDate", "startTime", "endTime"}
+
+// resolvePeriodSchedule 은 기간 이벤트에 일정 필드를 적용한 결과 구간(JST)을 계산합니다.
+// date/endDate는 시작일/종료일, startTime/endTime은 매일 개점/폐점 시각입니다.
+func resolvePeriodSchedule(ev repository.Event, data map[string]interface{}, jst *time.Location) (time.Time, time.Time) {
+	start := ev.StartTime.In(jst)
+	end := ev.EndTime.In(jst)
+	withDate := func(t time.Time, raw string) time.Time {
+		d, err := time.ParseInLocation("2006-01-02", strings.TrimSpace(raw), jst)
+		if err != nil {
+			return t
+		}
+		return time.Date(d.Year(), d.Month(), d.Day(), t.Hour(), t.Minute(), t.Second(), 0, jst)
+	}
+	withClock := func(t time.Time, raw string, unsetHour, unsetMinute int) time.Time {
+		raw = strings.TrimSpace(raw)
+		if raw == "" {
+			return time.Date(t.Year(), t.Month(), t.Day(), unsetHour, unsetMinute, 59, 0, jst)
+		}
+		c, err := parseEventFieldTime(raw, t.Year(), t.Month(), t.Day(), jst)
+		if err != nil {
+			return t
+		}
+		c = c.In(jst)
+		return time.Date(t.Year(), t.Month(), t.Day(), c.Hour(), c.Minute(), 0, 0, jst)
+	}
+
+	if v, ok := data["date"].(string); ok {
+		start = withDate(start, v)
+	}
+	if v, ok := data["endDate"].(string); ok {
+		end = withDate(end, v)
+	}
+	if v, ok := data["startTime"].(string); ok {
+		start = withClock(start, v, 0, 0)
+	}
+	if v, ok := data["endTime"].(string); ok {
+		end = withClock(end, v, 23, 59)
+	}
+	return start, end
+}
+
+// adaptEventModificationItems 는 이벤트 종류에 맞게 필드별 수정 항목을 정리합니다.
+// 단일 이벤트는 endDate를, 기간 이벤트는 openingTime을 버립니다. 기간 이벤트의 일정 필드는
+// 순서에 따라 중간 구간이 무효가 되지 않도록 하나의 항목으로 묶고, 결과 구간을 미리 검증합니다.
+func adaptEventModificationItems(ev repository.Event, items []map[string]interface{}) ([]map[string]interface{}, error) {
+	isPeriod := ev.EventType == EventTypePeriod
+	adapted := make([]map[string]interface{}, 0, len(items))
+	var schedule map[string]interface{}
+	for _, item := range items {
+		if _, ok := item["endDate"]; ok && !isPeriod {
+			continue
+		}
+		if _, ok := item["openingTime"]; ok && isPeriod {
+			continue
+		}
+		if isPeriod && hasAnyKey(item, periodScheduleFields) {
+			if schedule == nil {
+				schedule = make(map[string]interface{}, len(periodScheduleFields))
+				adapted = append(adapted, schedule)
+			}
+			for k, v := range item {
+				schedule[k] = v
+			}
+			continue
+		}
+		adapted = append(adapted, item)
+	}
+	if schedule != nil {
+		start, end := resolvePeriodSchedule(ev, schedule, time.FixedZone("UTC+9", 9*60*60))
+		if !end.After(start) {
+			return nil, ErrInvalidEventSchedule
+		}
+	}
+	return adapted, nil
+}
+
+func hasAnyKey(m map[string]interface{}, keys []string) bool {
+	for _, k := range keys {
+		if _, ok := m[k]; ok {
+			return true
+		}
+	}
+	return false
+}
+
+// updateEventWithModification 은 일정 외 공통 필드(제목, 공연장, 관련 링크, 출연자)를 반영하고 이벤트를 갱신합니다.
+func updateEventWithModification(ctx context.Context, q *repository.Queries, ev repository.Event, params repository.UpdateEventParams, data map[string]interface{}) error {
+	eventID := ev.ID
+	if v, ok := data["title"].(string); ok && strings.TrimSpace(v) != "" {
+		params.Title = sql.NullString{String: strings.TrimSpace(v), Valid: true}
+	}
+
+	var venueChanged bool
+	if v, ok := data["venueId"].(string); ok {
+		if id, err := uuid.Parse(v); err == nil && id != uuid.Nil {
+			params.VenueID = uuid.NullUUID{UUID: id, Valid: true}
+			venueChanged = !ev.VenueID.Valid || ev.VenueID.UUID != id
+		}
+	}
+
 	if links, ok := toStringSlice(data["relatedLinks"]); ok {
 		params.RelatedLinks = links
 	}

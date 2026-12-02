@@ -149,6 +149,7 @@ SELECT
     COALESCE(v.longitude, 0)::double precision AS longitude,
     e.start_time,
     e.end_time,
+    e.event_type,
     e.created_at,
     e.rating_sum,
     e.rating_count,
@@ -194,6 +195,7 @@ type ListFollowingArtistEventsRow struct {
 	Longitude                float64
 	StartTime                time.Time
 	EndTime                  time.Time
+	EventType                string
 	CreatedAt                time.Time
 	RatingSum                float64
 	RatingCount              int32
@@ -227,6 +229,7 @@ func (q *Queries) ListFollowingArtistEvents(ctx context.Context, arg ListFollowi
 			&i.Longitude,
 			&i.StartTime,
 			&i.EndTime,
+			&i.EventType,
 			&i.CreatedAt,
 			&i.RatingSum,
 			&i.RatingCount,

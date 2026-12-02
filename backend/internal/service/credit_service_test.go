@@ -496,3 +496,194 @@ func TestSplitProposedDataFieldsArtistGender(t *testing.T) {
 		t.Fatalf("expected unknown gender to be dropped, got %v", items)
 	}
 }
+
+func TestApplyEventModificationPeriodEvent(t *testing.T) {
+	ctx := context.Background()
+	jst := time.FixedZone("UTC+9", 9*60*60)
+	eventID := uuid.New()
+	// 2026-12-01 ~ 2026-12-25, 매일 11:00–20:00
+	origStart := time.Date(2026, 12, 1, 11, 0, 0, 0, jst)
+	origEnd := time.Date(2026, 12, 25, 20, 0, 0, 0, jst)
+
+	run := func(t *testing.T, data map[string]interface{}) (start, end interface{}) {
+		t.Helper()
+		db := sql.OpenDB(&stubConnector{
+			queryFn: func(query string, args []driver.NamedValue) (driver.Rows, error) {
+				if strings.Contains(query, "UPDATE events") {
+					start, end = args[4].Value, args[5].Value
+					return typedEventStubRows(eventID, EventTypePeriod, origStart, origEnd, "APPROVED"), nil
+				}
+				if strings.Contains(query, "FROM events") {
+					return typedEventStubRows(eventID, EventTypePeriod, origStart, origEnd, "APPROVED"), nil
+				}
+				return &stubRows{}, nil
+			},
+		})
+		defer db.Close()
+		if err := applyEventModification(ctx, repository.New(db), eventID, data); err != nil {
+			t.Fatalf("applyEventModification: %v", err)
+		}
+		return start, end
+	}
+	asTime := func(t *testing.T, v interface{}) time.Time {
+		t.Helper()
+		tm, ok := v.(time.Time)
+		if !ok {
+			t.Fatalf("expected time value, got %#v", v)
+		}
+		return tm
+	}
+
+	t.Run("endDate moves only the last day and keeps closing time", func(t *testing.T) {
+		start, end := run(t, map[string]interface{}{"endDate": "2026-12-31"})
+		if !asTime(t, start).Equal(origStart) {
+			t.Fatalf("start changed: %v", start)
+		}
+		if want := time.Date(2026, 12, 31, 20, 0, 0, 0, jst); !asTime(t, end).Equal(want) {
+			t.Fatalf("end = %v, want %v", end, want)
+		}
+	})
+
+	t.Run("date moves only the first day without shifting the end", func(t *testing.T) {
+		start, end := run(t, map[string]interface{}{"date": "2026-12-05"})
+		if want := time.Date(2026, 12, 5, 11, 0, 0, 0, jst); !asTime(t, start).Equal(want) {
+			t.Fatalf("start = %v, want %v", start, want)
+		}
+		if !asTime(t, end).Equal(origEnd) {
+			t.Fatalf("end changed: %v", end)
+		}
+	})
+
+	t.Run("endTime sets the daily closing time on the last day without rolling over", func(t *testing.T) {
+		_, end := run(t, map[string]interface{}{"endTime": "09:00"})
+		if want := time.Date(2026, 12, 25, 9, 0, 0, 0, jst); !asTime(t, end).Equal(want) {
+			t.Fatalf("end = %v, want %v", end, want)
+		}
+	})
+
+	t.Run("grouped schedule moves the whole period even when it no longer overlaps the old one", func(t *testing.T) {
+		start, end := run(t, map[string]interface{}{"date": "2026-12-27", "endDate": "2026-12-31"})
+		if want := time.Date(2026, 12, 27, 11, 0, 0, 0, jst); !asTime(t, start).Equal(want) {
+			t.Fatalf("start = %v, want %v", start, want)
+		}
+		if want := time.Date(2026, 12, 31, 20, 0, 0, 0, jst); !asTime(t, end).Equal(want) {
+			t.Fatalf("end = %v, want %v", end, want)
+		}
+	})
+
+	t.Run("endDate before start is ignored", func(t *testing.T) {
+		start, end := run(t, map[string]interface{}{"endDate": "2026-11-20"})
+		if start != nil || end != nil {
+			t.Fatalf("expected schedule unchanged, got start=%v end=%v", start, end)
+		}
+	})
+}
+
+func TestSplitProposedDataFieldsEventEndDate(t *testing.T) {
+	items := splitProposedDataFields("EVENT", map[string]interface{}{"endDate": " 2026-12-31 "})
+	if len(items) != 1 || items[0]["endDate"] != "2026-12-31" {
+		t.Fatalf("unexpected items: %#v", items)
+	}
+}
+
+func TestAdaptEventModificationItems(t *testing.T) {
+	jst := time.FixedZone("UTC+9", 9*60*60)
+	// 하루짜리 기간 이벤트 2026-12-01 10:00–18:00
+	period := repository.Event{
+		EventType: EventTypePeriod,
+		StartTime: time.Date(2026, 12, 1, 10, 0, 0, 0, jst),
+		EndTime:   time.Date(2026, 12, 1, 18, 0, 0, 0, jst),
+	}
+	single := repository.Event{EventType: EventTypeSingle, StartTime: period.StartTime, EndTime: period.EndTime}
+
+	t.Run("period groups schedule fields into one item and drops openingTime", func(t *testing.T) {
+		items := splitProposedDataFields("EVENT", map[string]interface{}{
+			"title":       "Renamed",
+			"startTime":   "19:00",
+			"endTime":     "23:00",
+			"openingTime": "18:30",
+		})
+		got, err := adaptEventModificationItems(period, items)
+		if err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		if len(got) != 2 {
+			t.Fatalf("expected title + one schedule item, got %#v", got)
+		}
+		var schedule map[string]interface{}
+		for _, item := range got {
+			if _, ok := item["startTime"]; ok {
+				schedule = item
+			}
+			if _, ok := item["openingTime"]; ok {
+				t.Fatalf("openingTime must be dropped for period events: %#v", got)
+			}
+		}
+		if schedule["startTime"] != "19:00" || schedule["endTime"] != "23:00" {
+			t.Fatalf("unexpected schedule item: %#v", schedule)
+		}
+	})
+
+	t.Run("period rejects a schedule that ends before it starts", func(t *testing.T) {
+		items := splitProposedDataFields("EVENT", map[string]interface{}{"endDate": "2026-11-30"})
+		if _, err := adaptEventModificationItems(period, items); !errors.Is(err, ErrInvalidEventSchedule) {
+			t.Fatalf("err = %v, want ErrInvalidEventSchedule", err)
+		}
+	})
+
+	t.Run("single drops endDate", func(t *testing.T) {
+		items := splitProposedDataFields("EVENT", map[string]interface{}{"endDate": "2026-12-05", "startTime": "19:00"})
+		got, err := adaptEventModificationItems(single, items)
+		if err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		if len(got) != 1 || got[0]["startTime"] != "19:00" {
+			t.Fatalf("expected only startTime item, got %#v", got)
+		}
+	})
+}
+
+func TestCreditServiceAdminMovesPeriodEventSchedule(t *testing.T) {
+	jst := time.FixedZone("UTC+9", 9*60*60)
+	admin := repository.User{ID: uuid.New(), DisplayName: "admin", Role: "ADMIN"}
+	eventID := uuid.New()
+	origStart := time.Date(2026, 12, 1, 11, 0, 0, 0, jst)
+	origEnd := time.Date(2026, 12, 5, 20, 0, 0, 0, jst)
+	var gotStart, gotEnd interface{}
+	updates := 0
+	db := sql.OpenDB(&stubConnector{
+		queryFn: func(query string, args []driver.NamedValue) (driver.Rows, error) {
+			switch {
+			case strings.Contains(query, "FROM users"):
+				return userStubRows(admin), nil
+			case strings.Contains(query, "UPDATE events"):
+				updates++
+				gotStart, gotEnd = args[4].Value, args[5].Value
+				return typedEventStubRows(eventID, EventTypePeriod, origStart, origEnd, "APPROVED"), nil
+			case strings.Contains(query, "FROM events"):
+				return typedEventStubRows(eventID, EventTypePeriod, origStart, origEnd, "APPROVED"), nil
+			}
+			return &stubRows{}, nil
+		},
+	})
+	defer db.Close()
+
+	svc := NewCreditService(repository.New(db), db, nil)
+	if _, err := svc.CreateModificationRequest(context.Background(), CreateModificationRequestInput{
+		EntityType:   "EVENT",
+		EntityID:     eventID,
+		AuthorID:     admin.ID,
+		ProposedData: map[string]interface{}{"date": "2026-12-10", "endDate": "2026-12-15"},
+	}); err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if updates != 1 {
+		t.Fatalf("expected a single grouped schedule update, got %d", updates)
+	}
+	if s, ok := gotStart.(time.Time); !ok || !s.Equal(time.Date(2026, 12, 10, 11, 0, 0, 0, jst)) {
+		t.Fatalf("start = %v", gotStart)
+	}
+	if e, ok := gotEnd.(time.Time); !ok || !e.Equal(time.Date(2026, 12, 15, 20, 0, 0, 0, jst)) {
+		t.Fatalf("end = %v", gotEnd)
+	}
+}

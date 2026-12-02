@@ -5,6 +5,7 @@
  * OpenAPI spec version: 1.0.0
  */
 import type { ArtistSummary } from './artistSummary';
+import type { EventType } from './eventType';
 import type { EventMyCreditScore } from './eventMyCreditScore';
 import type { EventStatus } from './eventStatus';
 import type { VenueSummary } from './venueSummary';
@@ -19,7 +20,10 @@ export interface Event {
   creditScore?: number;
   /** 개최일 (YYYY-MM-DD) */
   date?: string;
+  /** 기간 이벤트(PERIOD)의 종료일 (YYYY-MM-DD). 단일 이벤트는 date와 같음 */
+  endDate?: string;
   endTime?: string;
+  eventType?: EventType;
   /** @nullable */
   highCreditSince?: string | null;
   id?: string;

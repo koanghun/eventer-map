@@ -119,6 +119,7 @@ erDiagram
         TIMESTAMPTZ low_credit_since
         INTEGER ultra_orange_count
         TIMESTAMPTZ ultra_orange_expires_at
+        VARCHAR event_type
         TIMESTAMPTZ created_at
         TIMESTAMPTZ updated_at
     }
@@ -216,7 +217,7 @@ erDiagram
 - `idx_venues_pending_credit_lifecycle` (`000021`): `ON venues (high_credit_since, low_credit_since) WHERE status = 'PENDING'`
 
 #### 5) `events` — 이벤트(공연/행사) 정보
-> `000015`에서 미사용 `poster_image_url` 컬럼이 제거되었으며, `000021`에서 지속 시간 기반 신용 점수 컬럼이, `000026`에서 UO(울트라 오렌지) 효과 컬럼이 추가되었습니다.
+> `000015`에서 미사용 `poster_image_url` 컬럼이 제거되었으며, `000021`에서 지속 시간 기반 신용 점수 컬럼이, `000026`에서 UO(울트라 오렌지) 효과 컬럼이, `000027`에서 `event_type`(단일/기간 이벤트) 컬럼이 추가되었습니다.
 
 | 컬럼명 | 데이터 타입 | 제약 조건 | 기본값 | 설명 |
 | :--- | :--- | :--- | :--- | :--- |
@@ -237,6 +238,7 @@ erDiagram
 | `low_credit_since` | `TIMESTAMPTZ` | `NULL` (`000021`) | - | 삭제 기준(`>=5표 & <=-5점`) 최초 도달 시각 (24h 유지 시 자동 삭제) |
 | `ultra_orange_count` | `INTEGER` | `NOT NULL`, `CHECK (>= 0)` (`000026`) | `0` | UO 누적 개수 (`ultra_orange_expires_at > NOW()`일 때만 유효) |
 | `ultra_orange_expires_at` | `TIMESTAMPTZ` | `NULL` (`000026`) | - | UO 효과 만료 시각 (1개당 10분 연장) |
+| `event_type` | `VARCHAR` | `NOT NULL`, `CHECK IN ('SINGLE','PERIOD')` (`000027`) | `'SINGLE'` | 이벤트 종류. `PERIOD`(전시회·팝업 스토어 등)는 `start_time` = 시작일+개점 시각, `end_time` = 종료일+폐점 시각(JST)이며 `opening_time`은 사용하지 않음. 등록 후 변경 불가 |
 | `created_at` | `TIMESTAMPTZ` | `NOT NULL` | `NOW()` | 생성 시각 |
 | `updated_at` | `TIMESTAMPTZ` | `NOT NULL` | `NOW()` | 수정 시각 |
 

@@ -178,6 +178,39 @@ describe('ArtistNotificationBell', () => {
         expect(mockNavigate).toHaveBeenCalledWith('/');
     });
 
+    it('keeps period type and shows the date range for period events', async () => {
+        mockFeedData = {
+            ...mockFeedData!,
+            events: [
+                {
+                    id: 'event-period',
+                    title: 'Pop-up Store',
+                    venueId: 'venue-3',
+                    venueName: 'Shibuya',
+                    eventType: 'PERIOD',
+                    date: '2026-12-01',
+                    endDate: '2026-12-25',
+                    startTime: '2026-12-01T02:00:00Z',
+                    endTime: '2026-12-25T11:00:00Z',
+                    createdAt: '2026-11-12T05:00:00Z',
+                    matchedArtistNames: ['YOASOBI'],
+                    status: 'APPROVED',
+                },
+            ],
+        };
+        renderBell();
+
+        fireEvent.click(screen.getByRole('button', { name: '신규 이벤트 알림' }));
+        const item = screen.getByRole('button', { name: /Pop-up Store/ });
+        expect(item).toHaveTextContent('12/01 (화) ~ 12/25 (금)');
+        fireEvent.click(item);
+
+        await waitFor(() => {
+            expect(useEventStore.getState().selectedEvent?.id).toBe('event-period');
+        });
+        expect(useEventStore.getState().selectedEvent).toMatchObject({ eventType: 'PERIOD', endDate: '2026-12-25' });
+    });
+
     it('marks read with fetchedAt snapshot and navigates map/sidebar with checkedAt on viewAllNew click', async () => {
         useEventStore.getState().selectEvent({ id: 'event-1', title: 'Old Selection' });
         renderBell();

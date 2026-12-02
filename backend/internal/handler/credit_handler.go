@@ -154,7 +154,7 @@ func (s *Server) CreateModificationRequest(w http.ResponseWriter, r *http.Reques
 	})
 	if err != nil {
 		switch {
-		case errors.Is(err, service.ErrInvalidEntityType), errors.Is(err, service.ErrEmptyModification), errors.Is(err, service.ErrEntityNotOfficial):
+		case errors.Is(err, service.ErrInvalidEntityType), errors.Is(err, service.ErrEmptyModification), errors.Is(err, service.ErrEntityNotOfficial), errors.Is(err, service.ErrInvalidEventSchedule):
 			RespondError(w, http.StatusBadRequest, err.Error())
 		case errors.Is(err, service.ErrDuplicateModification):
 			RespondErrorCode(w, http.StatusConflict, "DUPLICATE_MODIFICATION_REQUEST", err.Error())

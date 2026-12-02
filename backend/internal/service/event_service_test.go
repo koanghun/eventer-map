@@ -3,8 +3,10 @@ package service
 import (
 	"context"
 	"database/sql"
+	"database/sql/driver"
 	"errors"
 	"math"
+	"strings"
 	"testing"
 	"time"
 
@@ -498,5 +500,42 @@ func TestListEventsClampsOversizedViewportBounds(t *testing.T) {
 	if jpCall.MinLat.Float64 != jpMinLat || jpCall.MaxLat.Float64 != jpMaxLat ||
 		jpCall.MinLng.Float64 != jpMinLng || jpCall.MaxLng.Float64 != jpMaxLng {
 		t.Fatalf("expected Japan-wide bounds preserved, got %+v", jpCall)
+	}
+}
+
+func TestUpdateEventRejectsEventTypeChange(t *testing.T) {
+	admin := repository.User{ID: uuid.New(), DisplayName: "admin", Role: "ADMIN"}
+	eventID := uuid.New()
+	start := time.Date(2026, 12, 1, 2, 0, 0, 0, time.UTC)
+	var updated bool
+	db := sql.OpenDB(&stubConnector{
+		queryFn: func(query string, _ []driver.NamedValue) (driver.Rows, error) {
+			switch {
+			case strings.Contains(query, "FROM users"):
+				return userStubRows(admin), nil
+			case strings.Contains(query, "UPDATE events"):
+				updated = true
+			case strings.Contains(query, "FROM events"):
+				return typedEventStubRows(eventID, EventTypePeriod, start, start.Add(24*24*time.Hour), "APPROVED"), nil
+			}
+			return &stubRows{}, nil
+		},
+	})
+	defer db.Close()
+
+	svc := NewEventService(repository.New(db), db)
+	_, err := svc.UpdateEvent(context.Background(), eventID, CreateEventInput{
+		Title:     "Now a single event",
+		VenueID:   uuid.New(),
+		StartTime: start,
+		EndTime:   start.Add(2 * time.Hour),
+		AuthorID:  admin.ID,
+		EventType: EventTypeSingle,
+	})
+	if !errors.Is(err, ErrEventTypeImmutable) {
+		t.Fatalf("err = %v, want ErrEventTypeImmutable", err)
+	}
+	if updated {
+		t.Fatal("event must not be updated when eventType changes")
 	}
 }

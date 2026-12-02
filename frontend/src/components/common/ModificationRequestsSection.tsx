@@ -43,6 +43,8 @@ interface ModificationRequestsSectionProps {
         address?: string;
         capacity?: number;
     };
+    /** 기간 이벤트면 일정 필드를 시작일/개점/폐점 라벨로 표시합니다. */
+    isPeriodEvent?: boolean;
     onProposeEdit?: () => void;
 }
 
@@ -68,7 +70,8 @@ function formatProposedEntries(
     entityType: ModificationEntityType,
     proposedData: Record<string, unknown> | undefined,
     t: TFunction,
-    language: string
+    language: string,
+    isPeriodEvent = false
 ): FieldDisplayEntry[] {
     if (!proposedData) return [];
 
@@ -101,7 +104,11 @@ function formatProposedEntries(
                     value = String(v ?? '');
                     break;
                 case 'date':
-                    label = t('event.fields.date', 'Date');
+                    label = isPeriodEvent ? t('event.fields.startDate', 'Start Date') : t('event.fields.date', 'Date');
+                    value = String(v ?? '');
+                    break;
+                case 'endDate':
+                    label = t('event.fields.endDate', 'End Date');
                     value = String(v ?? '');
                     break;
                 case 'openingTime':
@@ -109,11 +116,15 @@ function formatProposedEntries(
                     value = formatProposedTimeValue(v, language);
                     break;
                 case 'startTime':
-                    label = t('event.fields.startTime', 'Start Time');
+                    label = isPeriodEvent
+                        ? t('event.fields.openTime', 'Opening Time')
+                        : t('event.fields.startTime', 'Start Time');
                     value = formatProposedTimeValue(v, language);
                     break;
                 case 'endTime':
-                    label = t('event.fields.endTime', 'End Time');
+                    label = isPeriodEvent
+                        ? t('event.fields.closeTime', 'Closing Time')
+                        : t('event.fields.endTime', 'End Time');
                     value = formatProposedTimeValue(v, language);
                     break;
                 case 'venueId':
@@ -511,6 +522,7 @@ function ModificationProposalForm({
             entityType,
             entityId,
             initialValues,
+            isPeriodEvent,
             onProposeEdit,
         }: ModificationRequestsSectionProps) {
             const { t, i18n } = useTranslation();
@@ -706,7 +718,8 @@ function ModificationProposalForm({
                                             entityType,
                                             req.proposedData,
                                             t,
-                                            i18n.language
+                                            i18n.language,
+                                            isPeriodEvent
                                         );
 
                                         return (

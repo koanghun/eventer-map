@@ -3,7 +3,7 @@ import { useAuth } from '../../context/AuthContext';
 import { useEventStore } from '../../store/useEventStore';
 import { Button } from '../ui/button';
 import { Edit2, Trash2, MapPin, Clock, Users } from 'lucide-react';
-import { formatEventTimeRange } from '../../lib/utils';
+import { formatEventPeriod, formatEventTimeRange } from '../../lib/utils';
 import type { EventSummary } from '../../api/generated/model';
 import UltraOrangeIcon from '../common/UltraOrangeIcon';
 import { getUltraOrangeCount } from '../../lib/ultraOrange';
@@ -64,6 +64,7 @@ function EventList({ events, loading, emptyTitle, emptyDescription, onEventEdit,
                             i18n.language,
                             false
                         );
+                        const period = formatEventPeriod(event, i18n.language, false);
                         return (
                             <div
                                 key={event.id}
@@ -142,30 +143,36 @@ function EventList({ events, loading, emptyTitle, emptyDescription, onEventEdit,
                                     <div className="flex items-start gap-2 text-muted-foreground min-w-0">
                                         <Clock className="h-4 w-4 shrink-0 mt-0.5 text-primary/70" />
                                         <span className="min-w-0 break-words">
-                                            {formattedStart && (
-                                                <span className="mr-1">
-                                                    <span className="text-[10px] font-semibold uppercase tracking-wider opacity-70 border border-border rounded px-1">
-                                                        {t('eventList.timePrefix.start')}
-                                                    </span>{' '}
-                                                    {formattedStart}
-                                                </span>
-                                            )}
-                                            {formattedStart && formattedEnd && <span className="mx-1 text-border">|</span>}
-                                            {formattedEnd && (
-                                                <span>
-                                                    <span className="text-[10px] font-semibold uppercase tracking-wider opacity-70 border border-border rounded px-1">
-                                                        {t('eventList.timePrefix.end')}
-                                                    </span>{' '}
-                                                    {formattedEnd}
-                                                </span>
-                                            )}
-                                            {!formattedStart && !formattedEnd && (
-                                                <span className="inline-flex items-center gap-1.5 flex-wrap">
-                                                    {formattedDate && <span>{formattedDate}</span>}
-                                                    <span className="text-[10px] font-semibold uppercase tracking-wider opacity-70 border border-border rounded px-1">
-                                                        {t('eventList.timePrefix.tbd')}
-                                                    </span>
-                                                </span>
+                                            {period ? (
+                                                <span>{period.dateRange}{period.hours && ` · ${period.hours}`}</span>
+                                            ) : (
+                                                <>
+                                                    {formattedStart && (
+                                                        <span className="mr-1">
+                                                            <span className="text-[10px] font-semibold uppercase tracking-wider opacity-70 border border-border rounded px-1">
+                                                                {t('eventList.timePrefix.start')}
+                                                            </span>{' '}
+                                                            {formattedStart}
+                                                        </span>
+                                                    )}
+                                                    {formattedStart && formattedEnd && <span className="mx-1 text-border">|</span>}
+                                                    {formattedEnd && (
+                                                        <span>
+                                                            <span className="text-[10px] font-semibold uppercase tracking-wider opacity-70 border border-border rounded px-1">
+                                                                {t('eventList.timePrefix.end')}
+                                                            </span>{' '}
+                                                            {formattedEnd}
+                                                        </span>
+                                                    )}
+                                                    {!formattedStart && !formattedEnd && (
+                                                        <span className="inline-flex items-center gap-1.5 flex-wrap">
+                                                            {formattedDate && <span>{formattedDate}</span>}
+                                                            <span className="text-[10px] font-semibold uppercase tracking-wider opacity-70 border border-border rounded px-1">
+                                                                {t('eventList.timePrefix.tbd')}
+                                                            </span>
+                                                        </span>
+                                                    )}
+                                                </>
                                             )}
                                         </span>
                                     </div>

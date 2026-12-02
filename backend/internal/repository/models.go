@@ -64,6 +64,7 @@ type Event struct {
 	LowCreditSince       sql.NullTime
 	UltraOrangeCount     int32
 	UltraOrangeExpiresAt sql.NullTime
+	EventType            string
 }
 
 type EventArtist struct {

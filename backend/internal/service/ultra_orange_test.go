@@ -15,6 +15,10 @@ import (
 )
 
 func eventStubRows(id uuid.UUID, endTime time.Time, status string) driver.Rows {
+	return typedEventStubRows(id, EventTypeSingle, endTime.Add(-2*time.Hour), endTime, status)
+}
+
+func typedEventStubRows(id uuid.UUID, eventType string, startTime, endTime time.Time, status string) driver.Rows {
 	now := time.Now().UTC()
 	return &stubRows{
 		cols: []string{
@@ -22,11 +26,13 @@ func eventStubRows(id uuid.UUID, endTime time.Time, status string) driver.Rows {
 			"related_links", "rating_sum", "rating_count", "status", "author_id",
 			"created_at", "updated_at", "credit_score", "credit_count",
 			"high_credit_since", "low_credit_since", "ultra_orange_count", "ultra_orange_expires_at",
+			"event_type",
 		},
 		data: [][]driver.Value{{
-			id.String(), "Show", nil, nil, endTime.Add(-2 * time.Hour), endTime,
+			id.String(), "Show", nil, nil, startTime, endTime,
 			"{}", float64(0), int64(0), status, nil,
 			now, now, int64(0), int64(0), nil, nil, int64(0), nil,
+			eventType,
 		}},
 	}
 }

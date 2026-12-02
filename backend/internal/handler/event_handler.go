@@ -58,6 +58,17 @@ func extractEventDateAndTimes(opening sql.NullTime, start, end time.Time) (*stri
 	return dateStr, openingPtr, startPtr, endPtr
 }
 
+// eventTypeAndEndDate 는 이벤트 종류와 종료일을 응답 필드로 변환합니다. 단일 이벤트의 종료일은 개최일과 같습니다.
+func eventTypeAndEndDate(eventType string, date *string, end time.Time) (*EventType, *string) {
+	t := EventType(eventType)
+	if t != PERIOD {
+		t = SINGLE
+		return &t, date
+	}
+	d := end.In(eventDateLocation).Format("2006-01-02")
+	return &t, &d
+}
+
 // activeUltraOrange 는 효과 중일 때만 울트라 오렌지 개수와 만료 시각을 반환합니다.
 func activeUltraOrange(count int32, expiresAt sql.NullTime, now time.Time) (*int, *time.Time) {
 	if count <= 0 || !expiresAt.Valid || !expiresAt.Time.After(now) {
@@ -74,6 +85,7 @@ func mapEventDetailToResponse(detail *service.EventDetail) Event {
 	id := openapi_types.UUID(e.ID)
 	title := e.Title
 	dateStr, openingTime, startTime, endTime := extractEventDateAndTimes(e.OpeningTime, e.StartTime, e.EndTime)
+	eventType, endDate := eventTypeAndEndDate(e.EventType, dateStr, e.EndTime)
 	ratingSum := e.RatingSum
 	ratingCount := int(e.RatingCount)
 	attendeeCount := int(detail.AttendeeCount)
@@ -112,6 +124,8 @@ func mapEventDetailToResponse(detail *service.EventDetail) Event {
 		Venue:           venueSummary,
 		Artists:         &artistSummaries,
 		Date:            dateStr,
+		EventType:       eventType,
+		EndDate:         endDate,
 		OpeningTime:     openingTime,
 		StartTime:       startTime,
 		EndTime:         endTime,
@@ -136,6 +150,7 @@ func mapListEventRowToSummary(row repository.ListEventsRow) EventSummary {
 	id := openapi_types.UUID(row.ID)
 	title := row.Title
 	dateStr, _, startTime, endTime := extractEventDateAndTimes(sql.NullTime{}, row.StartTime, row.EndTime)
+	eventType, endDate := eventTypeAndEndDate(row.EventType, dateStr, row.EndTime)
 	attendeeCount := int(row.AttendeeCount)
 	status := EventSummaryStatus(row.Status)
 	ultraOrangeCount, ultraOrangeExpiresAt := activeUltraOrange(row.UltraOrangeCount, row.UltraOrangeExpiresAt, time.Now())
@@ -156,6 +171,8 @@ func mapListEventRowToSummary(row repository.ListEventsRow) EventSummary {
 		Latitude:                 lat,
 		Longitude:                lng,
 		Date:                     dateStr,
+		EventType:                eventType,
+		EndDate:                  endDate,
 		StartTime:                startTime,
 		EndTime:                  endTime,
 		Rating:                   averageRating(row.RatingSum, row.RatingCount),
@@ -368,39 +385,40 @@ func parseEventMultipartInput(r *http.Request, authorID uuid.UUID) (service.Crea
 		hasEndTime = true
 	}
 
-	var baseDate time.Time
-	switch {
-	case hasDate:
-		baseDate = parsedDate
-	case hasStartTime:
-		baseDate = startTimeVal.In(eventDateLocation)
-	case openingTime != nil:
-		baseDate = openingTime.In(eventDateLocation)
-	case hasEndTime:
-		baseDate = endTimeVal.In(eventDateLocation)
-	default:
-		return service.CreateEventInput{}, "date or startTime is required"
-	}
-
-	year, month, day := baseDate.Date()
-
-	if !hasStartTime {
-		startTimeVal = time.Date(year, month, day, 0, 0, unsetTimeSentinelSecond, 0, eventDateLocation)
-	}
-
-	if !hasEndTime {
-		ey, em, ed := year, month, day
-		if hasStartTime {
-			ey, em, ed = startTimeVal.In(eventDateLocation).Date()
+	eventType := service.EventTypeSingle
+	if raw := strings.TrimSpace(r.FormValue("eventType")); raw != "" {
+		if !EventType(raw).Valid() {
+			return service.CreateEventInput{}, "invalid eventType"
 		}
-		endTimeVal = time.Date(ey, em, ed, 23, 59, unsetTimeSentinelSecond, 0, eventDateLocation)
+		eventType = raw
+	}
+
+	if eventType == service.EventTypePeriod {
+		if !hasDate {
+			return service.CreateEventInput{}, "date is required for PERIOD events"
+		}
+		endDateStr := strings.TrimSpace(r.FormValue("endDate"))
+		if endDateStr == "" {
+			return service.CreateEventInput{}, "endDate is required for PERIOD events"
+		}
+		endDate, err := time.ParseInLocation("2006-01-02", endDateStr, eventDateLocation)
+		if err != nil {
+			return service.CreateEventInput{}, "invalid endDate"
+		}
+		if endDate.Before(parsedDate) {
+			return service.CreateEventInput{}, "endDate must not be before date"
+		}
+		startTimeVal = periodBoundary(parsedDate, startTimeVal, hasStartTime, 0, 0)
+		endTimeVal = periodBoundary(endDate, endTimeVal, hasEndTime, 23, 59)
+		if hasStartTime && hasEndTime && !endTimeVal.After(startTimeVal) {
+			return service.CreateEventInput{}, "endTime must be after startTime"
+		}
+		openingTime = nil
 	} else {
-		if hasStartTime && endTimeVal.Before(startTimeVal) {
-			endTimeVal = endTimeVal.Add(24 * time.Hour)
-		} else if !hasStartTime && openingTime != nil && endTimeVal.Before(*openingTime) {
-			endTimeVal = endTimeVal.Add(24 * time.Hour)
-		} else if !hasStartTime && endTimeVal.Before(startTimeVal) {
-			endTimeVal = endTimeVal.Add(24 * time.Hour)
+		var validationErr string
+		startTimeVal, endTimeVal, validationErr = resolveSingleEventTimes(parsedDate, hasDate, openingTime, startTimeVal, hasStartTime, endTimeVal, hasEndTime)
+		if validationErr != "" {
+			return service.CreateEventInput{}, validationErr
 		}
 	}
 
@@ -437,7 +455,58 @@ func parseEventMultipartInput(r *http.Request, authorID uuid.UUID) (service.Crea
 		EndTime:      endTimeVal,
 		RelatedLinks: relatedLinks,
 		AuthorID:     authorID,
+		EventType:    eventType,
 	}, ""
+}
+
+// periodBoundary 는 기간 이벤트의 경계 시각(날짜 + 개점/폐점 시각, JST)을 만듭니다. 시각이 없으면 sentinel 초를 씁니다.
+func periodBoundary(date, clock time.Time, hasClock bool, unsetHour, unsetMinute int) time.Time {
+	y, m, d := date.Date()
+	if !hasClock {
+		return time.Date(y, m, d, unsetHour, unsetMinute, unsetTimeSentinelSecond, 0, eventDateLocation)
+	}
+	c := clock.In(eventDateLocation)
+	return time.Date(y, m, d, c.Hour(), c.Minute(), 0, 0, eventDateLocation)
+}
+
+func resolveSingleEventTimes(parsedDate time.Time, hasDate bool, openingTime *time.Time, startTimeVal time.Time, hasStartTime bool, endTimeVal time.Time, hasEndTime bool) (time.Time, time.Time, string) {
+	var baseDate time.Time
+	switch {
+	case hasDate:
+		baseDate = parsedDate
+	case hasStartTime:
+		baseDate = startTimeVal.In(eventDateLocation)
+	case openingTime != nil:
+		baseDate = openingTime.In(eventDateLocation)
+	case hasEndTime:
+		baseDate = endTimeVal.In(eventDateLocation)
+	default:
+		return time.Time{}, time.Time{}, "date or startTime is required"
+	}
+
+	year, month, day := baseDate.Date()
+
+	if !hasStartTime {
+		startTimeVal = time.Date(year, month, day, 0, 0, unsetTimeSentinelSecond, 0, eventDateLocation)
+	}
+
+	if !hasEndTime {
+		ey, em, ed := year, month, day
+		if hasStartTime {
+			ey, em, ed = startTimeVal.In(eventDateLocation).Date()
+		}
+		endTimeVal = time.Date(ey, em, ed, 23, 59, unsetTimeSentinelSecond, 0, eventDateLocation)
+	} else {
+		if hasStartTime && endTimeVal.Before(startTimeVal) {
+			endTimeVal = endTimeVal.Add(24 * time.Hour)
+		} else if !hasStartTime && openingTime != nil && endTimeVal.Before(*openingTime) {
+			endTimeVal = endTimeVal.Add(24 * time.Hour)
+		} else if !hasStartTime && endTimeVal.Before(startTimeVal) {
+			endTimeVal = endTimeVal.Add(24 * time.Hour)
+		}
+	}
+
+	return startTimeVal, endTimeVal, ""
 }
 
 // PostEvents implements the POST /events endpoint
@@ -487,6 +556,8 @@ func (s *Server) PutEventsEventId(w http.ResponseWriter, r *http.Request, eventI
 			RespondError(w, http.StatusForbidden, "User is banned")
 		case errors.Is(err, service.ErrForbidden):
 			RespondError(w, http.StatusForbidden, "Only admins can update approved events, or authors can update their own pending events")
+		case errors.Is(err, service.ErrEventTypeImmutable):
+			RespondError(w, http.StatusBadRequest, err.Error())
 		case errors.Is(err, sql.ErrNoRows):
 			RespondError(w, http.StatusNotFound, "Event not found")
 		default:
