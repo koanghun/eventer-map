@@ -89,7 +89,16 @@
             "oneMonth": "一个月后"
         },
         "fromDateOnward": "{{date}} 起",
-        "clearEndDate": "之后全部"
+        "clearEndDate": "之后全部",
+        "unit": {
+            "groupLabel": "选择单位",
+            "day": "日",
+            "month": "月"
+        },
+        "monthPicker": {
+            "previousYear": "上一年",
+            "nextYear": "下一年"
+        }
     },
     "performerFilter": {
         "placeholder": "输入出演者或会场名称",

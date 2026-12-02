@@ -89,7 +89,16 @@
             "oneMonth": "1 Month"
         },
         "fromDateOnward": "From {{date}}",
-        "clearEndDate": "All onward"
+        "clearEndDate": "All onward",
+        "unit": {
+            "groupLabel": "Selection unit",
+            "day": "Day",
+            "month": "Month"
+        },
+        "monthPicker": {
+            "previousYear": "Previous year",
+            "nextYear": "Next year"
+        }
     },
     "performerFilter": {
         "placeholder": "Search performer or venue name",

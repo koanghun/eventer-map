@@ -187,4 +187,37 @@ describe('DatePicker quick search buttons', () => {
         expect(onDateChange).toHaveBeenCalledTimes(1);
         expect(onDateChange).toHaveBeenCalledWith('2026-11-12', '2026-11-14');
     });
+    it('selects whole months by dragging in month mode', () => {
+        const { onDateChange } = renderDatePicker();
+
+        fireEvent.click(screen.getByRole('button', { name: '2026-11-12' }));
+        fireEvent.click(screen.getByRole('button', { name: '월' }));
+        expect(screen.getByText('2026')).toBeInTheDocument();
+
+        fireEvent.mouseDown(screen.getByRole('button', { name: '11월' }), { button: 0 });
+        fireEvent.mouseEnter(screen.getByRole('button', { name: '9월' }));
+        expect(screen.getByRole('button', { name: '2026-09 - 2026-11' })).toBeInTheDocument();
+
+        fireEvent.mouseUp(window);
+        expect(onDateChange).toHaveBeenCalledWith('2026-09-01', '2026-11-30');
+    });
+
+    it('selects a single month on click and navigates years', () => {
+        const { onDateChange } = renderDatePicker();
+
+        fireEvent.click(screen.getByRole('button', { name: '2026-11-12' }));
+        fireEvent.click(screen.getByRole('button', { name: '월' }));
+        fireEvent.click(screen.getByRole('button', { name: '다음 연도' }));
+        expect(screen.getByText('2027')).toBeInTheDocument();
+
+        fireEvent.mouseDown(screen.getByRole('button', { name: '2월' }), { button: 0 });
+        fireEvent.mouseUp(window);
+        expect(onDateChange).toHaveBeenCalledWith('2027-02-01', '2027-02-28');
+    });
+
+    it('shows whole-month ranges in yyyy-MM format', () => {
+        renderDatePicker({ startDate: '2026-12-01', endDate: '2026-12-31' });
+
+        expect(screen.getByRole('button', { name: '2026-12' })).toBeInTheDocument();
+    });
 });

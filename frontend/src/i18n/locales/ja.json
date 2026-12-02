@@ -89,7 +89,16 @@
             "oneMonth": "1ヶ月後"
         },
         "fromDateOnward": "{{date}} 以降",
-        "clearEndDate": "以降すべて"
+        "clearEndDate": "以降すべて",
+        "unit": {
+            "groupLabel": "選択単位",
+            "day": "日",
+            "month": "月"
+        },
+        "monthPicker": {
+            "previousYear": "前の年",
+            "nextYear": "次の年"
+        }
     },
     "performerFilter": {
         "placeholder": "出演者名または会場名を入力",

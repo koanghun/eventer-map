@@ -89,7 +89,16 @@
             "oneMonth": "한달 후"
         },
         "fromDateOnward": "{{date}} 이후",
-        "clearEndDate": "이후 전체"
+        "clearEndDate": "이후 전체",
+        "unit": {
+            "groupLabel": "선택 단위",
+            "day": "일",
+            "month": "월"
+        },
+        "monthPicker": {
+            "previousYear": "이전 연도",
+            "nextYear": "다음 연도"
+        }
     },
     "performerFilter": {
         "placeholder": "출연자명 또는 공연장명 입력",
