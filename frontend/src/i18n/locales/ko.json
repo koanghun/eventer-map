@@ -89,7 +89,16 @@
             "oneMonth": "한달 후"
         },
         "fromDateOnward": "{{date}} 이후",
-        "clearEndDate": "이후 전체"
+        "clearEndDate": "이후 전체",
+        "unit": {
+            "groupLabel": "선택 단위",
+            "day": "일",
+            "month": "월"
+        },
+        "monthPicker": {
+            "previousYear": "이전 연도",
+            "nextYear": "다음 연도"
+        }
     },
     "performerFilter": {
         "placeholder": "출연자명 또는 공연장명 입력",
@@ -209,7 +218,9 @@
             "door": "개장",
             "start": "개연",
             "end": "종연",
-            "tbd": "시간 미정"
+            "tbd": "시간 미정",
+            "open": "개점",
+            "close": "폐점"
         }
     },
     "eventMap": {
@@ -383,7 +394,14 @@
             "artistNoResults": "일치하는 등록된 출연자가 없습니다. 아래 버튼으로 새로 추가할 수 있습니다.",
             "artistSearchError": "출연자 검색 결과를 불러오지 못했습니다.",
             "addArtist": "출연자 추가",
-            "relatedLinks": "관련 링크"
+            "relatedLinks": "관련 링크",
+            "eventType": "이벤트 종류",
+            "eventTypeSingle": "단일 (라이브 등)",
+            "eventTypePeriod": "기간 (전시회·팝업 스토어 등)",
+            "startDate": "시작일",
+            "endDate": "종료일",
+            "openTime": "개점 시간",
+            "closeTime": "폐점 시간"
         },
         "addLink": "링크 추가",
         "editTitle": "이벤트 편집",
@@ -399,7 +417,9 @@
         "threads": {
             "title": "스레드",
             "disabledDescription": "이벤트를 등록한 후에 스레드를 작성할 수 있습니다."
-        }
+        },
+        "periodInvalidRange": "종료일은 시작일 이후여야 합니다.",
+        "periodInvalidHours": "폐점 시간은 개점 시간보다 늦어야 합니다."
     },
     "artistForm": {
         "title": "신규 출연자 등록",

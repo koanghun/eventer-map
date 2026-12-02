@@ -1,7 +1,7 @@
 import LatLngOverlay from './LatLngOverlay';
 import { useTranslation } from 'react-i18next';
 import { MapPin, Calendar, ChevronRight, X } from 'lucide-react';
-import { formatEventTimeRange } from '../../lib/utils';
+import { formatEventPeriod, formatEventTimeRange } from '../../lib/utils';
 import type { EventSummary } from '../../api/generated/model';
 import UltraOrangeIcon from '../common/UltraOrangeIcon';
 import { getUltraOrangeCount } from '../../lib/ultraOrange';
@@ -88,6 +88,7 @@ export default function GroupEventInfoWindow({
                                 i18n.language,
                                 false
                             );
+                            const period = formatEventPeriod(event, i18n.language, false);
                             return (
                                 <div
                                     key={event.id}
@@ -110,30 +111,36 @@ export default function GroupEventInfoWindow({
                                             <div className="flex items-start gap-1.5 mt-1 text-xs text-muted-foreground">
                                                 <Calendar className="w-3 h-3 shrink-0 mt-0.5" />
                                                 <span className="flex flex-wrap items-center gap-x-1 gap-y-0.5 min-w-0 flex-1">
-                                                    {formattedStart && (
-                                                        <span>
-                                                            <span className="text-[10px] font-semibold uppercase tracking-wider opacity-70 border border-border rounded px-1 mr-1">
-                                                                {t('eventList.timePrefix.start')}
-                                                            </span>
-                                                            {formattedStart}
-                                                        </span>
-                                                    )}
-                                                    {formattedStart && formattedEnd && <span className="text-border">|</span>}
-                                                    {formattedEnd && (
-                                                        <span>
-                                                            <span className="text-[10px] font-semibold uppercase tracking-wider opacity-70 border border-border rounded px-1 mr-1">
-                                                                {t('eventList.timePrefix.end')}
-                                                            </span>
-                                                            {formattedEnd}
-                                                        </span>
-                                                    )}
-                                                    {!formattedStart && !formattedEnd && (
-                                                        <span className="inline-flex items-center gap-1 flex-wrap">
-                                                            {formattedDate && <span>{formattedDate}</span>}
-                                                            <span className="text-[10px] font-semibold uppercase tracking-wider opacity-70 border border-border rounded px-1">
-                                                                {t('eventList.timePrefix.tbd')}
-                                                            </span>
-                                                        </span>
+                                                    {period ? (
+                                                        <span>{period.dateRange}{period.hours && ` · ${period.hours}`}</span>
+                                                    ) : (
+                                                        <>
+                                                            {formattedStart && (
+                                                                <span>
+                                                                    <span className="text-[10px] font-semibold uppercase tracking-wider opacity-70 border border-border rounded px-1 mr-1">
+                                                                        {t('eventList.timePrefix.start')}
+                                                                    </span>
+                                                                    {formattedStart}
+                                                                </span>
+                                                            )}
+                                                            {formattedStart && formattedEnd && <span className="text-border">|</span>}
+                                                            {formattedEnd && (
+                                                                <span>
+                                                                    <span className="text-[10px] font-semibold uppercase tracking-wider opacity-70 border border-border rounded px-1 mr-1">
+                                                                        {t('eventList.timePrefix.end')}
+                                                                    </span>
+                                                                    {formattedEnd}
+                                                                </span>
+                                                            )}
+                                                            {!formattedStart && !formattedEnd && (
+                                                                <span className="inline-flex items-center gap-1 flex-wrap">
+                                                                    {formattedDate && <span>{formattedDate}</span>}
+                                                                    <span className="text-[10px] font-semibold uppercase tracking-wider opacity-70 border border-border rounded px-1">
+                                                                        {t('eventList.timePrefix.tbd')}
+                                                                    </span>
+                                                                </span>
+                                                            )}
+                                                        </>
                                                     )}
                                                 </span>
                                             </div>

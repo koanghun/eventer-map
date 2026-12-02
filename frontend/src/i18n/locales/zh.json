@@ -89,7 +89,16 @@
             "oneMonth": "一个月后"
         },
         "fromDateOnward": "{{date}} 起",
-        "clearEndDate": "之后全部"
+        "clearEndDate": "之后全部",
+        "unit": {
+            "groupLabel": "选择单位",
+            "day": "日",
+            "month": "月"
+        },
+        "monthPicker": {
+            "previousYear": "上一年",
+            "nextYear": "下一年"
+        }
     },
     "performerFilter": {
         "placeholder": "输入出演者或会场名称",
@@ -251,7 +260,9 @@
             "door": "入场",
             "start": "开演",
             "end": "终演",
-            "tbd": "时间未定"
+            "tbd": "时间未定",
+            "open": "开门",
+            "close": "关门"
         }
     },
     "eventMap": {
@@ -376,7 +387,14 @@
             "artistNoResults": "未找到匹配的已登录出演者。可通过下方按钮新增。",
             "artistSearchError": "无法获取出演者搜索结果。",
             "addArtist": "添加出演者",
-            "relatedLinks": "相关链接"
+            "relatedLinks": "相关链接",
+            "eventType": "活动类型",
+            "eventTypeSingle": "单场（演出等）",
+            "eventTypePeriod": "期间（展览、快闪店等）",
+            "startDate": "开始日期",
+            "endDate": "结束日期",
+            "openTime": "开门时间",
+            "closeTime": "关门时间"
         },
         "addLink": "添加链接",
         "editTitle": "编辑活动",
@@ -392,7 +410,9 @@
         "threads": {
             "title": "讨论串",
             "disabledDescription": "登录活动后即可发表讨论串。"
-        }
+        },
+        "periodInvalidRange": "结束日期必须在开始日期当天或之后。",
+        "periodInvalidHours": "关门时间必须晚于开门时间。"
     },
     "artistForm": {
         "title": "新出演者登录",

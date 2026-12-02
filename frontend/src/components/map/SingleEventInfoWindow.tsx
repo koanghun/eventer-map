@@ -2,7 +2,7 @@ import LatLngOverlay from './LatLngOverlay';
 import { useTranslation } from 'react-i18next';
 import { MapPin, Calendar, Users, Mic2, ExternalLink, X } from 'lucide-react';
 import { useGetEventsEventId } from '../../api/generated/events/events';
-import { formatEventTimeRange } from '../../lib/utils';
+import { formatEventPeriod, formatEventTimeRange } from '../../lib/utils';
 import type { EventSummary } from '../../api/generated/model';
 
 interface SingleEventInfoWindowProps {
@@ -41,6 +41,17 @@ export default function SingleEventInfoWindow({
     const endTime = eventData?.endTime ?? event.endTime;
     const { formattedDate, formattedStart, formattedEnd } = formatEventTimeRange(
         { date, startTime, endTime },
+        i18n.language,
+        true
+    );
+    const period = formatEventPeriod(
+        {
+            eventType: eventData?.eventType ?? event.eventType,
+            date,
+            endDate: eventData?.endDate ?? event.endDate,
+            startTime,
+            endTime,
+        },
         i18n.language,
         true
     );
@@ -152,30 +163,36 @@ export default function SingleEventInfoWindow({
                         <div className="flex items-start gap-2.5">
                             <Calendar className="w-4 h-4 text-primary/70 mt-0.5 shrink-0" />
                             <div className="text-foreground flex flex-wrap items-center gap-x-1.5 gap-y-1 min-w-0 flex-1">
-                                {formattedStart && (
-                                    <span>
-                                        <span className="text-[10px] font-semibold uppercase tracking-wider opacity-70 border border-border rounded px-1 mr-1">
-                                            {t('eventList.timePrefix.start')}
-                                        </span>
-                                        {formattedStart}
-                                    </span>
-                                )}
-                                {formattedStart && formattedEnd && <span className="text-border">|</span>}
-                                {formattedEnd && (
-                                    <span>
-                                        <span className="text-[10px] font-semibold uppercase tracking-wider opacity-70 border border-border rounded px-1 mr-1">
-                                            {t('eventList.timePrefix.end')}
-                                        </span>
-                                        {formattedEnd}
-                                    </span>
-                                )}
-                                {!formattedStart && !formattedEnd && (
-                                    <span className="inline-flex items-center gap-1.5 flex-wrap">
-                                        <span>{formattedDate || t('eventDetail.dateUnknown', 'Date TBD')}</span>
-                                        <span className="text-[10px] font-semibold uppercase tracking-wider opacity-70 border border-border rounded px-1">
-                                            {t('eventList.timePrefix.tbd')}
-                                        </span>
-                                    </span>
+                                {period ? (
+                                    <span>{period.dateRange}{period.hours && ` · ${period.hours}`}</span>
+                                ) : (
+                                    <>
+                                        {formattedStart && (
+                                            <span>
+                                                <span className="text-[10px] font-semibold uppercase tracking-wider opacity-70 border border-border rounded px-1 mr-1">
+                                                    {t('eventList.timePrefix.start')}
+                                                </span>
+                                                {formattedStart}
+                                            </span>
+                                        )}
+                                        {formattedStart && formattedEnd && <span className="text-border">|</span>}
+                                        {formattedEnd && (
+                                            <span>
+                                                <span className="text-[10px] font-semibold uppercase tracking-wider opacity-70 border border-border rounded px-1 mr-1">
+                                                    {t('eventList.timePrefix.end')}
+                                                </span>
+                                                {formattedEnd}
+                                            </span>
+                                        )}
+                                        {!formattedStart && !formattedEnd && (
+                                            <span className="inline-flex items-center gap-1.5 flex-wrap">
+                                                <span>{formattedDate || t('eventDetail.dateUnknown', 'Date TBD')}</span>
+                                                <span className="text-[10px] font-semibold uppercase tracking-wider opacity-70 border border-border rounded px-1">
+                                                    {t('eventList.timePrefix.tbd')}
+                                                </span>
+                                            </span>
+                                        )}
+                                    </>
                                 )}
                             </div>
                         </div>

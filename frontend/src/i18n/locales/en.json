@@ -89,7 +89,16 @@
             "oneMonth": "1 Month"
         },
         "fromDateOnward": "From {{date}}",
-        "clearEndDate": "All onward"
+        "clearEndDate": "All onward",
+        "unit": {
+            "groupLabel": "Selection unit",
+            "day": "Day",
+            "month": "Month"
+        },
+        "monthPicker": {
+            "previousYear": "Previous year",
+            "nextYear": "Next year"
+        }
     },
     "performerFilter": {
         "placeholder": "Search performer or venue name",
@@ -209,7 +218,9 @@
             "door": "Doors",
             "start": "Start",
             "end": "End",
-            "tbd": "Time TBD"
+            "tbd": "Time TBD",
+            "open": "Open",
+            "close": "Close"
         }
     },
     "eventMap": {
@@ -384,7 +395,14 @@
             "artistNoResults": "No matching registered performers found. You can add a new one below.",
             "artistSearchError": "Failed to load performer search results.",
             "addArtist": "Add Performer",
-            "relatedLinks": "Related Links"
+            "relatedLinks": "Related Links",
+            "eventType": "Event Type",
+            "eventTypeSingle": "Single (Live, etc.)",
+            "eventTypePeriod": "Period (Exhibition, Pop-up, etc.)",
+            "startDate": "Start Date",
+            "endDate": "End Date",
+            "openTime": "Opening Time",
+            "closeTime": "Closing Time"
         },
         "addLink": "Add Link",
         "editTitle": "Edit Event",
@@ -400,7 +418,9 @@
         "threads": {
             "title": "Threads",
             "disabledDescription": "You can write threads after registering the event."
-        }
+        },
+        "periodInvalidRange": "End date must be on or after the start date.",
+        "periodInvalidHours": "Closing time must be after opening time."
     },
     "artistForm": {
         "title": "Register New Performer",

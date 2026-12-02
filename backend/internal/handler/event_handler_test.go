@@ -275,3 +275,92 @@ func TestMapEventTimeSerializationWithSentinel(t *testing.T) {
 			timedResp.OpeningTime, timedResp.StartTime, timedResp.EndTime)
 	}
 }
+
+func TestParseEventMultipartInputPeriodEvent(t *testing.T) {
+	authorID := uuid.New()
+	venueID := uuid.New()
+	base := func(extra map[string]string) map[string]string {
+		fields := map[string]string{
+			"title":     "Pop-up Store",
+			"venueId":   venueID.String(),
+			"eventType": "PERIOD",
+			"date":      "2026-12-01",
+			"endDate":   "2026-12-25",
+		}
+		for k, v := range extra {
+			fields[k] = v
+		}
+		return fields
+	}
+
+	t.Run("combines start/end dates with daily open/close times and ignores openingTime", func(t *testing.T) {
+		input, errMsg := parseEventMultipartInput(newMultipartEventRequest(t, base(map[string]string{
+			"openingTime": "2026-12-01T10:00:00+09:00",
+			"startTime":   "2026-12-01T11:00:00+09:00",
+			"endTime":     "2026-12-25T20:00:00+09:00",
+		})), authorID)
+		if errMsg != "" {
+			t.Fatalf("unexpected validation error: %s", errMsg)
+		}
+		if input.EventType != service.EventTypePeriod {
+			t.Fatalf("EventType = %q", input.EventType)
+		}
+		if input.OpeningTime != nil {
+			t.Fatalf("expected OpeningTime ignored, got %v", input.OpeningTime)
+		}
+		if want := time.Date(2026, 12, 1, 11, 0, 0, 0, eventDateLocation); !input.StartTime.Equal(want) {
+			t.Fatalf("StartTime = %v, want %v", input.StartTime, want)
+		}
+		if want := time.Date(2026, 12, 25, 20, 0, 0, 0, eventDateLocation); !input.EndTime.Equal(want) {
+			t.Fatalf("EndTime = %v, want %v", input.EndTime, want)
+		}
+	})
+
+	t.Run("uses sentinel times when open/close times are omitted", func(t *testing.T) {
+		input, errMsg := parseEventMultipartInput(newMultipartEventRequest(t, base(nil)), authorID)
+		if errMsg != "" {
+			t.Fatalf("unexpected validation error: %s", errMsg)
+		}
+		if want := time.Date(2026, 12, 1, 0, 0, unsetTimeSentinelSecond, 0, eventDateLocation); !input.StartTime.Equal(want) {
+			t.Fatalf("StartTime = %v, want %v", input.StartTime, want)
+		}
+		if want := time.Date(2026, 12, 25, 23, 59, unsetTimeSentinelSecond, 0, eventDateLocation); !input.EndTime.Equal(want) {
+			t.Fatalf("EndTime = %v, want %v", input.EndTime, want)
+		}
+	})
+
+	rejects := map[string]map[string]string{
+		"missing endDate":            {"endDate": ""},
+		"endDate before date":        {"endDate": "2026-11-30"},
+		"invalid endDate":            {"endDate": "2026/12/25"},
+		"same day close before open": {"endDate": "2026-12-01", "startTime": "2026-12-01T18:00:00+09:00", "endTime": "2026-12-01T10:00:00+09:00"},
+		"unknown eventType":          {"eventType": "WEEKLY"},
+	}
+	for name, extra := range rejects {
+		t.Run("rejects "+name, func(t *testing.T) {
+			if _, errMsg := parseEventMultipartInput(newMultipartEventRequest(t, base(extra)), authorID); errMsg == "" {
+				t.Fatal("expected validation error")
+			}
+		})
+	}
+
+	t.Run("defaults to SINGLE when eventType is omitted", func(t *testing.T) {
+		input, errMsg := parseEventMultipartInput(newMultipartEventRequest(t, map[string]string{
+			"title": "Live", "venueId": venueID.String(), "date": "2026-12-01",
+		}), authorID)
+		if errMsg != "" || input.EventType != service.EventTypeSingle {
+			t.Fatalf("errMsg=%q EventType=%q", errMsg, input.EventType)
+		}
+	})
+}
+
+func TestEventTypeAndEndDate(t *testing.T) {
+	date := "2026-12-01"
+	end := time.Date(2026, 12, 25, 20, 0, 0, 0, eventDateLocation)
+	if typ, endDate := eventTypeAndEndDate("PERIOD", &date, end); *typ != PERIOD || *endDate != "2026-12-25" {
+		t.Fatalf("PERIOD: got %v %v", *typ, *endDate)
+	}
+	if typ, endDate := eventTypeAndEndDate("SINGLE", &date, end); *typ != SINGLE || endDate != &date {
+		t.Fatalf("SINGLE: got %v %v", *typ, endDate)
+	}
+}

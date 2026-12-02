@@ -229,11 +229,14 @@ func (s *Server) GetUsersMeFollowingEvents(w http.ResponseWriter, r *http.Reques
 		id := openapi_types.UUID(e.ID)
 		title := e.Title
 		dateStr, openingTime, startTime, endTime := extractEventDateAndTimes(e.OpeningTime, e.StartTime, e.EndTime)
+		eventType, endDate := eventTypeAndEndDate(e.EventType, dateStr, e.EndTime)
 		response = append(response, EventSummary{
 			Id:          &id,
 			Title:       &title,
 			VenueId:     nullableUUIDPtr(e.VenueID),
 			Date:        dateStr,
+			EventType:   eventType,
+			EndDate:     endDate,
 			OpeningTime: openingTime,
 			StartTime:   startTime,
 			EndTime:     endTime,
@@ -294,6 +297,7 @@ func (s *Server) GetUsersMeFollowingArtistsEvents(w http.ResponseWriter, r *http
 			Longitude:                row.Longitude,
 			StartTime:                row.StartTime,
 			EndTime:                  row.EndTime,
+			EventType:                row.EventType,
 			RatingSum:                row.RatingSum,
 			RatingCount:              row.RatingCount,
 			AttendeeCount:            row.AttendeeCount,
@@ -319,6 +323,8 @@ func (s *Server) GetUsersMeFollowingArtistsEvents(w http.ResponseWriter, r *http
 			Latitude:                 summary.Latitude,
 			Longitude:                summary.Longitude,
 			Date:                     summary.Date,
+			EventType:                summary.EventType,
+			EndDate:                  summary.EndDate,
 			OpeningTime:              summary.OpeningTime,
 			StartTime:                summary.StartTime,
 			EndTime:                  summary.EndTime,

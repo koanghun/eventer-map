@@ -37,6 +37,7 @@ export * from './eventThreadAuthor';
 export * from './eventThreadAuthorProperty';
 export * from './eventThreadInput';
 export * from './eventThreadListResponse';
+export * from './eventType';
 export * from './followingArtistNotificationEvent';
 export * from './followingArtistNotificationEventAllOf';
 export * from './getArtistsArtistIdFollowersParams';

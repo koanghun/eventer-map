@@ -310,6 +310,31 @@ describe('ModificationRequestsSection', () => {
         expect(previewImg).toHaveAttribute('src', 'https://cdn.example.com/artists/profiles/proposed.png');
     });
 
+    it('labels schedule fields of period events as start date and opening/closing times', () => {
+        mockListRequests = [
+            {
+                id: 'req-period-1',
+                entityType: 'EVENT',
+                entityId: 'event-1',
+                authorId: 'user-2',
+                authorDisplayName: '보터',
+                proposedData: { date: '2026-12-05', endDate: '2026-12-31', startTime: '10:00', endTime: '21:00' },
+                status: 'PENDING',
+                trustScore: 0,
+                trustCount: 0,
+                myTrustScore: 0,
+            },
+        ];
+
+        renderSection({ entityType: 'EVENT', entityId: 'event-1', isPeriodEvent: true });
+
+        fireEvent.click(screen.getByRole('button', { name: /공인 데이터 수정 요청/ }));
+        for (const label of ['시작일', '종료일', '개점 시간', '폐점 시간']) {
+            expect(screen.getByText(label, { exact: false })).toBeInTheDocument();
+        }
+        expect(screen.queryByText('개최일', { exact: false })).not.toBeInTheDocument();
+    });
+
     it('closes the proposal form when modification request returns APPLIED immediately', async () => {
         mockCreateMutateAsync.mockResolvedValueOnce({ status: 'APPLIED' });
 

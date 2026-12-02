@@ -4,6 +4,7 @@
  * Eventer Map API
  * OpenAPI spec version: 1.0.0
  */
+import type { EventType } from './eventType';
 import type { EventSummaryMyCreditScore } from './eventSummaryMyCreditScore';
 import type { EventSummaryStatus } from './eventSummaryStatus';
 
@@ -16,7 +17,10 @@ export interface EventSummary {
   creditScore?: number;
   /** 개최일 (YYYY-MM-DD) */
   date?: string;
+  /** 기간 이벤트(PERIOD)의 종료일 (YYYY-MM-DD). 단일 이벤트는 date와 같음 */
+  endDate?: string;
   endTime?: string;
+  eventType?: EventType;
   /** @nullable */
   highCreditSince?: string | null;
   id?: string;

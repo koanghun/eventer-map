@@ -1,5 +1,6 @@
 import { enUS, ja, ko, zhCN } from 'date-fns/locale';
 import {
+    formatEventPeriod,
     formatEventTimeRange,
     getDateFnsLocale,
     getSafeExternalUrl,
@@ -103,6 +104,38 @@ describe('utils', () => {
                 formattedStart: null,
                 formattedEnd: null,
             });
+        });
+    });
+
+    describe('formatEventPeriod', () => {
+        it('returns null for single events', () => {
+            expect(formatEventPeriod({ eventType: 'SINGLE', date: '2026-12-01' }, 'en')).toBeNull();
+            expect(formatEventPeriod({ date: '2026-12-01' }, 'en')).toBeNull();
+        });
+
+        it('formats the date range and daily hours of period events', () => {
+            const period = formatEventPeriod(
+                {
+                    eventType: 'PERIOD',
+                    date: '2026-12-01',
+                    endDate: '2026-12-25',
+                    startTime: new Date('2026-12-01T11:00:00').toISOString(),
+                    endTime: new Date('2026-12-25T20:00:00').toISOString(),
+                },
+                'en',
+                false
+            );
+            expect(period?.dateRange).toBe('Dec 1 ~ Dec 25');
+            expect(period?.hours).toMatch(/11:00 AM–08:00 PM/);
+        });
+
+        it('omits hours when opening and closing times are unset', () => {
+            const period = formatEventPeriod(
+                { eventType: 'PERIOD', date: '2026-12-01', endDate: '2026-12-25', endTime: '2026-12-25T23:59:59+09:00' },
+                'en',
+                false
+            );
+            expect(period).toEqual({ dateRange: 'Dec 1 ~ Dec 25', hours: null });
         });
     });
 

@@ -64,7 +64,7 @@ const approveEvent = `-- name: ApproveEvent :one
 UPDATE events
 SET status = 'APPROVED', high_credit_since = NULL, low_credit_since = NULL, updated_at = NOW()
 WHERE id = $1
-RETURNING id, title, venue_id, opening_time, start_time, end_time, related_links, rating_sum, rating_count, status, author_id, created_at, updated_at, credit_score, credit_count, high_credit_since, low_credit_since, ultra_orange_count, ultra_orange_expires_at
+RETURNING id, title, venue_id, opening_time, start_time, end_time, related_links, rating_sum, rating_count, status, author_id, created_at, updated_at, credit_score, credit_count, high_credit_since, low_credit_since, ultra_orange_count, ultra_orange_expires_at, event_type
 `
 
 func (q *Queries) ApproveEvent(ctx context.Context, id uuid.UUID) (Event, error) {
@@ -90,6 +90,7 @@ func (q *Queries) ApproveEvent(ctx context.Context, id uuid.UUID) (Event, error)
 		&i.LowCreditSince,
 		&i.UltraOrangeCount,
 		&i.UltraOrangeExpiresAt,
+		&i.EventType,
 	)
 	return i, err
 }
@@ -117,9 +118,9 @@ func (q *Queries) CountEventAttendees(ctx context.Context, eventID uuid.UUID) (i
 }
 
 const createEvent = `-- name: CreateEvent :one
-INSERT INTO events (title, venue_id, opening_time, start_time, end_time, related_links, status, author_id)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
-RETURNING id, title, venue_id, opening_time, start_time, end_time, related_links, rating_sum, rating_count, status, author_id, created_at, updated_at, credit_score, credit_count, high_credit_since, low_credit_since, ultra_orange_count, ultra_orange_expires_at
+INSERT INTO events (title, venue_id, opening_time, start_time, end_time, related_links, status, author_id, event_type)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+RETURNING id, title, venue_id, opening_time, start_time, end_time, related_links, rating_sum, rating_count, status, author_id, created_at, updated_at, credit_score, credit_count, high_credit_since, low_credit_since, ultra_orange_count, ultra_orange_expires_at, event_type
 `
 
 type CreateEventParams struct {
@@ -131,6 +132,7 @@ type CreateEventParams struct {
 	RelatedLinks []string
 	Status       string
 	AuthorID     uuid.NullUUID
+	EventType    string
 }
 
 func (q *Queries) CreateEvent(ctx context.Context, arg CreateEventParams) (Event, error) {
@@ -143,6 +145,7 @@ func (q *Queries) CreateEvent(ctx context.Context, arg CreateEventParams) (Event
 		pq.Array(arg.RelatedLinks),
 		arg.Status,
 		arg.AuthorID,
+		arg.EventType,
 	)
 	var i Event
 	err := row.Scan(
@@ -165,6 +168,7 @@ func (q *Queries) CreateEvent(ctx context.Context, arg CreateEventParams) (Event
 		&i.LowCreditSince,
 		&i.UltraOrangeCount,
 		&i.UltraOrangeExpiresAt,
+		&i.EventType,
 	)
 	return i, err
 }
@@ -263,7 +267,7 @@ func (q *Queries) GetArtistsForEvent(ctx context.Context, eventID uuid.UUID) ([]
 }
 
 const getEvent = `-- name: GetEvent :one
-SELECT id, title, venue_id, opening_time, start_time, end_time, related_links, rating_sum, rating_count, status, author_id, created_at, updated_at, credit_score, credit_count, high_credit_since, low_credit_since, ultra_orange_count, ultra_orange_expires_at FROM events
+SELECT id, title, venue_id, opening_time, start_time, end_time, related_links, rating_sum, rating_count, status, author_id, created_at, updated_at, credit_score, credit_count, high_credit_since, low_credit_since, ultra_orange_count, ultra_orange_expires_at, event_type FROM events
 WHERE id = $1 LIMIT 1
 `
 
@@ -290,6 +294,7 @@ func (q *Queries) GetEvent(ctx context.Context, id uuid.UUID) (Event, error) {
 		&i.LowCreditSince,
 		&i.UltraOrangeCount,
 		&i.UltraOrangeExpiresAt,
+		&i.EventType,
 	)
 	return i, err
 }
@@ -356,7 +361,7 @@ func (q *Queries) GetEventAttendees(ctx context.Context, arg GetEventAttendeesPa
 }
 
 const getEventForUpdate = `-- name: GetEventForUpdate :one
-SELECT id, title, venue_id, opening_time, start_time, end_time, related_links, rating_sum, rating_count, status, author_id, created_at, updated_at, credit_score, credit_count, high_credit_since, low_credit_since, ultra_orange_count, ultra_orange_expires_at FROM events
+SELECT id, title, venue_id, opening_time, start_time, end_time, related_links, rating_sum, rating_count, status, author_id, created_at, updated_at, credit_score, credit_count, high_credit_since, low_credit_since, ultra_orange_count, ultra_orange_expires_at, event_type FROM events
 WHERE id = $1 FOR UPDATE LIMIT 1
 `
 
@@ -383,6 +388,7 @@ func (q *Queries) GetEventForUpdate(ctx context.Context, id uuid.UUID) (Event, e
 		&i.LowCreditSince,
 		&i.UltraOrangeCount,
 		&i.UltraOrangeExpiresAt,
+		&i.EventType,
 	)
 	return i, err
 }
@@ -432,6 +438,7 @@ WITH ranked_events AS (
         COALESCE(v.longitude, 0)::double precision AS longitude,
         e.start_time,
         e.end_time,
+        e.event_type,
         e.rating_sum,
         e.rating_count,
         (SELECT COUNT(*)::int FROM event_user_actions eua WHERE eua.event_id = e.id AND eua.status = 2)::int AS attendee_count,
@@ -471,6 +478,7 @@ SELECT
     re.longitude,
     re.start_time,
     re.end_time,
+    re.event_type,
     re.rating_sum,
     re.rating_count,
     re.attendee_count,
@@ -519,6 +527,7 @@ type ListEventsRow struct {
 	Longitude                float64
 	StartTime                time.Time
 	EndTime                  time.Time
+	EventType                string
 	RatingSum                float64
 	RatingCount              int32
 	AttendeeCount            int32
@@ -558,6 +567,7 @@ func (q *Queries) ListEvents(ctx context.Context, arg ListEventsParams) ([]ListE
 			&i.Longitude,
 			&i.StartTime,
 			&i.EndTime,
+			&i.EventType,
 			&i.RatingSum,
 			&i.RatingCount,
 			&i.AttendeeCount,
@@ -582,7 +592,7 @@ func (q *Queries) ListEvents(ctx context.Context, arg ListEventsParams) ([]ListE
 
 const listEventsByArtist = `-- name: ListEventsByArtist :many
 WITH artist_events AS MATERIALIZED (
-    SELECT e.id, e.title, e.venue_id, e.start_time, e.end_time, e.rating_sum, e.rating_count, e.status, e.ultra_orange_count, e.ultra_orange_expires_at
+    SELECT e.id, e.title, e.venue_id, e.start_time, e.end_time, e.event_type, e.rating_sum, e.rating_count, e.status, e.ultra_orange_count, e.ultra_orange_expires_at
     FROM event_artists fa
     JOIN events e ON e.id = fa.event_id
     WHERE
@@ -608,6 +618,7 @@ ranked_events AS (
         COALESCE(v.longitude, 0)::double precision AS longitude,
         ae.start_time,
         ae.end_time,
+        ae.event_type,
         ae.rating_sum,
         ae.rating_count,
         (SELECT COUNT(*)::int FROM event_user_actions eua WHERE eua.event_id = ae.id AND eua.status = 2)::int AS attendee_count,
@@ -633,6 +644,7 @@ SELECT
     re.longitude,
     re.start_time,
     re.end_time,
+    re.event_type,
     re.rating_sum,
     re.rating_count,
     re.attendee_count,
@@ -681,6 +693,7 @@ type ListEventsByArtistRow struct {
 	Longitude                float64
 	StartTime                time.Time
 	EndTime                  time.Time
+	EventType                string
 	RatingSum                float64
 	RatingCount              int32
 	AttendeeCount            int32
@@ -721,6 +734,7 @@ func (q *Queries) ListEventsByArtist(ctx context.Context, arg ListEventsByArtist
 			&i.Longitude,
 			&i.StartTime,
 			&i.EndTime,
+			&i.EventType,
 			&i.RatingSum,
 			&i.RatingCount,
 			&i.AttendeeCount,
@@ -754,6 +768,7 @@ WITH ranked_events AS (
         COALESCE(v.longitude, 0)::double precision AS longitude,
         e.start_time,
         e.end_time,
+        e.event_type,
         e.rating_sum,
         e.rating_count,
         (SELECT COUNT(*)::int FROM event_user_actions eua WHERE eua.event_id = e.id AND eua.status = 2)::int AS attendee_count,
@@ -789,6 +804,7 @@ SELECT
     re.longitude,
     re.start_time,
     re.end_time,
+    re.event_type,
     re.rating_sum,
     re.rating_count,
     re.attendee_count,
@@ -836,6 +852,7 @@ type ListEventsByVenueRow struct {
 	Longitude                float64
 	StartTime                time.Time
 	EndTime                  time.Time
+	EventType                string
 	RatingSum                float64
 	RatingCount              int32
 	AttendeeCount            int32
@@ -874,6 +891,7 @@ func (q *Queries) ListEventsByVenue(ctx context.Context, arg ListEventsByVenuePa
 			&i.Longitude,
 			&i.StartTime,
 			&i.EndTime,
+			&i.EventType,
 			&i.RatingSum,
 			&i.RatingCount,
 			&i.AttendeeCount,
@@ -923,6 +941,7 @@ ranked_events AS (
         COALESCE(v.longitude, 0)::double precision AS longitude,
         e.start_time,
         e.end_time,
+        e.event_type,
         e.rating_sum,
         e.rating_count,
         (SELECT COUNT(*)::int FROM event_user_actions eua WHERE eua.event_id = e.id AND eua.status = 2)::int AS attendee_count,
@@ -959,6 +978,7 @@ SELECT
     re.longitude,
     re.start_time,
     re.end_time,
+    re.event_type,
     re.rating_sum,
     re.rating_count,
     re.attendee_count,
@@ -1008,6 +1028,7 @@ type ListFollowingArtistsEventsForMapRow struct {
 	Longitude                float64
 	StartTime                time.Time
 	EndTime                  time.Time
+	EventType                string
 	RatingSum                float64
 	RatingCount              int32
 	AttendeeCount            int32
@@ -1048,6 +1069,7 @@ func (q *Queries) ListFollowingArtistsEventsForMap(ctx context.Context, arg List
 			&i.Longitude,
 			&i.StartTime,
 			&i.EndTime,
+			&i.EventType,
 			&i.RatingSum,
 			&i.RatingCount,
 			&i.AttendeeCount,
@@ -1081,6 +1103,7 @@ WITH ranked_events AS (
         COALESCE(v.longitude, 0)::double precision AS longitude,
         e.start_time,
         e.end_time,
+        e.event_type,
         e.rating_sum,
         e.rating_count,
         (SELECT COUNT(*)::int FROM event_user_actions eua2 WHERE eua2.event_id = e.id AND eua2.status = 2)::int AS attendee_count,
@@ -1123,6 +1146,7 @@ SELECT
     re.longitude,
     re.start_time,
     re.end_time,
+    re.event_type,
     re.rating_sum,
     re.rating_count,
     re.attendee_count,
@@ -1174,6 +1198,7 @@ type ListMyActionEventsRow struct {
 	Longitude                float64
 	StartTime                time.Time
 	EndTime                  time.Time
+	EventType                string
 	RatingSum                float64
 	RatingCount              int32
 	AttendeeCount            int32
@@ -1216,6 +1241,7 @@ func (q *Queries) ListMyActionEvents(ctx context.Context, arg ListMyActionEvents
 			&i.Longitude,
 			&i.StartTime,
 			&i.EndTime,
+			&i.EventType,
 			&i.RatingSum,
 			&i.RatingCount,
 			&i.AttendeeCount,
@@ -1381,7 +1407,7 @@ SET title = COALESCE($1, title),
     status = COALESCE($8, status),
     updated_at = NOW()
 WHERE id = $9
-RETURNING id, title, venue_id, opening_time, start_time, end_time, related_links, rating_sum, rating_count, status, author_id, created_at, updated_at, credit_score, credit_count, high_credit_since, low_credit_since, ultra_orange_count, ultra_orange_expires_at
+RETURNING id, title, venue_id, opening_time, start_time, end_time, related_links, rating_sum, rating_count, status, author_id, created_at, updated_at, credit_score, credit_count, high_credit_since, low_credit_since, ultra_orange_count, ultra_orange_expires_at, event_type
 `
 
 type UpdateEventParams struct {
@@ -1429,6 +1455,7 @@ func (q *Queries) UpdateEvent(ctx context.Context, arg UpdateEventParams) (Event
 		&i.LowCreditSince,
 		&i.UltraOrangeCount,
 		&i.UltraOrangeExpiresAt,
+		&i.EventType,
 	)
 	return i, err
 }

@@ -1,99 +1,31 @@
-# Eventer Map Agent, Rule, Hook & Skill Architecture (`.agents/`)
+# Eventer Map Antigravity Configuration (`.agents/`)
 
-This directory configures Antigravity's **Rules**, **Hooks**, **Agents**, and **Skills** for Eventer Map as a 3-stage **`prototyper -> coder -> reviewer (tester)`** pipeline with progressive disclosure and physical immutability guardrails.
+Token-efficient Antigravity IDE setup using `always_on` + `glob` rules, on-demand skills, a `PreToolUse` immutability hook, and a single read-only `reviewer` subagent.
 
----
-
-## 1. Directory Layout
+## Layout
 
 ```text
 .agents/
 ├── README.md
-├── hooks.json                      # PreToolUse guardrail blocking codegen/historical-migration edits
+├── hooks.json                      # PreToolUse guardrail for codegen outputs & committed migrations
 ├── scripts/
-│   ├── test_guard_immutable.py     # Guard unit tests (python3 -m unittest)
-│   └── guard-immutable.py          # Stdlib Python hook checking generated files & HEAD migrations (file tools: deny; shell heuristic: ask)
+│   ├── guard-immutable.py          # Blocks direct edits to generated files & HEAD migrations
+│   ├── test_guard_immutable.py     # Unit tests for guard-immutable.py
+│   └── check-i18n.js               # Verifies ko/ja/en/zh locale key parity
 ├── rules/
-│   ├── 00-core-architecture.md     # always_on: philosophies, invariants, SSOT skill routing matrix
-│   ├── 10-backend-go.md            # glob: Go net/http, sqlc, PostgreSQL, Lambda
-│   ├── 20-frontend-react.md        # glob: React 18, Orval/TanStack Query, Zustand, i18n
-│   └── 30-infra-aws-cicd.md        # glob: AWS SAM, IAM, GitHub Actions, Makefile, scripts
+│   ├── 00-core-architecture.md     # always_on: invariants, codegen rules, verification commands
+│   ├── 10-backend-go.md            # glob: backend Go/SQL/OpenAPI rules
+│   ├── 20-frontend-react.md        # glob: frontend React/Orval/Zustand/i18n rules
+│   └── 30-infra-aws-cicd.md        # glob: AWS SAM, backup/restore, CI/CD rules
 ├── agents/
-│   ├── prototyper.md               # Stage 1: minimal runnable code/test structure (replaces prose plans)
-│   ├── coder.md                    # Stage 2: production hardening, edge cases, codegen, i18n, tests
-│   ├── reviewer.md                 # Stage 3: Reviewer = Tester (lint, build, test gate + diff/security audit)
-│   └── pipeline.md                 # Prototype -> Code -> Review/Test -> Fix orchestrator
+│   └── reviewer.md                 # Read-only reviewer & test-gate subagent
 └── skills/
-    ├── dev-pipeline/
-    │   ├── SKILL.md
-    │   └── scripts/run_pipeline.py
-    ├── backend-api-contract/SKILL.md
-    ├── backend-db-sqlc/SKILL.md
-    ├── backend-auth-security/SKILL.md
-    ├── frontend-feature-dev/SKILL.md
-    ├── frontend-map-i18n/SKILL.md
-    ├── infra-aws-sam/SKILL.md
-    └── infra-ci-deploy/SKILL.md
+    ├── api-change/SKILL.md         # OpenAPI/DB migration -> codegen -> handler/service -> docs
+    ├── deploy/SKILL.md             # AWS deploy & migration ordering runbook
+    └── ship/SKILL.md               # Prototype -> harden -> self-gate -> reviewer -> fix loop
 ```
 
----
-
-## 2. Coding Philosophies & Physical Guardrails
-
-- **Philosophies** ("Code Is the Spec", "Battle-Tested Code Over Speculation") are defined once in `rules/00-core-architecture.md` §0, including the exception that irreversible changes (migrations, auth/governance, IAM replacement, breaking API) are confirmed with the user first. Other files reference it.
-- **Physical Immutability Guardrail (`.agents/hooks.json`)**:
-  - `PreToolUse` (`edit_file|write_file|run_command`) runs `.agents/scripts/guard-immutable.py` to physically `deny` direct edits to:
-    - `backend/internal/handler/openapi.gen.go`
-    - `backend/internal/repository/*.go`
-    - `frontend/src/api/generated/**`
-    - Committed historical `backend/db/migration/*.sql` files (already in git `HEAD`), while allowing brand-new sequential migration files.
-
----
-
-## 3. Rules (Context-Budgeted)
-
-| File | Trigger | Scope |
-| :--- | :--- | :--- |
-| `00-core-architecture.md` | `always_on` | Coding philosophies, API-First & codegen immutability, data governance, auth boundaries, SSOT skill matrix |
-| `10-backend-go.md` | `glob` (`backend/**/*.go`, `*.sql`, `openapi.yaml`, `backend/Makefile`) | `Handler -> Service -> Repository`, Lambda pool/goroutine rules, sqlc |
-| `20-frontend-react.md` | `glob` (`frontend/src/**/*.{ts,tsx,css}`, `locales/*.json`) | Orval/TanStack Query vs Zustand, relative imports, `toast.apiError`, 4-locale i18n |
-| `30-infra-aws-cicd.md` | `glob` (`template.yaml`, `github-oidc.yaml`, workflows, Makefiles, scripts, `nginx.conf`) | SAM invariants, 6-file env lockstep, secrets hygiene, CI/deploy parity |
-
----
-
-## 4. Agents (`mainAgent: true` + `subagent: true`)
-
-Every agent supports **both** direct invocation (`agy --agent <name>` or agent picker) **and** subagent delegation (`invoke_subagent` / `run_workflow`):
-
-| Agent | Permissions | Role |
-| :--- | :--- | :--- |
-| `prototyper` | Read/Write (`read_file`, `edit_file`, `write_file`, `run_command`, `manage_task`, `search_web`, `ask_question`) | Stage 1: builds simplest runnable structure or failing reproduction test and runs compile/build & tests to expose real failures |
-| `coder` | Read/Write (`read_file`, `edit_file`, `write_file`, `run_command`, `manage_task`, `search_web`, `ask_question`) | Stage 2: hardens prototype (or executes task/fix rounds) into production code, runs `make generate`, tests, and mandatory build test after final edit |
-| `reviewer` | Read-only (`read_file`, `run_command`, `manage_task`, `search_web`) | Stage 3 (`Reviewer = Tester`): runs lint, vet, typecheck, codegen sync, non-skippable build test & test suites + diff/security audit; issues `APPROVE` / `REQUEST_CHANGES` / `BLOCK` |
-| `pipeline` | Orchestrator (`invoke_subagent`, `send_message`, `manage_subagents`, `run_workflow`, `read_file`, `run_command`, `ask_question`) | Coordinates `prototyper -> coder -> reviewer (tester)` (with up to 2 fix loops + Final Build Test Gate) or dispatches single agents |
-
----
-
-## 5. Usage Examples
-
-### A. Single-Agent (Unit) Invocation
-- **CLI**:
-  ```bash
-  agy --agent prototyper
-  agy --agent coder
-  agy --agent reviewer
-  ```
-- **Chat / Subagent delegation**:
-  - Prototype only: *"Use the `prototyper` agent to build a minimal runnable skeleton for venue bookmarks."*
-  - Code only: *"Use the `coder` agent to add a venue bookmark endpoint and UI."*
-  - Review / Test Gate only: *"Use the `reviewer` agent to run lint/build/test gates and audit my current `git diff`."*
-
-### B. Full 3-Stage Pipeline Invocation (`Prototype -> Code -> Review/Test -> Fix`)
-- **Interactive Orchestration (`pipeline` agent)**:
-  - *"Use the `pipeline` agent to prototype, implement, and test/review adding X feature end-to-end."*
-- **Autonomous Workflow Script (`run_workflow`)**:
-  - `ScriptPath`: `<workspace-root>/.agents/skills/dev-pipeline/scripts/run_pipeline.py`
-  - `Args`:
-    - Full 3-stage pipeline: `{"task": "Add venue bookmark feature", "mode": "full", "max_fix_rounds": 2}`
-    - Single stage via workflow: `{"task": "Reproduce bookmark duplicate error with minimal test", "mode": "prototype"}`
-    - Review / test gate via workflow: `{"task": "Run gate checks and review current git diff", "mode": "review"}`
+## Usage
+- **Rules** load automatically (`00-core-architecture.md` always; domain rules on matching file globs).
+- **Skills** activate on demand when matching tasks (`api-change`, `deploy`, `ship`).
+- **Independent Verification**: Delegate final diff & gate verification to `reviewer` (`invoke_subagent` or `@reviewer`).

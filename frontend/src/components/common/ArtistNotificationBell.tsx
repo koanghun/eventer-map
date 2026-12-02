@@ -47,7 +47,9 @@ function toEventSummary(item: FollowingArtistNotificationEvent): EventSummary {
         venueName: item.venueName,
         latitude: item.latitude,
         longitude: item.longitude,
+        eventType: item.eventType,
         date: item.date,
+        endDate: item.endDate,
         openingTime: item.openingTime,
         startTime: item.startTime,
         endTime: item.endTime,
@@ -60,9 +62,16 @@ function toEventSummary(item: FollowingArtistNotificationEvent): EventSummary {
 }
 
 function formatEventStartTime(
-    item: Pick<FollowingArtistNotificationEvent, 'startTime' | 'date'>,
+    item: Pick<FollowingArtistNotificationEvent, 'startTime' | 'date' | 'eventType' | 'endDate'>,
     locale: Locale
 ): string {
+    if (item.eventType === 'PERIOD' && item.date && item.endDate) {
+        const start = parseISO(item.date);
+        const end = parseISO(item.endDate);
+        if (isValid(start) && isValid(end)) {
+            return `${format(start, 'MM/dd (eee)', { locale })} ~ ${format(end, 'MM/dd (eee)', { locale })}`;
+        }
+    }
     if (item.startTime) {
         const parsed = parseISO(item.startTime);
         if (isValid(parsed) && parsed.getSeconds() !== 59) {

@@ -61,6 +61,8 @@ export function isValidEventTime(iso?: string | null): iso is string {
 }
 
 type EventTimeFields = {
+  eventType?: string;
+  endDate?: string;
   date?: string;
   startTime?: string;
   openingTime?: string;
@@ -130,4 +132,31 @@ export function formatEventTimeRange(
     : formatLocalizedDateTime(event?.endTime, lang, includeYear);
   const formattedDate = formatLocalizedDate(event, lang, includeYear);
   return { formattedDate, formattedStart, formattedEnd };
+}
+
+function formatDateOnly(dateStr: string | undefined, lang?: string, includeYear = true): string | null {
+  if (!dateStr || !/^\d{4}-\d{2}-\d{2}$/.test(dateStr)) return null;
+  const d = new Date(`${dateStr}T00:00:00`);
+  if (Number.isNaN(d.getTime())) return null;
+  return d.toLocaleDateString(
+    getLocaleTag(lang),
+    includeYear ? { year: 'numeric', month: 'short', day: 'numeric' } : { month: 'short', day: 'numeric' }
+  );
+}
+
+/** 기간 이벤트(PERIOD)의 개최 기간과 매일 영업시간. 단일 이벤트면 null. */
+export function formatEventPeriod(
+  event: EventTimeFields | null | undefined,
+  lang?: string,
+  includeYear = true
+): { dateRange: string; hours: string | null } | null {
+  if (event?.eventType !== 'PERIOD') return null;
+  const start = formatDateOnly(event.date, lang, includeYear);
+  const end = formatDateOnly(event.endDate, lang, includeYear);
+  if (!start) return null;
+  const dateRange = end && end !== start ? `${start} ~ ${end}` : start;
+  const open = formatLocalizedTime(event.startTime, lang);
+  const close = formatLocalizedTime(event.endTime, lang);
+  const hours = open || close ? `${open ?? ''}–${close ?? ''}` : null;
+  return { dateRange, hours };
 }

@@ -89,7 +89,16 @@
             "oneMonth": "1ヶ月後"
         },
         "fromDateOnward": "{{date}} 以降",
-        "clearEndDate": "以降すべて"
+        "clearEndDate": "以降すべて",
+        "unit": {
+            "groupLabel": "選択単位",
+            "day": "日",
+            "month": "月"
+        },
+        "monthPicker": {
+            "previousYear": "前の年",
+            "nextYear": "次の年"
+        }
     },
     "performerFilter": {
         "placeholder": "出演者名または会場名を入力",
@@ -209,7 +218,9 @@
             "door": "開場",
             "start": "開演",
             "end": "終演",
-            "tbd": "時間未定"
+            "tbd": "時間未定",
+            "open": "開店",
+            "close": "閉店"
         }
     },
     "eventMap": {
@@ -383,7 +394,14 @@
             "artistNoResults": "一致する登録済みの出演者がありません。下のボタンから新規追加できます。",
             "artistSearchError": "出演者の検索結果を取得できませんでした。",
             "addArtist": "出演者追加",
-            "relatedLinks": "関連リンク"
+            "relatedLinks": "関連リンク",
+            "eventType": "イベント種別",
+            "eventTypeSingle": "単発（ライブなど）",
+            "eventTypePeriod": "期間（展示会・ポップアップストアなど）",
+            "startDate": "開始日",
+            "endDate": "終了日",
+            "openTime": "開店時間",
+            "closeTime": "閉店時間"
         },
         "addLink": "リンク追加",
         "editTitle": "イベント編集",
@@ -399,7 +417,9 @@
         "threads": {
             "title": "スレッド",
             "disabledDescription": "イベントを登録した後にスレッドを作成できます。"
-        }
+        },
+        "periodInvalidRange": "終了日は開始日以降にしてください。",
+        "periodInvalidHours": "閉店時間は開店時間より後にしてください。"
     },
     "artistForm": {
         "title": "新規出演者登録",

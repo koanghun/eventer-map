@@ -33,7 +33,7 @@ import VenueFormPane from './VenueFormPane';
 import { RelatedLinksInput } from '../common/RelatedLinksInput';
 import { useSessionStorageSync } from '../../hooks/useSessionStorageSync';
 import { useClickOutside } from '../../hooks/useClickOutside';
-import type { Artist, ArtistSummary, Event, EventInput, EventSummary, Venue, VenueSummary } from '../../api/generated/model';
+import type { Artist, ArtistSummary, Event, EventInput, EventSummary, EventType, Venue, VenueSummary } from '../../api/generated/model';
 
 const EVENT_FORM_DRAFT_KEY = 'eventer_map_event_form_draft';
 
@@ -53,7 +53,9 @@ function toLocalTimeStr(iso?: string): string {
 
 interface EventFormDraft {
     title: string;
+    eventType: EventType;
     date: string;
+    endDate: string;
     doorsOpen: string;
     startTime: string;
     endTime: string;
@@ -95,7 +97,9 @@ function buildInitialFormState(
         const draft = loadEventFormDraft();
         return {
             title: draft?.title ?? '',
+            eventType: draft?.eventType === 'PERIOD' ? 'PERIOD' : 'SINGLE',
             date: draft?.date || initialDate || '',
+            endDate: draft?.endDate ?? '',
             doorsOpen: draft?.doorsOpen ?? '',
             startTime: draft?.startTime ?? '',
             endTime: draft?.endTime ?? '',
@@ -146,7 +150,9 @@ function buildInitialFormState(
 
     return {
         title: eventDetail?.title ?? editingEvent?.title ?? '',
+        eventType: (eventDetail?.eventType ?? editingEvent?.eventType) === 'PERIOD' ? 'PERIOD' : 'SINGLE',
         date: detailDate || summaryDate || initialDate || '',
+        endDate: eventDetail?.endDate ?? editingEvent?.endDate ?? '',
         doorsOpen: toLocalTimeStr(timeSource?.openingTime),
         startTime: toLocalTimeStr(timeSource?.startTime),
         endTime: toLocalTimeStr(timeSource?.endTime),
@@ -162,7 +168,9 @@ function buildEventModificationProposedData(params: {
     editingEvent: EventSummary & Partial<Event>;
     eventDetail?: Event;
     title: string;
+    isPeriod: boolean;
     date: string;
+    endDate: string;
     doorsOpen: string;
     startTime: string;
     endTime: string;
@@ -177,7 +185,9 @@ function buildEventModificationProposedData(params: {
         editingEvent,
         eventDetail,
         title,
+        isPeriod,
         date,
+        endDate,
         doorsOpen,
         startTime,
         endTime,
@@ -204,9 +214,15 @@ function buildEventModificationProposedData(params: {
         proposedData.date = date;
     }
 
-    const origDoorsOpen = toLocalTimeStr(orig?.openingTime);
-    if (doorsOpen !== origDoorsOpen) {
-        proposedData.openingTime = doorsOpen;
+    if (isPeriod) {
+        if (endDate !== (orig?.endDate ?? '')) {
+            proposedData.endDate = endDate;
+        }
+    } else {
+        const origDoorsOpen = toLocalTimeStr(orig?.openingTime);
+        if (doorsOpen !== origDoorsOpen) {
+            proposedData.openingTime = doorsOpen;
+        }
     }
 
     const origStartTime = toLocalTimeStr(orig?.startTime);
@@ -332,7 +348,10 @@ function EventFormPaneContent({
 
     // Form fields (initialized from editingEvent/eventDetail in edit mode, or browser sessionStorage draft in create mode)
     const [title, setTitle] = useState(initialState.title);
+    const [eventType, setEventType] = useState<EventType>(initialState.eventType);
     const [date, setDate] = useState(initialState.date);
+    const [endDate, setEndDate] = useState(initialState.endDate);
+    const isPeriod = eventType === 'PERIOD';
     const [doorsOpen, setDoorsOpen] = useState(initialState.doorsOpen);
     const [startTime, setStartTime] = useState(initialState.startTime);
     const [endTime, setEndTime] = useState(initialState.endTime);
@@ -373,7 +392,9 @@ function EventFormPaneContent({
         ? null
         : JSON.stringify({
             title,
+            eventType,
             date,
+            endDate,
             doorsOpen,
             startTime,
             endTime,
@@ -677,11 +698,21 @@ function EventFormPaneContent({
             return;
         }
 
+        if (isPeriod && (!endDate || endDate < date)) {
+            toast.error(t('event.periodInvalidRange', 'End date must be on or after the start date.'));
+            return;
+        }
+
         const toDateTime = (time: string) => new Date(`${date}T${time}:00`).toISOString();
-        const openingDateObj = doorsOpen ? new Date(`${date}T${doorsOpen}:00`) : null;
+        const openingDateObj = !isPeriod && doorsOpen ? new Date(`${date}T${doorsOpen}:00`) : null;
         const startDateObj = startTime ? new Date(`${date}T${startTime}:00`) : null;
-        const endDateObj = endTime ? new Date(`${date}T${endTime}:00`) : null;
-        if (endDateObj) {
+        const endDateObj = endTime ? new Date(`${isPeriod ? endDate : date}T${endTime}:00`) : null;
+        if (isPeriod) {
+            if (startDateObj && endDateObj && endDateObj <= startDateObj) {
+                toast.error(t('event.periodInvalidHours', 'Closing time must be after opening time.'));
+                return;
+            }
+        } else if (endDateObj) {
             if (startDateObj && endDateObj < startDateObj) {
                 endDateObj.setDate(endDateObj.getDate() + 1);
             } else if (!startDateObj && openingDateObj && endDateObj < openingDateObj) {
@@ -693,9 +724,11 @@ function EventFormPaneContent({
         const payload: EventInput = {
             title: title.trim(),
             venueId,
+            eventType,
             date,
+            endDate: isPeriod ? endDate : undefined,
             artistIds: artistIds.length > 0 ? artistIds : undefined,
-            openingTime: doorsOpen ? toDateTime(doorsOpen) : undefined,
+            openingTime: openingDateObj ? toDateTime(doorsOpen) : undefined,
             startTime: startDateObj ? startDateObj.toISOString() : undefined,
             endTime: endDateObj ? endDateObj.toISOString() : undefined,
             relatedLinks: links.filter((l) => l.trim() !== ''),
@@ -715,7 +748,9 @@ function EventFormPaneContent({
                 editingEvent,
                 eventDetail,
                 title,
+                isPeriod,
                 date,
+                endDate,
                 doorsOpen,
                 startTime,
                 endTime,
@@ -893,12 +928,36 @@ function EventFormPaneContent({
                     {/* Event Form */}
                     <div className="flex flex-col gap-3">
                         <div className="space-y-1">
+                            <Label className="text-xs font-bold text-muted-foreground">{t('event.fields.eventType', 'Event Type')}</Label>
+                            <div role="radiogroup" aria-label={t('event.fields.eventType', 'Event Type')} className="grid grid-cols-2 gap-2">
+                                {(['SINGLE', 'PERIOD'] as const).map((type) => (
+                                    <Button
+                                        key={type}
+                                        type="button"
+                                        role="radio"
+                                        aria-checked={eventType === type}
+                                        variant={eventType === type ? 'default' : 'outline'}
+                                        className="h-8 text-xs"
+                                        onClick={() => setEventType(type)}
+                                        disabled={isPending || isEditMode}
+                                    >
+                                        {type === 'SINGLE'
+                                            ? t('event.fields.eventTypeSingle', 'Single (Live, etc.)')
+                                            : t('event.fields.eventTypePeriod', 'Period (Exhibition, Pop-up, etc.)')}
+                                    </Button>
+                                ))}
+                            </div>
+                        </div>
+
+                        <div className="space-y-1">
                             <Label htmlFor="title" className="text-xs font-bold text-muted-foreground">{t('event.fields.title', 'Title')}</Label>
                             <Input id="title" value={title} onChange={(e) => setTitle(e.target.value)} placeholder={t('event.fields.titlePlaceholder', 'Event Title')} className="h-8 text-xs bg-background border-input" disabled={isPending} />
                         </div>
 
                         <div className="space-y-1">
-                            <Label htmlFor="date" className="text-xs font-bold text-muted-foreground">{t('event.fields.date', 'Date')}</Label>
+                            <Label htmlFor="date" className="text-xs font-bold text-muted-foreground">
+                                {isPeriod ? t('event.fields.startDate', 'Start Date') : t('event.fields.date', 'Date')}
+                            </Label>
                             <Popover>
                                 <PopoverTrigger asChild>
                                     <Button
@@ -926,17 +985,56 @@ function EventFormPaneContent({
                             </Popover>
                         </div>
 
-                        <div className="grid grid-cols-3 gap-2">
-                            <div className="space-y-1 min-w-0">
-                                <Label htmlFor="doorsOpen" className="block truncate text-xs font-bold text-muted-foreground">{t('event.fields.doorsOpen', 'Doors Open')}</Label>
-                                <Input type="time" id="doorsOpen" value={doorsOpen} onChange={(e) => setDoorsOpen(e.target.value)} className="h-8 text-xs px-2 bg-background border-input" disabled={isPending} />
+                        {isPeriod && (
+                            <div className="space-y-1">
+                                <Label htmlFor="endDate" className="text-xs font-bold text-muted-foreground">{t('event.fields.endDate', 'End Date')}</Label>
+                                <Popover>
+                                    <PopoverTrigger asChild>
+                                        <Button
+                                            id="endDate"
+                                            variant={"outline"}
+                                            className={cn(
+                                                "w-full min-w-0 justify-start text-left font-normal h-8 text-xs bg-background border-input",
+                                                !endDate && "text-muted-foreground"
+                                            )}
+                                            disabled={isPending}
+                                        >
+                                            <CalendarIcon className="mr-2 h-3.5 w-3.5 shrink-0" />
+                                            <span className="truncate">
+                                                {endDate ? format(parseISO(endDate), 'yyyy-MM-dd') : t('event.fields.endDate', 'End Date')}
+                                            </span>
+                                        </Button>
+                                    </PopoverTrigger>
+                                    <PopoverContent className="w-auto p-0 bg-card border-border" align="start">
+                                        <Calendar
+                                            mode="single"
+                                            selected={endDate ? parseISO(endDate) : undefined}
+                                            defaultMonth={endDate ? parseISO(endDate) : date ? parseISO(date) : undefined}
+                                            disabled={date ? { before: parseISO(date) } : undefined}
+                                            onSelect={(d: any) => setEndDate(d ? format(d, 'yyyy-MM-dd') : '')}
+                                        />
+                                    </PopoverContent>
+                                </Popover>
                             </div>
+                        )}
+
+                        <div className={cn("grid gap-2", isPeriod ? "grid-cols-2" : "grid-cols-3")}>
+                            {!isPeriod && (
+                                <div className="space-y-1 min-w-0">
+                                    <Label htmlFor="doorsOpen" className="block truncate text-xs font-bold text-muted-foreground">{t('event.fields.doorsOpen', 'Doors Open')}</Label>
+                                    <Input type="time" id="doorsOpen" value={doorsOpen} onChange={(e) => setDoorsOpen(e.target.value)} className="h-8 text-xs px-2 bg-background border-input" disabled={isPending} />
+                                </div>
+                            )}
                             <div className="space-y-1 min-w-0">
-                                <Label htmlFor="startTime" className="block truncate text-xs font-bold text-muted-foreground">{t('event.fields.startTime', 'Start Time')}</Label>
+                                <Label htmlFor="startTime" className="block truncate text-xs font-bold text-muted-foreground">
+                                    {isPeriod ? t('event.fields.openTime', 'Opening Time') : t('event.fields.startTime', 'Start Time')}
+                                </Label>
                                 <Input type="time" id="startTime" value={startTime} onChange={(e) => setStartTime(e.target.value)} className="h-8 text-xs px-2 bg-background border-input" disabled={isPending} />
                             </div>
                             <div className="space-y-1 min-w-0">
-                                <Label htmlFor="endTime" className="block truncate text-xs font-bold text-muted-foreground">{t('event.fields.endTime', 'End Time')}</Label>
+                                <Label htmlFor="endTime" className="block truncate text-xs font-bold text-muted-foreground">
+                                    {isPeriod ? t('event.fields.closeTime', 'Closing Time') : t('event.fields.endTime', 'End Time')}
+                                </Label>
                                 <Input type="time" id="endTime" value={endTime} onChange={(e) => setEndTime(e.target.value)} className="h-8 text-xs px-2 bg-background border-input" disabled={isPending} />
                             </div>
                         </div>
