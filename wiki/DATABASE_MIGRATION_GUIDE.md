@@ -10,7 +10,15 @@ Eventer Map 백엔드는 Go 생태계의 표준 도구인 [`golang-migrate/migra
 
 ## 1. 🚀 Makefile을 통한 간편 실행 (권장)
 
-`backend/Makefile`에 마이그레이션 명령어가 정의되어 있어 별도의 전역 바이너리 설치 없이도 `backend/.env`의 `DATABASE_URL`을 읽어 바로 실행할 수 있습니다.
+`backend/Makefile`에 마이그레이션 명령어가 정의되어 있어 별도의 전역 바이너리 설치 없이도 `backend/.env`의 `DATABASE_URL`을 읽어 바로 실행할 수 있습니다. `migrateup`/`migratedown`은 실행 전에 암호화된 `pre-migrate` 스냅샷을 S3에 올리며, 스냅샷이 실패하면 마이그레이션을 시작하지 않습니다 (개발 PC 준비: [AWS_DEPLOYMENT_GUIDE.md §4.5 "마이그레이션 전 스냅샷"](./AWS_DEPLOYMENT_GUIDE.md)).
+
+> [!IMPORTANT]
+> **운영 DB 순서: 마이그레이션 → 배포.** sqlc가 생성하는 쿼리는 컬럼을 명시적으로 나열하므로, 새 컬럼을 읽는 백엔드가 마이그레이션보다 먼저 배포되면 해당 테이블 조회가 전부 실패합니다.
+>
+> 1. `make migrateversion` — `DATABASE_URL`이 운영 DB를 가리키고 버전이 새 마이그레이션 직전인지 확인
+> 2. `make migrateup` — 로그에 `backup OK`와 `uploaded s3://.../pre-migrate/...` 경로가 찍히고 에러 없이 끝나는지 확인 (경로는 복구용으로 기록)
+> 3. `make migrateversion` — 새 번호이고 `dirty`가 아닌지 확인
+> 4. 푸시 → `main` PR → 머지(배포)
 
 ```bash
 cd backend
