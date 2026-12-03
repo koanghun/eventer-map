@@ -447,7 +447,17 @@ PG_CONTAINER=eventer-postgres /volume2/scripts/pg-backup.sh restore \
 `restore`는 대상의 기존 객체를 DROP 후 재생성하며(단일 트랜잭션), 대화형으로 `restore` 입력을 요구합니다(비대화형은 `--yes` 필수).
 
 #### 마이그레이션 전 스냅샷 (개발 PC)
-`make migrateup`/`migratedown`은 먼저 `pre-migrate/` 스냅샷을 찍습니다. 개발 PC에 서버 메이저 이상의 `pg_dump`, `age`, `scripts/pg-backup.env`(`BACKUP_BUCKET`, `AGE_RECIPIENTS`)가 필요합니다. 준비 전이거나 긴급 시에만 `SKIP_DB_SNAPSHOT=1 make migrateup` — 이 경우 직전에 NAS에서 `pg-backup.sh backup`을 수동 실행합니다.
+`make migrateup`/`migratedown`은 먼저 `pre-migrate/` 스냅샷을 찍고, 성공해야만 마이그레이션을 실행합니다. 스냅샷은 마이그레이션과 같은 `DATABASE_URL`(`backend/.env`)을 덤프합니다.
+
+개발 PC 1회 준비 (Ubuntu):
+```bash
+sudo apt install -y age postgresql-common
+sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y   # PGDG 저장소 (기본 저장소는 16까지)
+sudo apt install -y postgresql-client-18                            # 서버 메이저(18) 이상
+```
+개발 PC의 `scripts/pg-backup.env`(gitignored)는 **PC용**으로 둡니다: `PG_CONTAINER`·`AGE_BIN`·`BACKUP_WORK_DIR` 등 NAS 전용 값은 비우고(네이티브 `pg_dump`가 `DATABASE_URL`로 접속), `BACKUP_BUCKET`·`AGE_RECIPIENTS`·`AWS_REGION`은 NAS와 같은 값, S3 업로드 자격 증명은 NAS의 PutObject 전용 키 또는 PC의 AWS CLI 프로필을 씁니다. NAS 설정 파일을 그대로 복사하면 `age not found`로 실패합니다.
+
+`SKIP_DB_SNAPSHOT=1`은 PC 스냅샷이 불가능한 긴급 상황 전용 우회입니다. 이 경우 직전에 NAS에서 `pg-backup.sh backup --kind pre-migrate`를 실행해 `backup OK`를 확인합니다.
 
 ### 4.6. DB 전송 암호화 (SSL)
 - 서버: `ssl=on`(`ALTER SYSTEM`, `postgresql.auto.conf`), 자체 서명 인증서 `data/18/docker/server.crt|key`(CN=NAS DDNS, 10년, 키는 999:999 600).
