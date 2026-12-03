@@ -61,6 +61,8 @@ DB의 스키마 변경 사항은 `backend/db/migration/` 폴더 안의 `.sql` �
 | `000024` | `000024_add_mixed_artist_gender` | `artists.gender` 제약조건에 `MIXED`(혼성) 추가. `MIXED` 행이 있으면 롤백(down)은 의도적으로 실패 |
 | `000026` | `000026_add_ultra_orange` | UO(울트라 오렌지): `users_tokens_check` 제거(회수 시 음수 잔액 허용), `events.ultra_orange_count`(`INTEGER ≥ 0`)·`events.ultra_orange_expires_at` 추가, 부분 인덱스 `idx_events_ultra_orange_expires_at` 생성. 롤백(down) 시 음수 잔액을 0으로 보정한 뒤 제약조건 복원 |
 | `000027` | `000027_add_event_type` | `events.event_type`(`VARCHAR NOT NULL DEFAULT 'SINGLE'`, `CHECK IN ('SINGLE','PERIOD')`) 추가. 기존 행은 모두 `SINGLE`. 롤백(down) 시 컬럼 제거 |
+| `000028` | `000028_add_user_token_version` | `users.token_version`(`INTEGER NOT NULL DEFAULT 0`) 추가: Refresh Token 서버측 무효화(로그아웃·비밀번호 변경). 롤백(down) 시 컬럼 제거 |
+| `000029` | `000029_backfill_google_email_nicknames` | 이메일이 그대로 닉네임이던 Google 가입 계정의 `display_name`을 `user_xxxxxxxx`로 일괄 변경(이메일 공개 방지). 롤백(down)은 의도적으로 no-op (이메일 재노출 방지) |
 
 ### 새 마이그레이션 파일 생성 명령어
 ```bash

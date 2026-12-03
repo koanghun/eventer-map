@@ -56,6 +56,7 @@ erDiagram
         BOOLEAN is_banned
         BOOLEAN is_email_verified
         VARCHAR role
+        INTEGER token_version
         TIMESTAMPTZ last_artist_feed_checked_at
         TIMESTAMPTZ created_at
         TIMESTAMPTZ updated_at
@@ -147,6 +148,7 @@ erDiagram
 | `role` | `VARCHAR` | `NOT NULL` (`000008`) | `'USER'` | 권한 (`USER`, `ADMIN`) |
 | `experience` | `INTEGER` | `NOT NULL`, `CHECK (>= 0)` (`000023`) | `0` | 누적 경험치 (소모 불가, 레벨 산정 기준) |
 | `tokens` | `INTEGER` | `NOT NULL` (`000023`, `000026`에서 `CHECK (>= 0)` 제거) | `0` | 보유 UO(울트라 오렌지, 소모 가능). 이미 소모한 양을 회수하면 음수(빚)가 될 수 있으며 API·화면에도 음수 그대로 표시 |
+| `token_version` | `INTEGER` | `NOT NULL` (`000028`) | `0` | Refresh Token의 `tv` 클레임과 비교하는 세션 버전. 로그아웃·비밀번호 변경 시 `+1`되어 해당 유저의 모든 Refresh Token이 무효화됨 (`tv`가 없는 기존 토큰은 `0`으로 간주) |
 | `created_at` | `TIMESTAMPTZ` | `NOT NULL` | `NOW()` | 가입 시각 |
 | `updated_at` | `TIMESTAMPTZ` | `NOT NULL` | `NOW()` | 프로필/비밀번호 수정 시각 |
 

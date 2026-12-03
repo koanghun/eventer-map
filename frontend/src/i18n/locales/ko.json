@@ -120,6 +120,7 @@
         "loginFailed": "로그인에 실패했습니다.",
         "loginSuccess": "로그인되었습니다.",
         "logoutSuccess": "로그아웃되었습니다.",
+        "sessionExpired": "로그인 세션이 만료되었습니다. 다시 로그인해 주세요.",
         "googleLoginSuccess": "구글 로그인 성공!",
         "xLoginSuccess": "X 계정으로 로그인되었습니다.",
         "xAuthFailed": "X 인증에 실패했습니다.",

@@ -52,7 +52,9 @@ sequenceDiagram
 
 **2. 자체 JWT 토큰 설계 (`auth_service.go`)**
 - `Access Token`: 유효기간 **1시간 (`TokenExp`)**. JSON 바디로 전달되어 프론트엔드 메모리(`src/lib/axios.ts`)에만 보관되며 매 보호된 API 요청의 `Authorization: Bearer` 헤더로 검증됩니다.
-- `Refresh Token`: 유효기간 **7일 (`RefreshExp`)**. Stateless HS256 JWT(`type="refresh"`)를 **`HttpOnly` 쿠키**에 저장하며, `POST /auth/refresh` 시 재발급되고 `POST /auth/logout` 및 `DELETE /users/me` 시 쿠키를 즉시 만료(`MaxAge = -1`)시킵니다. (로그아웃/탈퇴 시 프론트엔드 `AuthContext`에서도 `/users/me*` 및 개인화 `GET /events` 캐시를 함께 비웁니다.)
+- `Refresh Token`: 유효기간 **7일 (`RefreshExp`)**. HS256 JWT(`type="refresh"`, `tv` = `users.token_version`)를 **`HttpOnly` 쿠키**에 저장하며, `POST /auth/refresh` 시 재발급되고 `POST /auth/logout` 및 `DELETE /users/me` 시 쿠키를 즉시 만료(`MaxAge = -1`)시킵니다. (로그아웃/탈퇴 시 프론트엔드 `AuthContext`에서도 `/users/me*` 및 개인화 `GET /events` 캐시를 함께 비웁니다.)
+- **서버측 무효화**: 갱신 시 유저 존재 여부와 `tv == users.token_version`을 확인합니다. 로그아웃·비밀번호 변경은 `token_version`을 올려 해당 계정의 모든 기기 Refresh Token을 무효화합니다(비밀번호 변경 시 현재 기기에는 새 쿠키 발급). 탈퇴한 유저의 토큰은 유저 조회 실패로 거부됩니다. `tv`가 없는 기존 토큰은 `0`으로 간주합니다.
+- **프론트엔드 자동 갱신 (`src/lib/axios.ts`)**: `Authorization`을 실은 요청이 `401`이면 `POST /auth/refresh`를 단일 비행(single-flight)으로 한 번 호출하고 새 토큰으로 원 요청을 재시도합니다. 갱신이 `401`이면 `AuthContext.clearPrivateClientState()` 후 세션 만료 안내를 띄우고, `5xx`·네트워크 오류면 세션을 유지합니다. `/auth/*` 요청은 대상에서 제외됩니다.
 
 **3. 표준 라이브러리(`net/http`) 기반 미들웨어**
 보호된 엔드포인트(예: 프로필 조회, 마커 생성 등)에 접근할 때 토큰을 검사할 수 있도록, Go의 표준 `http.Handler`를 감싸는 미들웨어(Middleware) 패턴을 작성해야 합니다.
@@ -120,7 +122,7 @@ sequenceDiagram
 | **클라이언트 시크릿** | 사용 안 함 | **서버 전용** (`X_CLIENT_SECRET`, 브라우저 미노출) |
 | **상태 저장소** | 라이브러리 내부 상태 처리 | **DynamoDB (`OAuthStatesTable`, TTL 10분)** / 로컬 인메모리 폴백 |
 | **이메일 수집** | 필수 수집 | **이메일 없이 가입·연동 가능** (`email = NULL`, `X_REQUEST_EMAIL=true` 시 선택 수집) |
-| **닉네임 초기화** | 이메일 주소 기반 | X `@username` 기반 2~30자 유니크 닉네임 자동 생성 (충돌 시 `_<4hex>`) |
+| **닉네임 초기화** | `user_<4hex>` 랜덤 닉네임 (이메일 비공개, 기존 이메일 닉네임은 `000029`에서 백필) | X `@username` 기반 2~30자 유니크 닉네임 자동 생성 (충돌 시 `_<4hex>`) |
 | **브라우저 창 방식** | `@react-oauth/google` 팝업 | 같은 탭 풀페이지 리다이렉트 (`sessionStorage` 임시 상태) |
 
 ### 🛡️ 회원가입 · 로그인 · 계정 연동 · 탈퇴 보안 정책

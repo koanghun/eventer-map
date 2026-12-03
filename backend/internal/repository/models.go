@@ -143,6 +143,7 @@ type User struct {
 	XUsername               sql.NullString
 	Experience              int32
 	Tokens                  int32
+	TokenVersion            int32
 }
 
 type UserArtistFollow struct {

@@ -68,6 +68,16 @@ func (f *fakeAuthRepo) GetUserByID(_ context.Context, id uuid.UUID) (repository.
 	return u, nil
 }
 
+func (f *fakeAuthRepo) IncrementUserTokenVersion(_ context.Context, id uuid.UUID) error {
+	u, ok := f.usersByID[id]
+	if !ok {
+		return sql.ErrNoRows
+	}
+	u.TokenVersion++
+	f.seed(u)
+	return nil
+}
+
 func (f *fakeAuthRepo) GetUserByEmail(_ context.Context, email sql.NullString) (repository.User, error) {
 	if !email.Valid {
 		return repository.User{}, sql.ErrNoRows
@@ -223,6 +233,7 @@ func (f *fakeUserRepo) UpdateUserPassword(_ context.Context, arg repository.Upda
 		return sql.ErrNoRows
 	}
 	u.PasswordHash = arg.PasswordHash
+	u.TokenVersion++
 	f.users[arg.ID] = u
 	return nil
 }
@@ -676,6 +687,102 @@ func TestGoogleTokenVerification_FailureModes(t *testing.T) {
 		err := verifyGoogleAccessTokenAudience(context.Background(), "tok")
 		if !errors.Is(err, ErrGoogleUpstream) {
 			t.Fatalf("err = %v, want ErrGoogleUpstream", err)
+		}
+	})
+}
+
+func TestGoogleLogin_NewUserNicknameDoesNotExposeEmail(t *testing.T) {
+	t.Setenv("ENV", "production")
+	t.Setenv("AWS_LAMBDA_FUNCTION_NAME", "")
+	t.Setenv("GOOGLE_CLIENT_ID", "my-id")
+	stubGoogle(t, `{"aud":"my-id"}`)
+
+	repo := newFakeAuthRepo()
+	repo.seed(repository.User{ID: uuid.New(), DisplayName: "user"})
+	repo.failNextCreate = true // a nickname race must retry, not fail the signup
+	svc := NewAuthServiceWithXOAuth(repo, mailer.NewFromEnv(), nil, nil)
+
+	if _, err := svc.GoogleLogin(context.Background(), "tok", true); err != nil {
+		t.Fatalf("GoogleLogin failed: %v", err)
+	}
+	created, err := repo.GetUserByGoogleID(context.Background(), sql.NullString{String: "g-1", Valid: true})
+	if err != nil {
+		t.Fatalf("expected created user: %v", err)
+	}
+	if strings.Contains(created.DisplayName, "a@b.com") || strings.Contains(created.DisplayName, "@") {
+		t.Fatalf("display name exposes email: %q", created.DisplayName)
+	}
+	if !strings.HasPrefix(created.DisplayName, "user_") {
+		t.Fatalf("expected generated user_ nickname, got %q", created.DisplayName)
+	}
+	if created.Email.String != "a@b.com" {
+		t.Fatalf("email = %q, want a@b.com", created.Email.String)
+	}
+}
+
+func TestRefreshTokenRevocation(t *testing.T) {
+	ctx := context.Background()
+	repo := newFakeAuthRepo()
+	user := repository.User{ID: uuid.New(), DisplayName: "rt_user"}
+	repo.seed(user)
+	svc := NewAuthServiceWithXOAuth(repo, mailer.NewMockMailer(), nil, nil)
+
+	tokens, err := svc.IssueTokens(ctx, user.ID)
+	if err != nil {
+		t.Fatalf("IssueTokens failed: %v", err)
+	}
+	if _, err := svc.Refresh(ctx, tokens.RefreshToken); err != nil {
+		t.Fatalf("Refresh with current token failed: %v", err)
+	}
+
+	t.Run("legacy token without version stays valid at version 0", func(t *testing.T) {
+		legacy, err := jwt.NewWithClaims(jwt.SigningMethodHS256, jwt.MapClaims{
+			"user_id": user.ID.String(),
+			"type":    "refresh",
+			"exp":     time.Now().Add(time.Hour).Unix(),
+		}).SignedString(GetJWTSecret())
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := svc.Refresh(ctx, legacy); err != nil {
+			t.Fatalf("legacy Refresh failed: %v", err)
+		}
+	})
+
+	t.Run("logout revokes the token and ignores revoked ones", func(t *testing.T) {
+		if err := svc.Logout(ctx, tokens.RefreshToken); err != nil {
+			t.Fatalf("Logout failed: %v", err)
+		}
+		if _, err := svc.Refresh(ctx, tokens.RefreshToken); !errors.Is(err, ErrInvalidRefreshToken) {
+			t.Fatalf("Refresh after logout = %v, want ErrInvalidRefreshToken", err)
+		}
+		// A revoked token must not be able to bump the version again.
+		if err := svc.Logout(ctx, tokens.RefreshToken); err != nil {
+			t.Fatalf("Logout with revoked token = %v, want nil", err)
+		}
+		if got := repo.usersByID[user.ID].TokenVersion; got != 1 {
+			t.Fatalf("token version = %d, want 1", got)
+		}
+	})
+
+	t.Run("fresh tokens carry the new version", func(t *testing.T) {
+		fresh, err := svc.IssueTokens(ctx, user.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := svc.Refresh(ctx, fresh.RefreshToken); err != nil {
+			t.Fatalf("Refresh with reissued token failed: %v", err)
+		}
+	})
+
+	t.Run("deleted user cannot refresh", func(t *testing.T) {
+		fresh, err := svc.IssueTokens(ctx, user.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		delete(repo.usersByID, user.ID)
+		if _, err := svc.Refresh(ctx, fresh.RefreshToken); !errors.Is(err, ErrInvalidRefreshToken) {
+			t.Fatalf("Refresh for deleted user = %v, want ErrInvalidRefreshToken", err)
 		}
 	})
 }

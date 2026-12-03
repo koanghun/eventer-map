@@ -58,6 +58,7 @@ type authRepository interface {
 	GetVerificationTokenByEmail(ctx context.Context, email string) (repository.VerificationToken, error)
 	IncrementVerificationAttempts(ctx context.Context, email string) (int32, error)
 	DeleteVerificationToken(ctx context.Context, email string) error
+	IncrementUserTokenVersion(ctx context.Context, id uuid.UUID) error
 }
 
 type xOAuthProvider interface {
@@ -92,10 +93,11 @@ var (
 
 // Custom errors
 var (
-	ErrUserExists      = errors.New("user already exists")
-	ErrNicknameExists  = errors.New("nickname already exists")
-	ErrInvalidLogin    = errors.New("invalid email or password")
-	ErrInvalidPassword = errors.New("password must be at least 8 characters and contain both letters and numbers")
+	ErrUserExists          = errors.New("user already exists")
+	ErrNicknameExists      = errors.New("nickname already exists")
+	ErrInvalidLogin        = errors.New("invalid email or password")
+	ErrInvalidRefreshToken = errors.New("invalid or expired refresh token")
+	ErrInvalidPassword     = errors.New("password must be at least 8 characters and contain both letters and numbers")
 
 	ErrEmailNotVerified  = errors.New("email not verified")
 	ErrAlreadyVerified   = errors.New("email already verified")
@@ -133,7 +135,8 @@ type TokenResponse struct {
 	RefreshToken string `json:"-"` // Not exposed in JSON, only used for setting cookie
 }
 
-func (s *AuthService) generateTokens(userID string) (*TokenResponse, error) {
+func (s *AuthService) generateTokens(user repository.User) (*TokenResponse, error) {
+	userID := user.ID.String()
 	// Access Token
 	token := jwt.NewWithClaims(jwt.SigningMethodHS256, jwt.MapClaims{
 		"user_id": userID,
@@ -149,6 +152,7 @@ func (s *AuthService) generateTokens(userID string) (*TokenResponse, error) {
 	rt := jwt.NewWithClaims(jwt.SigningMethodHS256, jwt.MapClaims{
 		"user_id": userID,
 		"type":    "refresh",
+		"tv":      user.TokenVersion,
 		"exp":     time.Now().Add(RefreshExp).Unix(),
 	})
 	refreshToken, err := rt.SignedString(GetJWTSecret())
@@ -208,10 +212,18 @@ func (s *AuthService) ResendVerificationCode(ctx context.Context, email string, 
 	return s.issueVerificationCode(ctx, email, lang)
 }
 
-func (s *AuthService) Signup(ctx context.Context, email, displayName, password string, lang string) error {
-	// 1. Validate password complexity (at least 8 chars, letters + numbers)
+// validatePassword requires at least 8 characters with both letters and numbers.
+func validatePassword(password string) error {
 	if len(password) < 8 || !passwordLetterRe.MatchString(password) || !passwordNumberRe.MatchString(password) {
 		return ErrInvalidPassword
+	}
+	return nil
+}
+
+func (s *AuthService) Signup(ctx context.Context, email, displayName, password string, lang string) error {
+	// 1. Validate password complexity
+	if err := validatePassword(password); err != nil {
+		return err
 	}
 
 	// 2. Check if user email exists
@@ -306,7 +318,7 @@ func (s *AuthService) VerifyEmail(ctx context.Context, email, code string) (*Tok
 		return nil, err
 	}
 
-	return s.generateTokens(user.ID.String())
+	return s.generateTokens(user)
 }
 
 func (s *AuthService) Login(ctx context.Context, email, password string) (*TokenResponse, error) {
@@ -331,37 +343,77 @@ func (s *AuthService) Login(ctx context.Context, email, password string) (*Token
 		return nil, ErrEmailNotVerified
 	}
 
-	return s.generateTokens(user.ID.String())
+	return s.generateTokens(user)
 }
 
-func (s *AuthService) Refresh(ctx context.Context, refreshToken string) (*TokenResponse, error) {
+// validateRefreshToken returns the token's user while its token version is still current.
+func (s *AuthService) validateRefreshToken(ctx context.Context, refreshToken string) (repository.User, error) {
 	token, err := jwt.Parse(refreshToken, func(token *jwt.Token) (interface{}, error) {
 		if _, ok := token.Method.(*jwt.SigningMethodHMAC); !ok {
 			return nil, errors.New("unexpected signing method")
 		}
 		return GetJWTSecret(), nil
 	})
-
 	if err != nil || !token.Valid {
-		return nil, errors.New("invalid refresh token")
+		return repository.User{}, ErrInvalidRefreshToken
 	}
 
 	claims, ok := token.Claims.(jwt.MapClaims)
 	if !ok {
-		return nil, errors.New("invalid token claims")
+		return repository.User{}, ErrInvalidRefreshToken
+	}
+	if tokenType, _ := claims["type"].(string); tokenType != "refresh" {
+		return repository.User{}, ErrInvalidRefreshToken
+	}
+	userIDStr, _ := claims["user_id"].(string)
+	userID, err := uuid.Parse(userIDStr)
+	if err != nil {
+		return repository.User{}, ErrInvalidRefreshToken
 	}
 
-	tokenType, ok := claims["type"].(string)
-	if !ok || tokenType != "refresh" {
-		return nil, errors.New("invalid token type")
+	user, err := s.repo.GetUserByID(ctx, userID)
+	if errors.Is(err, sql.ErrNoRows) {
+		return repository.User{}, ErrInvalidRefreshToken
+	}
+	if err != nil {
+		return repository.User{}, err
 	}
 
-	userID, ok := claims["user_id"].(string)
-	if !ok {
-		return nil, errors.New("missing user_id in token")
+	// Tokens issued before token versioning carry no "tv" and count as version 0.
+	tokenVersion, _ := claims["tv"].(float64)
+	if int32(tokenVersion) != user.TokenVersion {
+		return repository.User{}, ErrInvalidRefreshToken
 	}
+	return user, nil
+}
 
-	return s.generateTokens(userID)
+func (s *AuthService) Refresh(ctx context.Context, refreshToken string) (*TokenResponse, error) {
+	user, err := s.validateRefreshToken(ctx, refreshToken)
+	if err != nil {
+		return nil, err
+	}
+	return s.generateTokens(user)
+}
+
+// Logout revokes every refresh token of the user when the given one is still valid.
+func (s *AuthService) Logout(ctx context.Context, refreshToken string) error {
+	user, err := s.validateRefreshToken(ctx, refreshToken)
+	if errors.Is(err, ErrInvalidRefreshToken) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	return s.repo.IncrementUserTokenVersion(ctx, user.ID)
+}
+
+// IssueTokens returns fresh tokens for the user's current token version.
+func (s *AuthService) IssueTokens(ctx context.Context, userID uuid.UUID) (*TokenResponse, error) {
+	user, err := s.repo.GetUserByID(ctx, userID)
+	if err != nil {
+		return nil, err
+	}
+	return s.generateTokens(user)
 }
 
 func (s *AuthService) GetUserByID(ctx context.Context, id uuid.UUID) (*repository.User, error) {
@@ -371,6 +423,8 @@ func (s *AuthService) GetUserByID(ctx context.Context, id uuid.UUID) (*repositor
 	}
 	return &user, nil
 }
+
+const googleBaseNickname = "user"
 
 var (
 	googleTokenInfoURL = "https://oauth2.googleapis.com/tokeninfo"
@@ -566,7 +620,7 @@ func (s *AuthService) GoogleLogin(ctx context.Context, token string, isAccessTok
 		if user.IsBanned {
 			return nil, ErrUserBanned
 		}
-		return s.generateTokens(user.ID.String())
+		return s.generateTokens(user)
 	}
 
 	// Try to find by Email
@@ -576,10 +630,13 @@ func (s *AuthService) GoogleLogin(ctx context.Context, token string, isAccessTok
 		return nil, ErrGoogleEmailAlreadyRegistered
 	}
 
-	// Create new user
-	newUser, err := s.repo.CreateUser(ctx, repository.CreateUserParams{
+	// Nicknames are public, so never derive them from the email.
+	baseNickname, err := withRandomHexSuffix(googleBaseNickname)
+	if err != nil {
+		return nil, err
+	}
+	newUser, err := s.createUserWithUniqueNickname(ctx, baseNickname, repository.CreateUserParams{
 		Email:           sql.NullString{String: email, Valid: true},
-		DisplayName:     email, // Use email as default display name
 		PasswordHash:    sql.NullString{Valid: false},
 		GoogleID:        sql.NullString{String: googleID, Valid: true},
 		IsEmailVerified: true,
@@ -588,5 +645,5 @@ func (s *AuthService) GoogleLogin(ctx context.Context, token string, isAccessTok
 		return nil, err
 	}
 
-	return s.generateTokens(newUser.ID.String())
+	return s.generateTokens(newUser)
 }

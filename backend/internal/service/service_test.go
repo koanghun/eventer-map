@@ -131,12 +131,12 @@ func userStubRows(u repository.User) driver.Rows {
 		cols: []string{
 			"id", "email", "display_name", "password_hash", "google_id",
 			"is_banned", "created_at", "updated_at", "is_email_verified",
-			"last_artist_feed_checked_at", "role", "x_id", "x_username", "experience", "tokens",
+			"last_artist_feed_checked_at", "role", "x_id", "x_username", "experience", "tokens", "token_version",
 		},
 		data: [][]driver.Value{{
 			u.ID.String(), email, u.DisplayName, pw, googleID,
 			u.IsBanned, now, now, u.IsEmailVerified,
-			now, u.Role, xID, xUsername, int64(u.Experience), int64(u.Tokens),
+			now, u.Role, xID, xUsername, int64(u.Experience), int64(u.Tokens), int64(u.TokenVersion),
 		}},
 	}
 }
@@ -414,6 +414,11 @@ func TestUserServiceFollowBlockedAndUpdatePasswordSentinels(t *testing.T) {
 
 	if err := svc.UpdatePassword(ctx, userID, "WrongPass1", "NewPass123"); !errors.Is(err, ErrInvalidCurrentPassword) {
 		t.Fatalf("expected ErrInvalidCurrentPassword, got %v", err)
+	}
+	for _, weak := range []string{"", "short1", "onlyletters", "12345678"} {
+		if err := svc.UpdatePassword(ctx, userID, "Secret123", weak); !errors.Is(err, ErrInvalidPassword) {
+			t.Fatalf("UpdatePassword(%q) = %v, want ErrInvalidPassword", weak, err)
+		}
 	}
 	if err := svc.UpdatePassword(ctx, userID, "Secret123", "NewPass123"); err != nil {
 		t.Fatalf("expected UpdatePassword to succeed with matching password, got %v", err)

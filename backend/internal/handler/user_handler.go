@@ -501,9 +501,20 @@ func (s *Server) PutUsersMePassword(w http.ResponseWriter, r *http.Request) {
 			RespondError(w, http.StatusBadRequest, "Invalid current password")
 			return
 		}
+		if errors.Is(err, service.ErrInvalidPassword) {
+			RespondErrorCode(w, http.StatusBadRequest, "INVALID_PASSWORD", err.Error())
+			return
+		}
 		log.Printf("[PutUsersMePassword] UpdatePassword error (userID=%s): %v", userID, err)
 		RespondError(w, http.StatusInternalServerError, "Failed to update password")
 		return
+	}
+
+	// The password change revoked all refresh tokens; keep this device signed in.
+	if tokens, err := s.services.Auth.IssueTokens(r.Context(), userID); err != nil {
+		log.Printf("[PutUsersMePassword] IssueTokens error (userID=%s): %v", userID, err)
+	} else {
+		setRefreshTokenCookie(w, tokens.RefreshToken)
 	}
 
 	RespondJSON(w, http.StatusOK, map[string]string{

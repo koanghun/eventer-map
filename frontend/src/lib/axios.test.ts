@@ -1,7 +1,7 @@
 import { AxiosAdapter, AxiosError } from 'axios';
 import i18n from '../i18n/config';
 import { useToastStore } from '../store/useToastStore';
-import { customInstance } from './axios';
+import { customInstance, setAccessToken, setSessionHandlers } from './axios';
 
 const respondWith = (status: number, data: unknown): AxiosAdapter => async (config) => {
   const response = { data, status, statusText: '', headers: {}, config };
@@ -32,5 +32,117 @@ describe('axios response interceptor', () => {
     expect(useToastStore.getState().toasts.map((t) => t.message)).toEqual([
       i18n.t('errors.serverError'),
     ]);
+  });
+});
+
+describe('axios 401 session refresh', () => {
+  // Succeeds only for the given token; anything else gets 401 like the backend's requireUserID.
+  const acceptsToken = (validToken: string): AxiosAdapter => async (config) => {
+    if (config.headers.Authorization === `Bearer ${validToken}`) {
+      return { data: 'ok', status: 200, statusText: '', headers: {}, config };
+    }
+    return respondWith(401, { error: 'user not authenticated' })(config);
+  };
+
+  afterEach(() => {
+    setSessionHandlers(null);
+    setAccessToken(null);
+  });
+
+  it('refreshes once for concurrent 401s and retries with the new token', async () => {
+    setAccessToken('expired');
+    const refresh = jest.fn().mockResolvedValue('fresh');
+    const onExpired = jest.fn();
+    setSessionHandlers({ refresh, onExpired });
+
+    const adapter = acceptsToken('fresh');
+    await expect(
+      Promise.all([
+        customInstance({ url: '/artists/1/profile-image-requests', method: 'POST', adapter }),
+        customInstance({ url: '/users/me', adapter }),
+      ]),
+    ).resolves.toEqual(['ok', 'ok']);
+
+    expect(refresh).toHaveBeenCalledTimes(1);
+    expect(onExpired).not.toHaveBeenCalled();
+  });
+
+  it('expires the session when the refresh fails', async () => {
+    setAccessToken('expired');
+    const refresh = jest.fn(() => customInstance<string>({ url: '/auth/refresh', method: 'POST', adapter: respondWith(401, {}) }));
+    const onExpired = jest.fn();
+    setSessionHandlers({ refresh, onExpired });
+
+    const adapter = acceptsToken('fresh');
+    await expect(customInstance({ url: '/users/me', adapter })).rejects.toBeTruthy();
+    expect(onExpired).toHaveBeenCalledTimes(1);
+
+    // The cleared token must not be sent again.
+    await expect(customInstance({ url: '/users/me', adapter })).rejects.toBeTruthy();
+    expect(refresh).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps the session when the refresh fails transiently', async () => {
+    setAccessToken('expired');
+    const refresh = jest.fn(() => customInstance<string>({ url: '/auth/refresh', method: 'POST', adapter: respondWith(503, {}) }));
+    const onExpired = jest.fn();
+    setSessionHandlers({ refresh, onExpired });
+
+    await expect(customInstance({ url: '/users/me', adapter: acceptsToken('fresh') })).rejects.toBeTruthy();
+    expect(onExpired).not.toHaveBeenCalled();
+
+    // The next request tries to refresh again.
+    refresh.mockImplementation(() => Promise.resolve('fresh'));
+    await expect(customInstance({ url: '/users/me', adapter: acceptsToken('fresh') })).resolves.toBe('ok');
+  });
+
+  it('keeps the session when the retried request is still rejected', async () => {
+    setAccessToken('expired');
+    const refresh = jest.fn().mockResolvedValue('fresh');
+    const onExpired = jest.fn();
+    setSessionHandlers({ refresh, onExpired });
+
+    // e.g. POST /users/me/link-google answers 401 for an invalid Google token.
+    await expect(
+      customInstance({ url: '/users/me/link-google', method: 'POST', adapter: respondWith(401, {}) }),
+    ).rejects.toBeTruthy();
+    expect(refresh).toHaveBeenCalledTimes(1);
+    expect(onExpired).not.toHaveBeenCalled();
+  });
+
+  it('discards a refresh that finishes after logout', async () => {
+    setAccessToken('expired');
+    let resolveRefresh: (token: string) => void = () => {};
+    const refresh = jest.fn(() => new Promise<string>((resolve) => { resolveRefresh = resolve; }));
+    setSessionHandlers({ refresh, onExpired: jest.fn() });
+
+    const pending = customInstance({ url: '/users/me', adapter: acceptsToken('fresh') });
+    await Promise.resolve();
+    setAccessToken(null); // logout while the refresh is in flight
+    resolveRefresh('fresh');
+    await expect(pending).rejects.toBeTruthy();
+
+    const seen: unknown[] = [];
+    await customInstance({
+      url: '/events',
+      adapter: async (config) => {
+        seen.push(config.headers.Authorization);
+        return { data: 'ok', status: 200, statusText: '', headers: {}, config };
+      },
+    });
+    expect(seen).toEqual([undefined]);
+  });
+
+  it('does not refresh anonymous requests or auth endpoints', async () => {
+    const refresh = jest.fn().mockResolvedValue('fresh');
+    setSessionHandlers({ refresh, onExpired: jest.fn() });
+
+    const adapter = acceptsToken('fresh');
+    await expect(customInstance({ url: '/users/me', adapter })).rejects.toBeTruthy();
+
+    setAccessToken('expired');
+    await expect(customInstance({ url: '/auth/login', method: 'POST', adapter })).rejects.toBeTruthy();
+
+    expect(refresh).not.toHaveBeenCalled();
   });
 });
