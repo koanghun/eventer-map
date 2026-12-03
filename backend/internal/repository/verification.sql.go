@@ -11,11 +11,15 @@ import (
 )
 
 const createVerificationToken = `-- name: CreateVerificationToken :one
-INSERT INTO verification_tokens (email, code, expires_at, attempts)
-VALUES ($1, $2, $3, 0)
-ON CONFLICT (email) DO UPDATE 
-SET code = EXCLUDED.code, expires_at = EXCLUDED.expires_at, attempts = 0
-RETURNING email, code, expires_at, attempts
+INSERT INTO verification_tokens (email, code, expires_at, attempts, send_count, send_window_started_at)
+VALUES ($1, $2, $3, 0, 1, NOW())
+ON CONFLICT (email) DO UPDATE
+SET code = EXCLUDED.code, expires_at = EXCLUDED.expires_at, attempts = 0,
+    send_count = CASE WHEN verification_tokens.send_window_started_at <= NOW() - INTERVAL '1 hour'
+                      THEN 1 ELSE verification_tokens.send_count + 1 END,
+    send_window_started_at = CASE WHEN verification_tokens.send_window_started_at <= NOW() - INTERVAL '1 hour'
+                                  THEN NOW() ELSE verification_tokens.send_window_started_at END
+RETURNING email, code, expires_at, attempts, send_count, send_window_started_at
 `
 
 type CreateVerificationTokenParams struct {
@@ -32,6 +36,8 @@ func (q *Queries) CreateVerificationToken(ctx context.Context, arg CreateVerific
 		&i.Code,
 		&i.ExpiresAt,
 		&i.Attempts,
+		&i.SendCount,
+		&i.SendWindowStartedAt,
 	)
 	return i, err
 }
@@ -47,7 +53,7 @@ func (q *Queries) DeleteVerificationToken(ctx context.Context, email string) err
 }
 
 const getVerificationTokenByEmail = `-- name: GetVerificationTokenByEmail :one
-SELECT email, code, expires_at, attempts FROM verification_tokens
+SELECT email, code, expires_at, attempts, send_count, send_window_started_at FROM verification_tokens
 WHERE email = $1
 `
 
@@ -59,6 +65,8 @@ func (q *Queries) GetVerificationTokenByEmail(ctx context.Context, email string)
 		&i.Code,
 		&i.ExpiresAt,
 		&i.Attempts,
+		&i.SendCount,
+		&i.SendWindowStartedAt,
 	)
 	return i, err
 }

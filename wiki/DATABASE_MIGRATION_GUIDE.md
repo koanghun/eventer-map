@@ -71,6 +71,7 @@ DB의 스키마 변경 사항은 `backend/db/migration/` 폴더 안의 `.sql` �
 | `000027` | `000027_add_event_type` | `events.event_type`(`VARCHAR NOT NULL DEFAULT 'SINGLE'`, `CHECK IN ('SINGLE','PERIOD')`) 추가. 기존 행은 모두 `SINGLE`. 롤백(down) 시 컬럼 제거 |
 | `000028` | `000028_add_user_token_version` | `users.token_version`(`INTEGER NOT NULL DEFAULT 0`) 추가: Refresh Token 서버측 무효화(로그아웃·비밀번호 변경). 롤백(down) 시 컬럼 제거 |
 | `000029` | `000029_backfill_google_email_nicknames` | 이메일이 그대로 닉네임이던 Google 가입 계정의 `display_name`을 `user_xxxxxxxx`로 일괄 변경(이메일 공개 방지). 롤백(down)은 의도적으로 no-op (이메일 재노출 방지) |
+| `000030` | `000030_add_auth_rate_limits` | 무차별 대입 방어: `users.failed_login_attempts`·`users.login_locked_until`(로그인 10회 실패 시 15분 잠금), `verification_tokens.send_count`·`send_window_started_at`(이메일당 시간당 코드 5회). 롤백(down) 시 컬럼 제거 |
 
 ### 새 마이그레이션 파일 생성 명령어
 ```bash

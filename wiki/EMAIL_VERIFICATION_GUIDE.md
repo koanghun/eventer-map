@@ -242,6 +242,8 @@ SMTP_FROM=your_naver_id@naver.com
 | `RESEND_TOO_SOON` | 429 Too Many Req | 잠시 후 다시 요청해주세요. (60초 쿨다운) | しばらくしてから再度リクエストしてください。 | Please wait a moment before requesting a new code. |
 | `INVALID_VERIFY_CODE` | 400 Bad Request | 인증 코드가 올바르지 않거나 만료되었습니다. | 認証コードが正しくないか、有効期限が切れています。 | The verification code is invalid or has expired. |
 | `TOO_MANY_ATTEMPTS` | 429 Too Many Req | 인증 시도 횟수를 초과했습니다. 새 코드를 요청해주세요. | 認証の試行回数を超えました。新しいコードをリクエストしてください。 | Too many failed attempts. Please request a new code. |
+| `TOO_MANY_CODE_REQUESTS` | 429 Too Many Req | 인증 코드를 너무 많이 요청했습니다. 1시간 후 다시 시도해주세요. (이메일당 시간당 5회) | 認証コードのリクエストが多すぎます。1時間後に再度お試しください。 | Too many verification codes requested. Please try again in an hour. |
+| `LOGIN_LOCKED` | 429 Too Many Req | 로그인 실패가 너무 많아 15분 동안 로그인이 제한됩니다. (연속 10회) | ログインの失敗が多すぎるため、15分間ログインが制限されています。 | Too many failed login attempts. Login is locked for 15 minutes. |
 | `EMAIL_REQUIRED_FOR_PASSWORD` | 400 Bad Request | 이메일이 없는 계정에서는 비밀번호를 설정할 수 없습니다. | メールアドレスが設定されていないアカウントではパスワードを設定できません。 | An email address is required to set a password. |
 
 > X OAuth, 계정 연동/해제 및 탈퇴 재인증 관련 전체 API 에러 코드 목록은 [API 상세 설계서](./API_SPECIFICATION.md)를 참고하세요.

@@ -32,6 +32,8 @@ type fakeAuthRepo struct {
 	forceCreateErr  error
 	createAttempts  int
 	failNextCreate  bool
+	deletedTokens   []string
+	tokens          map[string]repository.VerificationToken
 }
 
 func newFakeAuthRepo() *fakeAuthRepo {
@@ -66,6 +68,96 @@ func (f *fakeAuthRepo) GetUserByID(_ context.Context, id uuid.UUID) (repository.
 		return repository.User{}, sql.ErrNoRows
 	}
 	return u, nil
+}
+
+func (f *fakeAuthRepo) ClaimPendingUser(_ context.Context, arg repository.ClaimPendingUserParams) (repository.User, error) {
+	u, ok := f.usersByID[arg.ID]
+	if !ok || u.IsEmailVerified || u.GoogleID.Valid || u.XID.Valid {
+		return repository.User{}, sql.ErrNoRows
+	}
+	if arg.GoogleID.Valid {
+		u.GoogleID = arg.GoogleID
+	}
+	if arg.XID.Valid {
+		u.XID, u.XUsername = arg.XID, arg.XUsername
+	}
+	if f.nicknames[arg.DisplayName] {
+		return repository.User{}, &pq.Error{Code: "23505", Constraint: "users_display_name_key"}
+	}
+	delete(f.nicknames, u.DisplayName)
+	u.DisplayName = arg.DisplayName
+	u.PasswordHash = sql.NullString{}
+	u.IsEmailVerified = true
+	u.TokenVersion++
+	f.seed(u)
+	return u, nil
+}
+
+func (f *fakeAuthRepo) DeleteVerificationToken(_ context.Context, email string) error {
+	f.deletedTokens = append(f.deletedTokens, email)
+	delete(f.tokens, email)
+	return nil
+}
+
+func (f *fakeAuthRepo) GetVerificationTokenByEmail(_ context.Context, email string) (repository.VerificationToken, error) {
+	tok, ok := f.tokens[email]
+	if !ok {
+		return repository.VerificationToken{}, sql.ErrNoRows
+	}
+	return tok, nil
+}
+
+// CreateVerificationToken mirrors the SQL upsert's hourly send window.
+func (f *fakeAuthRepo) CreateVerificationToken(_ context.Context, arg repository.CreateVerificationTokenParams) (repository.VerificationToken, error) {
+	if f.tokens == nil {
+		f.tokens = make(map[string]repository.VerificationToken)
+	}
+	tok, ok := f.tokens[arg.Email]
+	if !ok || !tok.SendWindowStartedAt.After(time.Now().Add(-time.Hour)) {
+		tok.SendCount, tok.SendWindowStartedAt = 1, time.Now()
+	} else {
+		tok.SendCount++
+	}
+	tok.Email, tok.Code, tok.ExpiresAt, tok.Attempts = arg.Email, arg.Code, arg.ExpiresAt, 0
+	f.tokens[arg.Email] = tok
+	return tok, nil
+}
+
+// RecordFailedLogin mirrors the SQL lockout update.
+func (f *fakeAuthRepo) RecordFailedLogin(_ context.Context, arg repository.RecordFailedLoginParams) (sql.NullTime, error) {
+	u := f.usersByID[arg.ID]
+	if u.FailedLoginAttempts+1 >= arg.MaxAttempts {
+		u.FailedLoginAttempts = 0
+		u.LoginLockedUntil = sql.NullTime{Time: arg.LockUntil, Valid: true}
+	} else {
+		u.FailedLoginAttempts++
+	}
+	f.seed(u)
+	return u.LoginLockedUntil, nil
+}
+
+// ResetFailedLogins mirrors the SQL: it refuses while the account is locked.
+func (f *fakeAuthRepo) ResetFailedLogins(_ context.Context, id uuid.UUID) (int64, error) {
+	u := f.usersByID[id]
+	if u.LoginLockedUntil.Valid && u.LoginLockedUntil.Time.After(time.Now()) {
+		return 0, nil
+	}
+	u.FailedLoginAttempts, u.LoginLockedUntil = 0, sql.NullTime{}
+	f.seed(u)
+	return 1, nil
+}
+
+// lockOnRead simulates a concurrent request locking the account right after this one read it.
+type lockOnRead struct{ *fakeAuthRepo }
+
+func (r lockOnRead) GetUserByEmail(ctx context.Context, email sql.NullString) (repository.User, error) {
+	u, err := r.fakeAuthRepo.GetUserByEmail(ctx, email)
+	if err == nil {
+		locked := u
+		locked.LoginLockedUntil = sql.NullTime{Time: time.Now().Add(time.Hour), Valid: true}
+		r.seed(locked)
+	}
+	return u, err
 }
 
 func (f *fakeAuthRepo) IncrementUserTokenVersion(_ context.Context, id uuid.UUID) error {
@@ -391,11 +483,11 @@ func TestCompleteXLogin_ReturningSyncAndSecurityChecks(t *testing.T) {
 		t.Fatalf("expected x_username synced to new_handle, got %+v", updated.XUsername)
 	}
 
-	// 2. Banned user is blocked
+	// 2. Banned users may log in like with email login; writes are rejected per action (403).
 	nextUser = &auth.XUser{ID: "x-banned", Username: "banned_handle"}
 	u2, _ := svc.StartXOAuth(ctx, auth.ModeLogin, nil)
-	if _, err := svc.CompleteXLogin(ctx, "c2", extractStateFromAuthorizeURL(t, u2)); !errors.Is(err, ErrUserBanned) {
-		t.Fatalf("expected ErrUserBanned, got %v", err)
+	if _, err := svc.CompleteXLogin(ctx, "c2", extractStateFromAuthorizeURL(t, u2)); err != nil {
+		t.Fatalf("banned user login = %v, want success", err)
 	}
 
 	// 3. Confirmed email colliding with existing account returns ErrEmailConflict
@@ -584,6 +676,11 @@ func TestCompleteXReauth_AndDeleteAccount_AndPasswordGuard(t *testing.T) {
 
 func stubGoogle(t *testing.T, tokenInfoBody string) *int {
 	t.Helper()
+	return stubGoogleUser(t, tokenInfoBody, `{"sub":"g-1","email":"a@b.com","email_verified":true}`)
+}
+
+func stubGoogleUser(t *testing.T, tokenInfoBody, userInfoBody string) *int {
+	t.Helper()
 	userInfoCalls := 0
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
@@ -591,7 +688,7 @@ func stubGoogle(t *testing.T, tokenInfoBody string) *int {
 			w.Write([]byte(tokenInfoBody))
 		case "/userinfo":
 			userInfoCalls++
-			w.Write([]byte(`{"sub":"g-1","email":"a@b.com"}`))
+			w.Write([]byte(userInfoBody))
 		}
 	}))
 	t.Cleanup(srv.Close)
@@ -785,4 +882,240 @@ func TestRefreshTokenRevocation(t *testing.T) {
 			t.Fatalf("Refresh for deleted user = %v, want ErrInvalidRefreshToken", err)
 		}
 	})
+}
+
+func TestCheckJWTSecret(t *testing.T) {
+	cases := []struct {
+		name, env, lambda, secret string
+		wantErr                   bool
+	}{
+		{"prod without secret fails closed", "prod", "fn", "", true},
+		{"lambda with ENV unset fails closed", "", "fn", "", true},
+		{"prod with secret", "prod", "fn", "s3cret", false},
+		{"local fallback allowed", "local", "", "", false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Setenv("ENV", tc.env)
+			t.Setenv("AWS_LAMBDA_FUNCTION_NAME", tc.lambda)
+			t.Setenv("JWT_SECRET", tc.secret)
+			if err := CheckJWTSecret(); (err != nil) != tc.wantErr {
+				t.Fatalf("CheckJWTSecret() = %v, wantErr %v", err, tc.wantErr)
+			}
+		})
+	}
+}
+
+func TestGoogleLogin_EmailCollisions(t *testing.T) {
+	t.Setenv("ENV", "production")
+	t.Setenv("AWS_LAMBDA_FUNCTION_NAME", "")
+	t.Setenv("GOOGLE_CLIENT_ID", "my-id")
+	ctx := context.Background()
+
+	t.Run("claims an unverified email signup squatting the address", func(t *testing.T) {
+		stubGoogle(t, `{"aud":"my-id"}`)
+		repo := newFakeAuthRepo()
+		pendingID := uuid.New()
+		repo.seed(repository.User{
+			ID:           pendingID,
+			DisplayName:  "squatter",
+			Email:        sql.NullString{String: "a@b.com", Valid: true},
+			PasswordHash: sql.NullString{String: "attacker-hash", Valid: true},
+		})
+		svc := NewAuthServiceWithXOAuth(repo, mailer.NewMockMailer(), nil, nil)
+
+		if _, err := svc.GoogleLogin(ctx, "tok", true); err != nil {
+			t.Fatalf("GoogleLogin = %v, want claim of pending signup", err)
+		}
+		u := repo.usersByID[pendingID]
+		if u.GoogleID.String != "g-1" || !u.IsEmailVerified || u.PasswordHash.Valid {
+			t.Fatalf("pending account not claimed safely: %+v", u)
+		}
+		if !strings.HasPrefix(u.DisplayName, "user_") {
+			t.Fatalf("squatter's nickname must be replaced, got %q", u.DisplayName)
+		}
+		if len(repo.deletedTokens) != 1 || repo.deletedTokens[0] != "a@b.com" {
+			t.Fatalf("expected the squatter's verification code to be deleted, got %v", repo.deletedTokens)
+		}
+	})
+
+	t.Run("verified email account is a conflict, not a takeover", func(t *testing.T) {
+		stubGoogle(t, `{"aud":"my-id"}`)
+		repo := newFakeAuthRepo()
+		repo.seed(repository.User{
+			ID:              uuid.New(),
+			DisplayName:     "owner",
+			Email:           sql.NullString{String: "a@b.com", Valid: true},
+			PasswordHash:    sql.NullString{String: "hash", Valid: true},
+			IsEmailVerified: true,
+		})
+		svc := NewAuthServiceWithXOAuth(repo, mailer.NewMockMailer(), nil, nil)
+		if _, err := svc.GoogleLogin(ctx, "tok", true); !errors.Is(err, ErrGoogleEmailAlreadyRegistered) {
+			t.Fatalf("GoogleLogin = %v, want ErrGoogleEmailAlreadyRegistered", err)
+		}
+	})
+
+	t.Run("unverified Google email cannot sign up", func(t *testing.T) {
+		stubGoogleUser(t, `{"aud":"my-id"}`, `{"sub":"g-2","email":"c@d.com","email_verified":false}`)
+		repo := newFakeAuthRepo()
+		svc := NewAuthServiceWithXOAuth(repo, mailer.NewMockMailer(), nil, nil)
+		if _, err := svc.GoogleLogin(ctx, "tok", true); !errors.Is(err, ErrGoogleEmailNotVerified) {
+			t.Fatalf("GoogleLogin = %v, want ErrGoogleEmailNotVerified", err)
+		}
+		if repo.createAttempts != 0 {
+			t.Fatal("must not create an account for an unverified Google email")
+		}
+	})
+}
+
+func TestCompleteXLogin_ClaimsPendingEmailSignup(t *testing.T) {
+	ctx := context.Background()
+	repo := newFakeAuthRepo()
+	pendingID := uuid.New()
+	repo.seed(repository.User{
+		ID:           pendingID,
+		DisplayName:  "squatter",
+		Email:        sql.NullString{String: "owner@example.com", Valid: true},
+		PasswordHash: sql.NullString{String: "attacker-hash", Valid: true},
+	})
+	xClient := &fakeXOAuthProvider{
+		configured: true,
+		fetchUserFn: func(_ string) (*auth.XUser, error) {
+			return &auth.XUser{ID: "x-owner", Username: "owner_x", ConfirmedEmail: "Owner@example.com"}, nil
+		},
+	}
+	svc := NewAuthServiceWithXOAuth(repo, mailer.NewMockMailer(), xClient, auth.NewInMemoryOAuthStateStore())
+
+	u, _ := svc.StartXOAuth(ctx, auth.ModeLogin, nil)
+	if _, err := svc.CompleteXLogin(ctx, "code", extractStateFromAuthorizeURL(t, u)); err != nil {
+		t.Fatalf("CompleteXLogin = %v, want claim of pending signup", err)
+	}
+	claimed := repo.usersByID[pendingID]
+	if claimed.XID.String != "x-owner" || claimed.XUsername.String != "owner_x" || !claimed.IsEmailVerified || claimed.PasswordHash.Valid {
+		t.Fatalf("pending account not claimed safely: %+v", claimed)
+	}
+}
+
+func TestLogin_LocksAfterRepeatedFailures(t *testing.T) {
+	ctx := context.Background()
+	hash, err := bcrypt.GenerateFromPassword([]byte("Secret123"), bcrypt.MinCost)
+	if err != nil {
+		t.Fatal(err)
+	}
+	repo := newFakeAuthRepo()
+	user := repository.User{
+		ID:              uuid.New(),
+		DisplayName:     "locker",
+		Email:           sql.NullString{String: "lock@example.com", Valid: true},
+		PasswordHash:    sql.NullString{String: string(hash), Valid: true},
+		IsEmailVerified: true,
+	}
+	repo.seed(user)
+	svc := NewAuthServiceWithXOAuth(repo, mailer.NewMockMailer(), nil, nil)
+
+	for i := 1; i < maxFailedLogins; i++ {
+		if _, err := svc.Login(ctx, "lock@example.com", "wrong"); !errors.Is(err, ErrInvalidLogin) {
+			t.Fatalf("failure %d = %v, want ErrInvalidLogin", i, err)
+		}
+	}
+	if _, err := svc.Login(ctx, "lock@example.com", "wrong"); !errors.Is(err, ErrLoginLocked) {
+		t.Fatalf("failure %d = %v, want ErrLoginLocked", maxFailedLogins, err)
+	}
+	// The correct password is not even checked while locked.
+	if _, err := svc.Login(ctx, "lock@example.com", "Secret123"); !errors.Is(err, ErrLoginLocked) {
+		t.Fatalf("login while locked = %v, want ErrLoginLocked", err)
+	}
+
+	locked := repo.usersByID[user.ID]
+	locked.LoginLockedUntil.Time = time.Now().Add(-time.Second)
+	repo.seed(locked)
+	if _, err := svc.Login(ctx, "lock@example.com", "Secret123"); err != nil {
+		t.Fatalf("login after lock expiry = %v, want success", err)
+	}
+	if u := repo.usersByID[user.ID]; u.FailedLoginAttempts != 0 || u.LoginLockedUntil.Valid {
+		t.Fatalf("successful login must reset the counter, got %+v", u)
+	}
+}
+
+func TestResendVerificationCode_HourlySendLimit(t *testing.T) {
+	ctx := context.Background()
+	repo := newFakeAuthRepo()
+	repo.seed(repository.User{
+		ID:          uuid.New(),
+		DisplayName: "pending",
+		Email:       sql.NullString{String: "p@example.com", Valid: true},
+	})
+	svc := NewAuthServiceWithXOAuth(repo, mailer.NewMockMailer(), nil, nil)
+
+	// Expire each code so only the hourly limit, not the 60s resend window, applies.
+	resend := func() error {
+		if tok, ok := repo.tokens["p@example.com"]; ok {
+			tok.ExpiresAt = time.Now()
+			repo.tokens["p@example.com"] = tok
+		}
+		return svc.ResendVerificationCode(ctx, "p@example.com", "ko")
+	}
+	for i := 1; i <= maxCodeSendsPerHour; i++ {
+		if err := resend(); err != nil {
+			t.Fatalf("send %d = %v, want success", i, err)
+		}
+	}
+	if err := resend(); !errors.Is(err, ErrTooManyCodeRequests) {
+		t.Fatalf("send %d = %v, want ErrTooManyCodeRequests", maxCodeSendsPerHour+1, err)
+	}
+
+	tok := repo.tokens["p@example.com"]
+	tok.SendWindowStartedAt = time.Now().Add(-2 * time.Hour)
+	repo.tokens["p@example.com"] = tok
+	if err := resend(); err != nil {
+		t.Fatalf("send after the window = %v, want success", err)
+	}
+}
+
+func TestLogin_ConcurrentLockWins(t *testing.T) {
+	hash, err := bcrypt.GenerateFromPassword([]byte("Secret123"), bcrypt.MinCost)
+	if err != nil {
+		t.Fatal(err)
+	}
+	repo := newFakeAuthRepo()
+	user := repository.User{
+		ID:              uuid.New(),
+		DisplayName:     "racer",
+		Email:           sql.NullString{String: "race@example.com", Valid: true},
+		PasswordHash:    sql.NullString{String: string(hash), Valid: true},
+		IsEmailVerified: true,
+	}
+	repo.seed(user)
+	svc := NewAuthServiceWithXOAuth(lockOnRead{repo}, mailer.NewMockMailer(), nil, nil)
+
+	// The read saw an unlocked account, but a parallel guess locked it before bcrypt finished:
+	// a correct guess must not get tokens or lift the lock.
+	if _, err := svc.Login(context.Background(), "race@example.com", "Secret123"); !errors.Is(err, ErrLoginLocked) {
+		t.Fatalf("Login = %v, want ErrLoginLocked", err)
+	}
+	if !repo.usersByID[user.ID].LoginLockedUntil.Valid {
+		t.Fatal("the concurrent lock must stay in place")
+	}
+}
+
+func TestSignup_SendLimitCheckedBeforeChangingThePendingAccount(t *testing.T) {
+	repo := newFakeAuthRepo()
+	pending := repository.User{
+		ID:           uuid.New(),
+		DisplayName:  "pending_nick",
+		Email:        sql.NullString{String: "p@example.com", Valid: true},
+		PasswordHash: sql.NullString{String: "old-hash", Valid: true},
+	}
+	repo.seed(pending)
+	repo.tokens = map[string]repository.VerificationToken{"p@example.com": {
+		Email: "p@example.com", SendCount: maxCodeSendsPerHour, SendWindowStartedAt: time.Now(),
+	}}
+	svc := NewAuthServiceWithXOAuth(repo, mailer.NewMockMailer(), nil, nil)
+
+	if err := svc.Signup(context.Background(), "p@example.com", "new_nick", "NewPass123", "ko"); !errors.Is(err, ErrTooManyCodeRequests) {
+		t.Fatalf("Signup = %v, want ErrTooManyCodeRequests", err)
+	}
+	if u := repo.usersByID[pending.ID]; u.PasswordHash.String != "old-hash" || u.DisplayName != "pending_nick" {
+		t.Fatalf("pending account changed despite the limit: %+v", u)
+	}
 }

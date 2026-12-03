@@ -61,3 +61,37 @@ WHERE id = $1 AND is_email_verified = false;
 -- name: DeleteUser :exec
 DELETE FROM users
 WHERE id = $1;
+
+-- name: ClaimPendingUser :one
+-- A verified Google/X identity takes over an unverified email signup with the same email:
+-- the squatter's password and nickname are replaced and outstanding refresh tokens are revoked.
+UPDATE users
+SET display_name = sqlc.arg('display_name'),
+    google_id = COALESCE(sqlc.narg('google_id'), google_id),
+    x_id = COALESCE(sqlc.narg('x_id'), x_id),
+    x_username = COALESCE(sqlc.narg('x_username'), x_username),
+    password_hash = NULL,
+    is_email_verified = true,
+    token_version = token_version + 1,
+    updated_at = NOW()
+WHERE id = sqlc.arg('id')
+  AND is_email_verified = false
+  AND google_id IS NULL
+  AND x_id IS NULL
+RETURNING *;
+
+-- name: RecordFailedLogin :one
+-- The max_attempts-th consecutive failure locks password login until lock_until and restarts the count.
+UPDATE users
+SET failed_login_attempts = CASE WHEN failed_login_attempts + 1 >= sqlc.arg('max_attempts')::int
+                                 THEN 0 ELSE failed_login_attempts + 1 END,
+    login_locked_until = CASE WHEN failed_login_attempts + 1 >= sqlc.arg('max_attempts')::int
+                              THEN sqlc.arg('lock_until')::timestamptz ELSE login_locked_until END
+WHERE id = sqlc.arg('id')
+RETURNING login_locked_until;
+
+-- name: ResetFailedLogins :execrows
+-- Affects no row while locked, so a correct guess racing a concurrent lockout is refused.
+UPDATE users
+SET failed_login_attempts = 0, login_locked_until = NULL
+WHERE id = $1 AND (login_locked_until IS NULL OR login_locked_until <= NOW());

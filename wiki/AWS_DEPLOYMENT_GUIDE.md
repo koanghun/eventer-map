@@ -76,7 +76,8 @@ db.SetConnMaxIdleTime(1 * time.Minute) // 4) 1분 이상 놀고 있는 유휴 �
     - SPA 라우팅은 `SpaRoutingFunction`(확장자 없는 경로 → `/index.html`)이 처리합니다. 배포 전역 `CustomErrorResponses`는 API의 403/404까지 `index.html`로 바꾸므로 사용하지 않습니다.
 
 ### 2.3. JWT 서명 시크릿 환경변수 분리 (`internal/service/auth_service.go`)
-- `GetJWTSecret()` 함수가 `JWT_SECRET` 환경변수를 우선 로드하며, 설정되지 않은 로컬 개발 환경에서만 개발용 기본 키로 폴백합니다.
+- `GetJWTSecret()` 함수가 `JWT_SECRET` 환경변수를 우선 로드하며, 설정되지 않은 로컬 개발 환경(`ENV`가 비었거나 `local`이고 Lambda가 아님)에서만 개발용 기본 키로 폴백합니다. 그 밖의 환경에서 `JWT_SECRET`이 없으면 API 서버가 기동을 거부합니다(`CheckJWTSecret`).
+- CORS는 `CORS_ORIGINS`에 있는 Origin만 쿠키 포함으로 허용합니다. `http://localhost:*`·`http://127.0.0.1:*` 자동 허용은 로컬 개발 환경에서만 적용되므로, 로컬 프론트엔드를 운영 API에 붙이려면 `CORS_ORIGINS`에 명시해야 합니다.
 
 ---
 

@@ -63,6 +63,8 @@ func (s *Server) PostAuthSignup(w http.ResponseWriter, r *http.Request) {
 			RespondErrorCode(w, http.StatusConflict, "NICKNAME_EXISTS", err.Error())
 		case errors.Is(err, service.ErrInvalidPassword):
 			RespondErrorCode(w, http.StatusBadRequest, "INVALID_PASSWORD", err.Error())
+		case errors.Is(err, service.ErrTooManyCodeRequests):
+			RespondErrorCode(w, http.StatusTooManyRequests, "TOO_MANY_CODE_REQUESTS", err.Error())
 		default:
 			RespondError(w, http.StatusInternalServerError, "Failed to create user")
 		}
@@ -115,6 +117,8 @@ func (s *Server) PostAuthSignupResend(w http.ResponseWriter, r *http.Request) {
 			RespondErrorCode(w, http.StatusBadRequest, "ALREADY_VERIFIED", err.Error())
 		case errors.Is(err, service.ErrResendTooSoon):
 			RespondErrorCode(w, http.StatusTooManyRequests, "RESEND_TOO_SOON", err.Error())
+		case errors.Is(err, service.ErrTooManyCodeRequests):
+			RespondErrorCode(w, http.StatusTooManyRequests, "TOO_MANY_CODE_REQUESTS", err.Error())
 		default:
 			log.Printf("Resend verification error: %v", err)
 			RespondError(w, http.StatusInternalServerError, "Failed to send verification code")
@@ -142,6 +146,8 @@ func (s *Server) PostAuthLogin(w http.ResponseWriter, r *http.Request) {
 			RespondErrorCode(w, http.StatusUnauthorized, "INVALID_LOGIN", err.Error())
 		case errors.Is(err, service.ErrEmailNotVerified):
 			RespondErrorCode(w, http.StatusForbidden, "EMAIL_NOT_VERIFIED", err.Error())
+		case errors.Is(err, service.ErrLoginLocked):
+			RespondErrorCode(w, http.StatusTooManyRequests, "LOGIN_LOCKED", err.Error())
 		default:
 			log.Printf("[PostAuthLogin] Login error: %v", err)
 			RespondError(w, http.StatusInternalServerError, "Failed to process login")
@@ -180,15 +186,20 @@ func (s *Server) PostAuthGoogle(w http.ResponseWriter, r *http.Request) {
 
 	tokenResp, err := s.services.Auth.GoogleLogin(r.Context(), req.IdToken, true)
 	if err != nil {
-		if errors.Is(err, service.ErrUserBanned) {
-			RespondErrorCode(w, http.StatusForbidden, "ACCOUNT_BANNED", "This account has been suspended")
-			return
-		}
 		if respondGoogleOAuthError(w, err) {
 			return
 		}
-		log.Printf("Google login error: %v", err)
-		RespondError(w, http.StatusUnauthorized, err.Error())
+		switch {
+		case errors.Is(err, service.ErrGoogleEmailAlreadyRegistered):
+			RespondErrorCode(w, http.StatusConflict, "GOOGLE_EMAIL_ALREADY_REGISTERED", err.Error())
+		case errors.Is(err, service.ErrGoogleEmailNotVerified):
+			RespondErrorCode(w, http.StatusForbidden, "GOOGLE_EMAIL_NOT_VERIFIED", err.Error())
+		case errors.Is(err, service.ErrInvalidGoogleToken):
+			RespondError(w, http.StatusUnauthorized, err.Error())
+		default:
+			log.Printf("Google login error: %v", err)
+			RespondError(w, http.StatusInternalServerError, "Failed to process Google login")
+		}
 		return
 	}
 
@@ -251,8 +262,6 @@ func handleXOAuthError(w http.ResponseWriter, caller string, err error) {
 		RespondErrorCode(w, http.StatusBadRequest, "X_OAUTH_EXCHANGE_FAILED", "Failed to authenticate with X")
 	case errors.Is(err, service.ErrXOAuthRateLimited):
 		RespondErrorCode(w, http.StatusTooManyRequests, "X_OAUTH_RATE_LIMITED", "X API rate limit exceeded")
-	case errors.Is(err, service.ErrUserBanned):
-		RespondErrorCode(w, http.StatusForbidden, "ACCOUNT_BANNED", "This account has been suspended")
 	case errors.Is(err, service.ErrEmailConflict):
 		RespondErrorCode(w, http.StatusConflict, "EMAIL_CONFLICT", "An account with this email already exists")
 	case errors.Is(err, service.ErrXAccountConflict):
