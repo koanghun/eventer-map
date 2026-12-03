@@ -7,6 +7,8 @@
 ## 📌 1. Google OAuth 2.0 로그인·연동
 - **프론트엔드 (React):** `@react-oauth/google`의 `useGoogleLogin`으로 구글로부터 `access_token`을 발급받아 백엔드에 전달합니다(요청 JSON 필드명은 스키마 호환을 위해 `idToken` 사용).
 - **백엔드 (Go Lambda):** `PostAuthGoogle` 핸들러(`isAccessToken = true`)가 Google UserInfo API(`https://www.googleapis.com/oauth2/v3/userinfo`, `VerifyGoogleAccessToken`)로 토큰을 검증한 뒤 자체 JWT(`Access Token` JSON 바디 + `Refresh Token` `HttpOnly` 쿠키)를 발급합니다. 신규 가입 시 `is_email_verified = true`로 생성됩니다.
+- **이메일 신뢰 조건:** 신규 가입은 Google이 `email_verified = true`로 응답한 경우에만 허용합니다(아니면 `403 GOOGLE_EMAIL_NOT_VERIFIED`). 같은 이메일의 **인증된** 계정이 있으면 자동 병합하지 않고 `409 GOOGLE_EMAIL_ALREADY_REGISTERED`(이메일 로그인 후 프로필 설정에서 연동)를 반환합니다.
+- **미인증 이메일 가입 인수:** 누군가 같은 이메일로 이메일 가입만 하고 인증하지 않은 계정(`is_email_verified = false`, Google/X 미연동)은 이메일 소유가 확인된 Google 계정이 인수합니다(`ClaimPendingUser`): 비밀번호 제거, 선점자가 정한 닉네임을 `user_<4hex>`로 교체, Google 연동, 인증 완료, `token_version + 1`, 대기 중 인증 코드 삭제. 미인증 계정은 로그인할 수 없으므로 작성 콘텐츠가 없습니다. X 로그인의 확인 이메일(`confirmed_email`)도 같은 규칙입니다.
 
 ---
 
@@ -129,9 +131,9 @@ sequenceDiagram
 
 1. **X 회원가입 및 로그인 (`POST /auth/x/authorize` ➔ `POST /auth/x/login`)**
    - 불변 식별자인 **`x_id`**를 기준으로 계정을 조회하며, 표시 핸들인 `x_username`이 변경된 경우 로그인 시 자동 동기화합니다.
-   - `is_banned = true` 계정은 로그인을 차단합니다 (`403 ACCOUNT_BANNED`).
+   - `is_banned = true` 계정도 로그인·열람은 가능하며(이메일·Google·X 공통), 등록·수정·삭제·투표 등 쓰기 동작만 `403`으로 차단됩니다.
    - 기본 스코프(`users.read tweet.read`)에서는 이메일을 요청하지 않으므로 `users.email = NULL`, `is_email_verified = false`로 가입됩니다. 이메일이 없는 계정은 이메일+비밀번호 로그인을 할 수 없으므로 프로필 설정에서 비밀번호 설정이 비활성화되며 백엔드(`PUT /users/me/password`)에서도 차단됩니다 (`400 EMAIL_REQUIRED_FOR_PASSWORD`).
-   - `X_REQUEST_EMAIL=true`로 확인된 이메일(`confirmed_email`)을 받은 경우에도 기존 가입 이메일과 충돌하면 자동 병합하지 않고 `409 EMAIL_CONFLICT`를 반환해 계정 탈취(Account Takeover)를 방지합니다.
+   - `X_REQUEST_EMAIL=true`로 확인된 이메일(`confirmed_email`)을 받은 경우에도 기존 **인증된** 계정과 충돌하면 자동 병합하지 않고 `409 EMAIL_CONFLICT`를 반환해 계정 탈취(Account Takeover)를 방지합니다. 같은 이메일의 미인증 이메일 가입은 인수합니다(Google과 동일).
 
 2. **X 계정 연동 및 연동 해제 (`link-x` / `unlink-x`)**
    - 연동은 로그인한 상태에서만 시작(`POST /users/me/link-x/authorize`)할 수 있으며, `state_hash` 레코드에 `user_id`를 바인딩해 다른 사용자의 콜백 탈취(CSRF)를 차단합니다.

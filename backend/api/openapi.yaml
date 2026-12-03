@@ -77,6 +77,10 @@ paths:
                 $ref: "#/components/schemas/TokenResponse"
         "401":
           description: 인증 실패 (유효하지 않은 구글 토큰, 또는 `GOOGLE_TOKEN_AUDIENCE_MISMATCH` — 토큰이 이 앱의 OAuth 클라이언트용으로 발급되지 않음)
+        "403":
+          description: 신규 가입인데 Google 계정 이메일이 인증되지 않음 (`GOOGLE_EMAIL_NOT_VERIFIED`)
+        "409":
+          description: 같은 이메일의 인증된 계정이 이미 있음 (`GOOGLE_EMAIL_ALREADY_REGISTERED`). 이메일로 로그인한 뒤 프로필 설정에서 Google 연동. 같은 이메일의 미인증 이메일 가입은 이 Google 계정이 인수함
         "503":
           description: Google OAuth 설정이 구성되지 않음 (`GOOGLE_OAUTH_NOT_CONFIGURED`)
   /auth/x/authorize:
@@ -124,8 +128,6 @@ paths:
           description: 잘못된 요청 또는 유효하지 않은 state
         "401":
           description: X 토큰 교환 또는 사용자 조회 실패
-        "403":
-          description: 정지된 계정
         "409":
           description: 이미 가입된 이메일과 충돌
         "429":
@@ -182,6 +184,8 @@ paths:
                     example: "인증 코드가 이메일로 발송되었습니다."
         "400":
           description: 잘못된 요청(이메일 중복 또는 데이터 누락)
+        "429":
+          description: 이 이메일로 1시간 동안 인증 코드를 너무 많이 요청함 (`TOO_MANY_CODE_REQUESTS`, 이메일당 시간당 5회)
   /auth/signup/verify:
     post:
       tags:
@@ -234,7 +238,7 @@ paths:
         "400":
           description: 잘못된 요청 또는 이미 인증된 계정
         "429":
-          description: 너무 빠른 재요청
+          description: 너무 빠른 재요청 (`RESEND_TOO_SOON`, 60초) 또는 시간당 발송 한도 초과 (`TOO_MANY_CODE_REQUESTS`, 이메일당 시간당 5회)
   /auth/login:
     post:
       tags:
@@ -261,6 +265,8 @@ paths:
                 $ref: "#/components/schemas/TokenResponse"
         "401":
           description: 인증 실패 (잘못된 자격 증명)
+        "429":
+          description: 연속 10회 로그인 실패로 15분간 비밀번호 로그인이 잠김 (`LOGIN_LOCKED`)
   /users/me:
     get:
       tags:

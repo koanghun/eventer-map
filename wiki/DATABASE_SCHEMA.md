@@ -57,6 +57,8 @@ erDiagram
         BOOLEAN is_email_verified
         VARCHAR role
         INTEGER token_version
+        INTEGER failed_login_attempts
+        TIMESTAMPTZ login_locked_until
         TIMESTAMPTZ last_artist_feed_checked_at
         TIMESTAMPTZ created_at
         TIMESTAMPTZ updated_at
@@ -149,6 +151,8 @@ erDiagram
 | `experience` | `INTEGER` | `NOT NULL`, `CHECK (>= 0)` (`000023`) | `0` | 누적 경험치 (소모 불가, 레벨 산정 기준) |
 | `tokens` | `INTEGER` | `NOT NULL` (`000023`, `000026`에서 `CHECK (>= 0)` 제거) | `0` | 보유 UO(울트라 오렌지, 소모 가능). 이미 소모한 양을 회수하면 음수(빚)가 될 수 있으며 API·화면에도 음수 그대로 표시 |
 | `token_version` | `INTEGER` | `NOT NULL` (`000028`) | `0` | Refresh Token의 `tv` 클레임과 비교하는 세션 버전. 로그아웃·비밀번호 변경 시 `+1`되어 해당 유저의 모든 Refresh Token이 무효화됨 (`tv`가 없는 기존 토큰은 `0`으로 간주) |
+| `failed_login_attempts` | `INTEGER` | `NOT NULL` (`000030`) | `0` | 이메일 로그인 연속 실패 횟수. 10회째 실패 시 `0`으로 되돌리고 `login_locked_until`을 설정, 성공 시 초기화 |
+| `login_locked_until` | `TIMESTAMPTZ` | `NULL` (`000030`) | - | 이 시각까지 비밀번호 로그인 거부 (`429 LOGIN_LOCKED`, 15분) |
 | `created_at` | `TIMESTAMPTZ` | `NOT NULL` | `NOW()` | 가입 시각 |
 | `updated_at` | `TIMESTAMPTZ` | `NOT NULL` | `NOW()` | 프로필/비밀번호 수정 시각 |
 
@@ -158,7 +162,9 @@ erDiagram
 | `email` | `VARCHAR` | `PRIMARY KEY` | - | 인증 대상 이메일 |
 | `code` | `VARCHAR(6)` | `NOT NULL` | - | 6자리 인증 번호 |
 | `expires_at` | `TIMESTAMPTZ` | `NOT NULL` | - | 만료 시각 (발급 후 5분) |
-| `attempts` | `INT` | `NOT NULL` (`000017`) | `0` | 검증 실패 누적 횟수 (최대 5회 제한) |
+| `attempts` | `INT` | `NOT NULL` (`000017`) | `0` | 현재 코드의 검증 실패 횟수 (최대 5회, 새 코드 발급 시 초기화) |
+| `send_count` | `INTEGER` | `NOT NULL` (`000030`) | `1` | `send_window_started_at`부터 1시간 동안 발송한 코드 수 (최대 5회, `429 TOO_MANY_CODE_REQUESTS`) |
+| `send_window_started_at` | `TIMESTAMPTZ` | `NOT NULL` (`000030`) | `NOW()` | 발송 한도 1시간 창의 시작 시각 (창이 지나면 다음 발송 때 재시작) |
 
 ---
 

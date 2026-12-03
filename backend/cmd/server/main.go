@@ -72,6 +72,10 @@ func main() {
 		sharepreview.Register(mux, service.NewEventService(repo, db))
 		h = middleware.Logger(mux)
 	} else {
+		if err := service.CheckJWTSecret(); err != nil {
+			log.Fatalf("Refusing to start: %v", err)
+		}
+
 		// 3. Initialize Services
 		services := service.NewServices(repo, db)
 

@@ -148,9 +148,6 @@ func (s *AuthService) CompleteXLogin(ctx context.Context, code, state string) (*
 	user, err := s.repo.GetUserByXID(ctx, sql.NullString{String: xUser.ID, Valid: true})
 	switch {
 	case err == nil:
-		if user.IsBanned {
-			return nil, ErrUserBanned
-		}
 		s.syncXUsername(ctx, user, xUsername)
 		return s.generateTokens(user)
 	case !errors.Is(err, sql.ErrNoRows):
@@ -159,10 +156,21 @@ func (s *AuthService) CompleteXLogin(ctx context.Context, code, state string) (*
 
 	email := strings.ToLower(strings.TrimSpace(xUser.ConfirmedEmail))
 	if email != "" {
-		_, err := s.repo.GetUserByEmail(ctx, sql.NullString{String: email, Valid: true})
+		existing, err := s.repo.GetUserByEmail(ctx, sql.NullString{String: email, Valid: true})
 		if err == nil {
-			// Do not auto-merge unlinked accounts by email to prevent account takeover.
-			return nil, ErrEmailConflict
+			// Only an unverified email signup may be claimed; verified accounts are never
+			// auto-merged by email, preventing account takeover.
+			claimed, err := s.claimPendingSignup(ctx, existing, repository.ClaimPendingUserParams{
+				XID:       sql.NullString{String: xUser.ID, Valid: true},
+				XUsername: toNullString(xUsername),
+			})
+			if errors.Is(err, errNotPendingSignup) {
+				return nil, ErrEmailConflict
+			}
+			if err != nil {
+				return nil, err
+			}
+			return s.generateTokens(claimed)
 		}
 		if !errors.Is(err, sql.ErrNoRows) {
 			return nil, err
@@ -173,10 +181,6 @@ func (s *AuthService) CompleteXLogin(ctx context.Context, code, state string) (*
 	if err != nil {
 		return nil, err
 	}
-	if newUser.IsBanned {
-		return nil, ErrUserBanned
-	}
-
 	return s.generateTokens(newUser)
 }
 

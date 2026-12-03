@@ -30,7 +30,7 @@ const (
 )
 
 var (
-	ErrOAuthStateNotFound          = errors.New("oauth state not found or expired")
+	ErrOAuthStateNotFound           = errors.New("oauth state not found or expired")
 	ErrOAuthStateStoreNotConfigured = errors.New("oauth state store is not configured")
 )
 
@@ -229,9 +229,7 @@ func (s *InMemoryOAuthStateStore) Consume(_ context.Context, stateHash, provider
 func NewOAuthStateStoreFromEnv(ctx context.Context) (OAuthStateStore, error) {
 	tableName := strings.TrimSpace(os.Getenv("DYNAMODB_OAUTH_STATE_TABLE"))
 	if tableName == "" {
-		env := strings.TrimSpace(os.Getenv("ENV"))
-		isLocal := (env == "" || env == "local") && os.Getenv("AWS_LAMBDA_FUNCTION_NAME") == ""
-		if isLocal {
+		if IsLocalEnv() {
 			log.Println("WARNING: DYNAMODB_OAUTH_STATE_TABLE is not set; using ephemeral in-memory OAuth state store (instance-isolated, local dev only)")
 			return NewInMemoryOAuthStateStore(), nil
 		}
@@ -261,4 +259,3 @@ func NewOAuthStateStoreFromEnv(ctx context.Context) (OAuthStateStore, error) {
 	client := dynamodb.NewFromConfig(cfg, opts...)
 	return NewDynamoDBOAuthStateStore(client, tableName), nil
 }
-

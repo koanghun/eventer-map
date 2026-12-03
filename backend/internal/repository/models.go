@@ -144,6 +144,8 @@ type User struct {
 	Experience              int32
 	Tokens                  int32
 	TokenVersion            int32
+	FailedLoginAttempts     int32
+	LoginLockedUntil        sql.NullTime
 }
 
 type UserArtistFollow struct {
@@ -210,8 +212,10 @@ type VenueCreditVote struct {
 }
 
 type VerificationToken struct {
-	Email     string
-	Code      string
-	ExpiresAt time.Time
-	Attempts  int32
+	Email               string
+	Code                string
+	ExpiresAt           time.Time
+	Attempts            int32
+	SendCount           int32
+	SendWindowStartedAt time.Time
 }

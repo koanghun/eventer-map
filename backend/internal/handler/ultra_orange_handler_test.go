@@ -31,11 +31,11 @@ func TestPostEventsEventIdUltraOrange(t *testing.T) {
 					cols: []string{
 						"id", "email", "display_name", "password_hash", "google_id",
 						"is_banned", "created_at", "updated_at", "is_email_verified",
-						"last_artist_feed_checked_at", "role", "x_id", "x_username", "experience", "tokens", "token_version",
+						"last_artist_feed_checked_at", "role", "x_id", "x_username", "experience", "tokens", "token_version", "failed_login_attempts", "login_locked_until",
 					},
 					data: [][]driver.Value{{
 						args[0].Value, "u@example.com", "tester", nil, nil,
-						isBanned, now, now, true, now, "USER", nil, nil, int64(0), int64(2), int64(0),
+						isBanned, now, now, true, now, "USER", nil, nil, int64(0), int64(2), int64(0), int64(0), nil,
 					}},
 				}, nil
 			case strings.Contains(query, "FOR UPDATE"):

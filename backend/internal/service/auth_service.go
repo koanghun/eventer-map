@@ -34,8 +34,19 @@ const (
 	RefreshExp = time.Hour * 24 * 7 // 7 days for refresh token
 )
 
-// GetJWTSecret returns the JWT signing secret from environment or local fallback.
-// TODO(security): fail closed instead of using a default fallback secret when ENV is not local.
+// ErrJWTSecretNotConfigured means JWT_SECRET is missing outside local development.
+var ErrJWTSecretNotConfigured = errors.New("JWT_SECRET is not configured")
+
+// CheckJWTSecret fails closed outside local development, where the built-in
+// fallback secret would let anyone forge tokens. The API server refuses to start on error.
+func CheckJWTSecret() error {
+	if os.Getenv("JWT_SECRET") == "" && !auth.IsLocalEnv() {
+		return ErrJWTSecretNotConfigured
+	}
+	return nil
+}
+
+// GetJWTSecret returns the JWT signing secret, or the local-only fallback (see CheckJWTSecret).
 func GetJWTSecret() []byte {
 	if secret := os.Getenv("JWT_SECRET"); secret != "" {
 		return []byte(secret)
@@ -59,6 +70,9 @@ type authRepository interface {
 	IncrementVerificationAttempts(ctx context.Context, email string) (int32, error)
 	DeleteVerificationToken(ctx context.Context, email string) error
 	IncrementUserTokenVersion(ctx context.Context, id uuid.UUID) error
+	ClaimPendingUser(ctx context.Context, arg repository.ClaimPendingUserParams) (repository.User, error)
+	RecordFailedLogin(ctx context.Context, arg repository.RecordFailedLoginParams) (sql.NullTime, error)
+	ResetFailedLogins(ctx context.Context, id uuid.UUID) (int64, error)
 }
 
 type xOAuthProvider interface {
@@ -99,11 +113,13 @@ var (
 	ErrInvalidRefreshToken = errors.New("invalid or expired refresh token")
 	ErrInvalidPassword     = errors.New("password must be at least 8 characters and contain both letters and numbers")
 
-	ErrEmailNotVerified  = errors.New("email not verified")
-	ErrAlreadyVerified   = errors.New("email already verified")
-	ErrResendTooSoon     = errors.New("please wait before requesting a new code")
-	ErrInvalidVerifyCode = errors.New("invalid or expired verification code")
-	ErrTooManyAttempts   = errors.New("too many failed attempts, please request a new code")
+	ErrEmailNotVerified    = errors.New("email not verified")
+	ErrAlreadyVerified     = errors.New("email already verified")
+	ErrResendTooSoon       = errors.New("please wait before requesting a new code")
+	ErrInvalidVerifyCode   = errors.New("invalid or expired verification code")
+	ErrTooManyAttempts     = errors.New("too many failed attempts, please request a new code")
+	ErrTooManyCodeRequests = errors.New("too many verification codes requested, please try again later")
+	ErrLoginLocked         = errors.New("too many failed login attempts, please try again later")
 
 	ErrInvalidGoogleToken           = errors.New("invalid google token")
 	ErrGoogleOAuthNotConfigured     = errors.New("Google OAuth is not configured")
@@ -111,6 +127,7 @@ var (
 	ErrGoogleUpstream               = errors.New("failed to reach google")
 	ErrGoogleAccountConflict        = errors.New("this google account is already linked to another user")
 	ErrGoogleEmailAlreadyRegistered = errors.New("this email is already registered. please login with your password and link your google account in settings")
+	ErrGoogleEmailNotVerified       = errors.New("google account email is not verified")
 
 	ErrXOAuthNotConfigured  = errors.New("X OAuth is not configured")
 	ErrOAuthStateInvalid    = errors.New("invalid or expired OAuth state")
@@ -128,6 +145,11 @@ const (
 	verificationCodeTTL      = 5 * time.Minute
 	verificationResendWindow = 60 * time.Second
 	maxVerificationAttempts  = 5
+	// Codes per email per hour; with maxVerificationAttempts this caps guesses at 25/hour.
+	maxCodeSendsPerHour = 5
+
+	maxFailedLogins  = 10
+	loginLockoutTime = 15 * time.Minute
 )
 
 type TokenResponse struct {
@@ -209,7 +231,25 @@ func (s *AuthService) ResendVerificationCode(ctx context.Context, email string, 
 			return ErrResendTooSoon
 		}
 	}
+	if err := s.checkCodeSendLimit(ctx, email); err != nil {
+		return err
+	}
 	return s.issueVerificationCode(ctx, email, lang)
+}
+
+// checkCodeSendLimit caps verification emails per address per hour (brute force and mail bombing).
+func (s *AuthService) checkCodeSendLimit(ctx context.Context, email string) error {
+	tok, err := s.repo.GetVerificationTokenByEmail(ctx, email)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	if tok.SendCount >= maxCodeSendsPerHour && tok.SendWindowStartedAt.After(time.Now().Add(-time.Hour)) {
+		return ErrTooManyCodeRequests
+	}
+	return nil
 }
 
 // validatePassword requires at least 8 characters with both letters and numbers.
@@ -249,6 +289,10 @@ func (s *AuthService) Signup(ctx context.Context, email, displayName, password s
 		if nicknameExists {
 			return ErrNicknameExists
 		}
+	}
+
+	if err := s.checkCodeSendLimit(ctx, email); err != nil {
+		return err
 	}
 
 	// 4. Hash password
@@ -333,10 +377,31 @@ func (s *AuthService) Login(ctx context.Context, email, password string) (*Token
 	if !user.PasswordHash.Valid {
 		return nil, ErrInvalidLogin
 	}
+	if user.LoginLockedUntil.Valid && time.Now().Before(user.LoginLockedUntil.Time) {
+		return nil, ErrLoginLocked
+	}
 
-	err = bcrypt.CompareHashAndPassword([]byte(user.PasswordHash.String), []byte(password))
-	if err != nil {
+	if err := bcrypt.CompareHashAndPassword([]byte(user.PasswordHash.String), []byte(password)); err != nil {
+		lockedUntil, err := s.repo.RecordFailedLogin(ctx, repository.RecordFailedLoginParams{
+			ID:          user.ID,
+			MaxAttempts: maxFailedLogins,
+			LockUntil:   time.Now().Add(loginLockoutTime),
+		})
+		if err != nil {
+			return nil, err
+		}
+		if lockedUntil.Valid && time.Now().Before(lockedUntil.Time) {
+			return nil, ErrLoginLocked
+		}
 		return nil, ErrInvalidLogin
+	}
+	// The lock may have been set by a concurrent failure after the read above.
+	reset, err := s.repo.ResetFailedLogins(ctx, user.ID)
+	if err != nil {
+		return nil, err
+	}
+	if reset == 0 {
+		return nil, ErrLoginLocked
 	}
 
 	if !user.IsEmailVerified {
@@ -439,8 +504,7 @@ func googleClientID() (clientID string, skip bool, err error) {
 	if clientID != "" {
 		return clientID, false, nil
 	}
-	env := strings.TrimSpace(os.Getenv("ENV"))
-	if (env == "" || env == "local") && os.Getenv("AWS_LAMBDA_FUNCTION_NAME") == "" {
+	if auth.IsLocalEnv() {
 		return "", true, nil
 	}
 	return "", false, ErrGoogleOAuthNotConfigured
@@ -491,6 +555,8 @@ func verifyGoogleAccessTokenAudience(ctx context.Context, accessToken string) er
 	return nil
 }
 
+// VerifyGoogleAccessToken returns the Google account ID and its email, which is empty
+// unless Google reports it as verified.
 func (s *AuthService) VerifyGoogleAccessToken(ctx context.Context, accessToken string) (string, string, error) {
 	if err := verifyGoogleAccessTokenAudience(ctx, accessToken); err != nil {
 		return "", "", err
@@ -512,8 +578,9 @@ func (s *AuthService) VerifyGoogleAccessToken(ctx context.Context, accessToken s
 	}
 
 	var userInfo struct {
-		Sub   string `json:"sub"`
-		Email string `json:"email"`
+		Sub           string `json:"sub"`
+		Email         string `json:"email"`
+		EmailVerified bool   `json:"email_verified"`
 	}
 	if err := json.NewDecoder(resp.Body).Decode(&userInfo); err != nil {
 		return "", "", err
@@ -522,7 +589,9 @@ func (s *AuthService) VerifyGoogleAccessToken(ctx context.Context, accessToken s
 	if userInfo.Sub == "" {
 		return "", "", errors.New("invalid google user info")
 	}
-
+	if !userInfo.EmailVerified {
+		return userInfo.Sub, "", nil
+	}
 	return userInfo.Sub, userInfo.Email, nil
 }
 
@@ -542,11 +611,10 @@ func (s *AuthService) VerifyGoogleIDToken(ctx context.Context, token string) (st
 		return "", "", errors.New("invalid google id in token")
 	}
 
-	email, ok := payload.Claims["email"].(string)
-	if !ok {
-		return "", "", errors.New("invalid email in token")
+	email, _ := payload.Claims["email"].(string)
+	if verified, _ := payload.Claims["email_verified"].(bool); !verified {
+		email = ""
 	}
-
 	return googleID, email, nil
 }
 
@@ -577,6 +645,40 @@ func (s *AuthService) LinkGoogleAccount(ctx context.Context, userID uuid.UUID, t
 		ID:       userID,
 		GoogleID: sql.NullString{String: googleID, Valid: true},
 	})
+}
+
+var errNotPendingSignup = errors.New("account is not an unverified email signup")
+
+// claimPendingSignup lets a provider-verified owner of an email take over an unverified
+// email signup for it (e.g. someone else registered the address and never verified it).
+// The claim drops the signup's password, so whoever created it loses access, and replaces
+// its nickname, which the squatter chose.
+func (s *AuthService) claimPendingSignup(ctx context.Context, existing repository.User, params repository.ClaimPendingUserParams) (repository.User, error) {
+	if existing.IsEmailVerified || existing.GoogleID.Valid || existing.XID.Valid {
+		return repository.User{}, errNotPendingSignup
+	}
+	params.ID = existing.ID
+	var claimed repository.User
+	var err error
+	for attempt := 0; attempt < maxNicknameSuffixRetry; attempt++ {
+		if params.DisplayName, err = withRandomHexSuffix(googleBaseNickname); err != nil {
+			return repository.User{}, err
+		}
+		claimed, err = s.repo.ClaimPendingUser(ctx, params)
+		if !isUniqueConstraintViolation(err, "display_name") {
+			break
+		}
+	}
+	if errors.Is(err, sql.ErrNoRows) {
+		return repository.User{}, errNotPendingSignup
+	}
+	if err != nil {
+		return repository.User{}, err
+	}
+	if err := s.repo.DeleteVerificationToken(ctx, existing.Email.String); err != nil {
+		log.Printf("failed to delete verification token after claim: %v", err)
+	}
+	return claimed, nil
 }
 
 func hasUsablePasswordLogin(user repository.User) bool {
@@ -614,20 +716,33 @@ func (s *AuthService) GoogleLogin(ctx context.Context, token string, isAccessTok
 		return nil, ErrInvalidGoogleToken
 	}
 
-	// Try to find by Google ID
 	user, err := s.repo.GetUserByGoogleID(ctx, sql.NullString{String: googleID, Valid: true})
 	if err == nil {
-		if user.IsBanned {
-			return nil, ErrUserBanned
-		}
 		return s.generateTokens(user)
 	}
+	if !errors.Is(err, sql.ErrNoRows) {
+		return nil, err
+	}
 
-	// Try to find by Email
-	_, err = s.repo.GetUserByEmail(ctx, sql.NullString{String: email, Valid: true})
+	// Signing up trusts the email, so it must be verified by Google.
+	if email == "" {
+		return nil, ErrGoogleEmailNotVerified
+	}
+	existing, err := s.repo.GetUserByEmail(ctx, sql.NullString{String: email, Valid: true})
 	if err == nil {
-		// Found by email but Google ID is not linked!
-		return nil, ErrGoogleEmailAlreadyRegistered
+		claimed, err := s.claimPendingSignup(ctx, existing, repository.ClaimPendingUserParams{
+			GoogleID: sql.NullString{String: googleID, Valid: true},
+		})
+		if errors.Is(err, errNotPendingSignup) {
+			return nil, ErrGoogleEmailAlreadyRegistered
+		}
+		if err != nil {
+			return nil, err
+		}
+		return s.generateTokens(claimed)
+	}
+	if !errors.Is(err, sql.ErrNoRows) {
+		return nil, err
 	}
 
 	// Nicknames are public, so never derive them from the email.

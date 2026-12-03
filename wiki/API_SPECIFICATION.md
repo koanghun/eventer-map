@@ -51,8 +51,11 @@
 | `X_OAUTH_NOT_CONFIGURED` | 503 Service Unavailable | 서버에 `X_CLIENT_ID`/`X_CLIENT_SECRET`/`X_REDIRECT_URI` 또는 상태 저장소가 설정되지 않음 |
 | `X_OAUTH_STATE_INVALID` | 400 Bad Request | `state` 만료, 이미 소비됨, 또는 요청 사용자 불일치 |
 | `X_OAUTH_EXCHANGE_FAILED` | 400 Bad Request | X 토큰 교환 또는 `/2/users/me` 조회 실패 |
-| `ACCOUNT_BANNED` | 403 Forbidden | 정지(`is_banned = true`)된 계정의 로그인 시도 |
-| `EMAIL_CONFLICT` | 409 Conflict | X 확인 이메일과 동일한 기존 계정이 존재함 (자동 병합 차단) |
+| `EMAIL_CONFLICT` | 409 Conflict | X 확인 이메일과 동일한 **인증된** 기존 계정이 존재함 (자동 병합 차단). 같은 이메일의 미인증 이메일 가입은 X 계정이 인수 |
+| `GOOGLE_EMAIL_ALREADY_REGISTERED` | 409 Conflict | Google 이메일과 동일한 **인증된** 기존 계정이 존재함. 이메일로 로그인 후 프로필 설정에서 Google 연동. 미인증 이메일 가입은 Google 계정이 인수 |
+| `GOOGLE_EMAIL_NOT_VERIFIED` | 403 Forbidden | Google이 이메일을 인증하지 않은 계정으로 신규 가입 시도 |
+| `LOGIN_LOCKED` | 429 Too Many Requests | 이메일 로그인 연속 10회 실패로 15분간 잠김 (잠긴 동안 비밀번호를 검사하지 않음, 동시 요청 중 잠금이 걸리면 맞는 비밀번호도 거부, Google/X 로그인은 영향 없음) |
+| `TOO_MANY_CODE_REQUESTS` | 429 Too Many Requests | 이메일당 시간당 인증 코드 5회 발송 한도 초과 (`/auth/signup`, `/auth/signup/resend`) |
 | `X_ACCOUNT_CONFLICT` | 409 Conflict | 해당 X 계정이 이미 다른 유저에게 연동됨 |
 | `X_ALREADY_LINKED` | 400 Bad Request | 현재 계정에 이미 X 계정이 연동되어 있음 |
 | `X_ACCOUNT_MISMATCH` | 403 Forbidden | 탈퇴 재인증 시 현재 계정에 연동된 X 계정과 다른 계정으로 인증됨 |

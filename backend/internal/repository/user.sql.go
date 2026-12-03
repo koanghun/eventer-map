@@ -8,6 +8,7 @@ package repository
 import (
 	"context"
 	"database/sql"
+	"time"
 
 	"github.com/google/uuid"
 )
@@ -23,10 +24,69 @@ func (q *Queries) CheckNicknameExists(ctx context.Context, displayName string) (
 	return exists, err
 }
 
+const claimPendingUser = `-- name: ClaimPendingUser :one
+UPDATE users
+SET display_name = $1,
+    google_id = COALESCE($2, google_id),
+    x_id = COALESCE($3, x_id),
+    x_username = COALESCE($4, x_username),
+    password_hash = NULL,
+    is_email_verified = true,
+    token_version = token_version + 1,
+    updated_at = NOW()
+WHERE id = $5
+  AND is_email_verified = false
+  AND google_id IS NULL
+  AND x_id IS NULL
+RETURNING id, email, display_name, password_hash, google_id, is_banned, created_at, updated_at, is_email_verified, last_artist_feed_checked_at, role, x_id, x_username, experience, tokens, token_version, failed_login_attempts, login_locked_until
+`
+
+type ClaimPendingUserParams struct {
+	DisplayName string
+	GoogleID    sql.NullString
+	XID         sql.NullString
+	XUsername   sql.NullString
+	ID          uuid.UUID
+}
+
+// A verified Google/X identity takes over an unverified email signup with the same email:
+// the squatter's password and nickname are replaced and outstanding refresh tokens are revoked.
+func (q *Queries) ClaimPendingUser(ctx context.Context, arg ClaimPendingUserParams) (User, error) {
+	row := q.db.QueryRowContext(ctx, claimPendingUser,
+		arg.DisplayName,
+		arg.GoogleID,
+		arg.XID,
+		arg.XUsername,
+		arg.ID,
+	)
+	var i User
+	err := row.Scan(
+		&i.ID,
+		&i.Email,
+		&i.DisplayName,
+		&i.PasswordHash,
+		&i.GoogleID,
+		&i.IsBanned,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.IsEmailVerified,
+		&i.LastArtistFeedCheckedAt,
+		&i.Role,
+		&i.XID,
+		&i.XUsername,
+		&i.Experience,
+		&i.Tokens,
+		&i.TokenVersion,
+		&i.FailedLoginAttempts,
+		&i.LoginLockedUntil,
+	)
+	return i, err
+}
+
 const createUser = `-- name: CreateUser :one
 INSERT INTO users (email, display_name, password_hash, google_id, x_id, x_username, is_email_verified)
 VALUES ($1, $2, $3, $4, $5, $6, $7)
-RETURNING id, email, display_name, password_hash, google_id, is_banned, created_at, updated_at, is_email_verified, last_artist_feed_checked_at, role, x_id, x_username, experience, tokens, token_version
+RETURNING id, email, display_name, password_hash, google_id, is_banned, created_at, updated_at, is_email_verified, last_artist_feed_checked_at, role, x_id, x_username, experience, tokens, token_version, failed_login_attempts, login_locked_until
 `
 
 type CreateUserParams struct {
@@ -67,6 +127,8 @@ func (q *Queries) CreateUser(ctx context.Context, arg CreateUserParams) (User, e
 		&i.Experience,
 		&i.Tokens,
 		&i.TokenVersion,
+		&i.FailedLoginAttempts,
+		&i.LoginLockedUntil,
 	)
 	return i, err
 }
@@ -82,7 +144,7 @@ func (q *Queries) DeleteUser(ctx context.Context, id uuid.UUID) error {
 }
 
 const getUserByEmail = `-- name: GetUserByEmail :one
-SELECT id, email, display_name, password_hash, google_id, is_banned, created_at, updated_at, is_email_verified, last_artist_feed_checked_at, role, x_id, x_username, experience, tokens, token_version FROM users
+SELECT id, email, display_name, password_hash, google_id, is_banned, created_at, updated_at, is_email_verified, last_artist_feed_checked_at, role, x_id, x_username, experience, tokens, token_version, failed_login_attempts, login_locked_until FROM users
 WHERE email = $1 LIMIT 1
 `
 
@@ -106,12 +168,14 @@ func (q *Queries) GetUserByEmail(ctx context.Context, email sql.NullString) (Use
 		&i.Experience,
 		&i.Tokens,
 		&i.TokenVersion,
+		&i.FailedLoginAttempts,
+		&i.LoginLockedUntil,
 	)
 	return i, err
 }
 
 const getUserByGoogleID = `-- name: GetUserByGoogleID :one
-SELECT id, email, display_name, password_hash, google_id, is_banned, created_at, updated_at, is_email_verified, last_artist_feed_checked_at, role, x_id, x_username, experience, tokens, token_version FROM users
+SELECT id, email, display_name, password_hash, google_id, is_banned, created_at, updated_at, is_email_verified, last_artist_feed_checked_at, role, x_id, x_username, experience, tokens, token_version, failed_login_attempts, login_locked_until FROM users
 WHERE google_id = $1 LIMIT 1
 `
 
@@ -135,12 +199,14 @@ func (q *Queries) GetUserByGoogleID(ctx context.Context, googleID sql.NullString
 		&i.Experience,
 		&i.Tokens,
 		&i.TokenVersion,
+		&i.FailedLoginAttempts,
+		&i.LoginLockedUntil,
 	)
 	return i, err
 }
 
 const getUserByID = `-- name: GetUserByID :one
-SELECT id, email, display_name, password_hash, google_id, is_banned, created_at, updated_at, is_email_verified, last_artist_feed_checked_at, role, x_id, x_username, experience, tokens, token_version FROM users
+SELECT id, email, display_name, password_hash, google_id, is_banned, created_at, updated_at, is_email_verified, last_artist_feed_checked_at, role, x_id, x_username, experience, tokens, token_version, failed_login_attempts, login_locked_until FROM users
 WHERE id = $1 LIMIT 1
 `
 
@@ -164,12 +230,14 @@ func (q *Queries) GetUserByID(ctx context.Context, id uuid.UUID) (User, error) {
 		&i.Experience,
 		&i.Tokens,
 		&i.TokenVersion,
+		&i.FailedLoginAttempts,
+		&i.LoginLockedUntil,
 	)
 	return i, err
 }
 
 const getUserByXID = `-- name: GetUserByXID :one
-SELECT id, email, display_name, password_hash, google_id, is_banned, created_at, updated_at, is_email_verified, last_artist_feed_checked_at, role, x_id, x_username, experience, tokens, token_version FROM users
+SELECT id, email, display_name, password_hash, google_id, is_banned, created_at, updated_at, is_email_verified, last_artist_feed_checked_at, role, x_id, x_username, experience, tokens, token_version, failed_login_attempts, login_locked_until FROM users
 WHERE x_id = $1 LIMIT 1
 `
 
@@ -193,6 +261,8 @@ func (q *Queries) GetUserByXID(ctx context.Context, xID sql.NullString) (User, e
 		&i.Experience,
 		&i.Tokens,
 		&i.TokenVersion,
+		&i.FailedLoginAttempts,
+		&i.LoginLockedUntil,
 	)
 	return i, err
 }
@@ -206,6 +276,45 @@ WHERE id = $1
 func (q *Queries) IncrementUserTokenVersion(ctx context.Context, id uuid.UUID) error {
 	_, err := q.db.ExecContext(ctx, incrementUserTokenVersion, id)
 	return err
+}
+
+const recordFailedLogin = `-- name: RecordFailedLogin :one
+UPDATE users
+SET failed_login_attempts = CASE WHEN failed_login_attempts + 1 >= $1::int
+                                 THEN 0 ELSE failed_login_attempts + 1 END,
+    login_locked_until = CASE WHEN failed_login_attempts + 1 >= $1::int
+                              THEN $2::timestamptz ELSE login_locked_until END
+WHERE id = $3
+RETURNING login_locked_until
+`
+
+type RecordFailedLoginParams struct {
+	MaxAttempts int32
+	LockUntil   time.Time
+	ID          uuid.UUID
+}
+
+// The max_attempts-th consecutive failure locks password login until lock_until and restarts the count.
+func (q *Queries) RecordFailedLogin(ctx context.Context, arg RecordFailedLoginParams) (sql.NullTime, error) {
+	row := q.db.QueryRowContext(ctx, recordFailedLogin, arg.MaxAttempts, arg.LockUntil, arg.ID)
+	var login_locked_until sql.NullTime
+	err := row.Scan(&login_locked_until)
+	return login_locked_until, err
+}
+
+const resetFailedLogins = `-- name: ResetFailedLogins :execrows
+UPDATE users
+SET failed_login_attempts = 0, login_locked_until = NULL
+WHERE id = $1 AND (login_locked_until IS NULL OR login_locked_until <= NOW())
+`
+
+// Affects no row while locked, so a correct guess racing a concurrent lockout is refused.
+func (q *Queries) ResetFailedLogins(ctx context.Context, id uuid.UUID) (int64, error) {
+	result, err := q.db.ExecContext(ctx, resetFailedLogins, id)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
 }
 
 const updateUnverifiedUserSignup = `-- name: UpdateUnverifiedUserSignup :execrows
@@ -280,7 +389,7 @@ const updateUserProfile = `-- name: UpdateUserProfile :one
 UPDATE users
 SET display_name = $2, updated_at = NOW()
 WHERE id = $1
-RETURNING id, email, display_name, password_hash, google_id, is_banned, created_at, updated_at, is_email_verified, last_artist_feed_checked_at, role, x_id, x_username, experience, tokens, token_version
+RETURNING id, email, display_name, password_hash, google_id, is_banned, created_at, updated_at, is_email_verified, last_artist_feed_checked_at, role, x_id, x_username, experience, tokens, token_version, failed_login_attempts, login_locked_until
 `
 
 type UpdateUserProfileParams struct {
@@ -308,6 +417,8 @@ func (q *Queries) UpdateUserProfile(ctx context.Context, arg UpdateUserProfilePa
 		&i.Experience,
 		&i.Tokens,
 		&i.TokenVersion,
+		&i.FailedLoginAttempts,
+		&i.LoginLockedUntil,
 	)
 	return i, err
 }
