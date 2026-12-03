@@ -378,9 +378,12 @@ func (s *EventService) UseUltraOrange(ctx context.Context, userID, eventID uuid.
 	if amount < 1 || amount > MaxUltraOrangePerUse {
 		return nil, ErrInvalidUltraOrangeAmount
 	}
-	if _, err := getActiveUser(ctx, s.repo, userID); err != nil {
+	actor, err := getActiveUser(ctx, s.repo, userID)
+	if err != nil {
 		return nil, err
 	}
+	// 관리자는 UO 무제한: 잔액을 차감하지 않는다
+	unlimited := actor.Role == "ADMIN"
 
 	var result UltraOrangeResult
 	if err := runInTx(ctx, s.db, s.repo, func(q *repository.Queries) error {
@@ -395,12 +398,14 @@ func (s *EventService) UseUltraOrange(ctx context.Context, userID, eventID uuid.
 		if !event.EndTime.After(time.Now()) {
 			return ErrEventAlreadyEnded
 		}
-		spent, err := q.SpendUserTokens(ctx, repository.SpendUserTokensParams{Amount: amount, UserID: userID})
-		if err != nil {
-			return err
-		}
-		if spent == 0 {
-			return ErrInsufficientUltraOrange
+		if !unlimited {
+			spent, err := q.SpendUserTokens(ctx, repository.SpendUserTokensParams{Amount: amount, UserID: userID})
+			if err != nil {
+				return err
+			}
+			if spent == 0 {
+				return ErrInsufficientUltraOrange
+			}
 		}
 		boost, err := q.AddEventUltraOrange(ctx, repository.AddEventUltraOrangeParams{
 			Amount:          amount,

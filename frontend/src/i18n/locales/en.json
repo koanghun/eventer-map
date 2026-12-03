@@ -574,7 +574,8 @@
         "failed": "Failed to snap UO.",
         "activeCount": "{{count}} UO",
         "until": "Glowing until {{time}}",
-        "balanceShort": "{{count}} owned",
+        "balanceShort": "{{amount}} owned",
+        "unlimited": "Unlimited",
         "notApproved": "UO can only be snapped for approved events",
         "ended": "This event has ended"
     }

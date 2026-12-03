@@ -571,7 +571,8 @@
         "failed": "UOを折れませんでした。",
         "activeCount": "UO {{count}}本",
         "until": "{{time}}まで点灯",
-        "balanceShort": "所持 {{count}}",
+        "balanceShort": "所持 {{amount}}",
+        "unlimited": "無制限",
         "notApproved": "UOは承認済みのイベントにのみ折れます",
         "ended": "終了したイベントです"
     }

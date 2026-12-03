@@ -108,6 +108,7 @@ func TestUseUltraOrange(t *testing.T) {
 		{"pending event is rejected before spending", 3, ultraOrangeStub{user: repository.User{ID: userID, Tokens: 10}, eventExists: true, eventEnd: future, eventStatus: "PENDING", balanceOK: true}, ErrEventNotApproved, false, false},
 		{"ended event is rejected", 3, ultraOrangeStub{user: repository.User{ID: userID, Tokens: 10}, eventExists: true, eventEnd: time.Now().Add(-time.Minute), balanceOK: true}, ErrEventAlreadyEnded, false, false},
 		{"insufficient balance does not boost", 3, ultraOrangeStub{user: repository.User{ID: userID, Tokens: 1}, eventExists: true, eventEnd: future}, ErrInsufficientUltraOrange, false, false},
+		{"admin snaps without spending balance", 3, ultraOrangeStub{user: repository.User{ID: userID, Role: "ADMIN", Tokens: 0}, eventExists: true, eventEnd: future}, nil, true, true},
 		{"zero amount is invalid", 0, ultraOrangeStub{user: repository.User{ID: userID, Tokens: 10}}, ErrInvalidUltraOrangeAmount, false, false},
 		{"amount over the cap is invalid", MaxUltraOrangePerUse + 1, ultraOrangeStub{user: repository.User{ID: userID, Tokens: 1000}}, ErrInvalidUltraOrangeAmount, false, false},
 	}
@@ -135,7 +136,11 @@ func TestUseUltraOrange(t *testing.T) {
 			if c.wantErr != nil {
 				return
 			}
-			if stub.spendAmount != int64(c.amount) || res.Count != c.amount || res.Remaining != stub.user.Tokens || res.ExpiresAt.IsZero() {
+			wantSpend := int64(c.amount)
+			if stub.user.Role == "ADMIN" {
+				wantSpend = 0
+			}
+			if stub.spendAmount != wantSpend || res.Count != c.amount || res.Remaining != stub.user.Tokens || res.ExpiresAt.IsZero() {
 				t.Fatalf("unexpected result: spend=%d res=%+v", stub.spendAmount, res)
 			}
 			if want := int64(c.amount) * 10; stub.boostMinutes != want {
