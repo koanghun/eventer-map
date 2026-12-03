@@ -154,7 +154,7 @@ func (s *AuthService) CompleteXLogin(ctx context.Context, code, state string) (*
 		return nil, err
 	}
 
-	email := strings.ToLower(strings.TrimSpace(xUser.ConfirmedEmail))
+	email := normalizeEmail(xUser.ConfirmedEmail)
 	if email != "" {
 		existing, err := s.repo.GetUserByEmail(ctx, sql.NullString{String: email, Valid: true})
 		if err == nil {

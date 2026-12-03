@@ -215,6 +215,7 @@ func (s *AuthService) issueVerificationCode(ctx context.Context, email string, l
 
 // ResendVerificationCode re-issues a code for an unverified account.
 func (s *AuthService) ResendVerificationCode(ctx context.Context, email string, lang string) error {
+	email = normalizeEmail(email)
 	user, err := s.repo.GetUserByEmail(ctx, sql.NullString{String: email, Valid: true})
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
@@ -252,6 +253,12 @@ func (s *AuthService) checkCodeSendLimit(ctx context.Context, email string) erro
 	return nil
 }
 
+// normalizeEmail is the canonical form stored in users.email and verification_tokens.email
+// (enforced by CHECK constraints), so lookups are case-insensitive.
+func normalizeEmail(email string) string {
+	return strings.ToLower(strings.TrimSpace(email))
+}
+
 // validatePassword requires at least 8 characters with both letters and numbers.
 func validatePassword(password string) error {
 	if len(password) < 8 || !passwordLetterRe.MatchString(password) || !passwordNumberRe.MatchString(password) {
@@ -261,6 +268,7 @@ func validatePassword(password string) error {
 }
 
 func (s *AuthService) Signup(ctx context.Context, email, displayName, password string, lang string) error {
+	email = normalizeEmail(email)
 	// 1. Validate password complexity
 	if err := validatePassword(password); err != nil {
 		return err
@@ -324,6 +332,7 @@ func (s *AuthService) Signup(ctx context.Context, email, displayName, password s
 }
 
 func (s *AuthService) VerifyEmail(ctx context.Context, email, code string) (*TokenResponse, error) {
+	email = normalizeEmail(email)
 	token, err := s.repo.GetVerificationTokenByEmail(ctx, email)
 	if err != nil {
 		return nil, ErrInvalidVerifyCode
@@ -366,6 +375,7 @@ func (s *AuthService) VerifyEmail(ctx context.Context, email, code string) (*Tok
 }
 
 func (s *AuthService) Login(ctx context.Context, email, password string) (*TokenResponse, error) {
+	email = normalizeEmail(email)
 	user, err := s.repo.GetUserByEmail(ctx, sql.NullString{String: email, Valid: true})
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
@@ -725,6 +735,7 @@ func (s *AuthService) GoogleLogin(ctx context.Context, token string, isAccessTok
 	}
 
 	// Signing up trusts the email, so it must be verified by Google.
+	email = normalizeEmail(email)
 	if email == "" {
 		return nil, ErrGoogleEmailNotVerified
 	}
