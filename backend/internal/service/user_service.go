@@ -199,6 +199,9 @@ func (s *UserService) UpdatePassword(ctx context.Context, userID uuid.UUID, curr
 	if !user.Email.Valid {
 		return ErrEmailRequiredForPassword
 	}
+	if err := validatePassword(newPassword); err != nil {
+		return err
+	}
 
 	if user.PasswordHash.Valid {
 		if err := bcrypt.CompareHashAndPassword([]byte(user.PasswordHash.String), []byte(currentPassword)); err != nil {
@@ -211,6 +214,7 @@ func (s *UserService) UpdatePassword(ctx context.Context, userID uuid.UUID, curr
 		return err
 	}
 
+	// Also bumps token_version, revoking refresh tokens issued with the old password.
 	return s.repo.UpdateUserPassword(ctx, repository.UpdateUserPasswordParams{
 		ID:           userID,
 		PasswordHash: sql.NullString{String: string(newHash), Valid: true},

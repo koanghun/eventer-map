@@ -120,6 +120,7 @@
         "loginFailed": "ログインに失敗しました。",
         "loginSuccess": "ログインしました。",
         "logoutSuccess": "ログアウトしました。",
+        "sessionExpired": "ログインセッションの有効期限が切れました。もう一度ログインしてください。",
         "googleLoginSuccess": "Googleでログインしました。",
         "xLoginSuccess": "Xアカウントでログインしました。",
         "xAuthFailed": "X認証に失敗しました。",

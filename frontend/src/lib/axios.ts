@@ -1,4 +1,4 @@
-import Axios, { AxiosError, AxiosRequestConfig } from 'axios';
+import Axios, { AxiosError, AxiosRequestConfig, InternalAxiosRequestConfig } from 'axios';
 import i18n from '../i18n/config';
 import { toast } from '../store/useToastStore';
 import { getLocalizedApiError } from './apiError';
@@ -10,9 +10,66 @@ const AXIOS_INSTANCE = Axios.create({
 
 // In-memory storage for access token
 let accessToken: string | null = null;
+// Bumped on login/logout so a refresh that finishes afterwards cannot resurrect the old session.
+let sessionGeneration = 0;
 
 export const setAccessToken = (token: string | null) => {
   accessToken = token;
+  sessionGeneration++;
+};
+
+export type SessionHandlers = {
+  refresh: () => Promise<string>;
+  onExpired: () => void;
+};
+
+let sessionHandlers: SessionHandlers | null = null;
+let refreshInFlight: Promise<boolean> | null = null;
+
+export const setSessionHandlers = (handlers: SessionHandlers | null) => {
+  sessionHandlers = handlers;
+};
+
+const expireSession = (handlers: SessionHandlers) => {
+  accessToken = null;
+  handlers.onExpired();
+};
+
+// Single-flight: concurrent 401s share one refresh call.
+const refreshSession = (handlers: SessionHandlers): Promise<boolean> => {
+  const generation = sessionGeneration;
+  refreshInFlight ??= handlers
+    .refresh()
+    .then((token) => {
+      if (generation !== sessionGeneration) return false;
+      accessToken = token;
+      return true;
+    })
+    .catch((err) => {
+      if (generation !== sessionGeneration) return false;
+      // Transient failures (5xx, network) keep the session for a later retry.
+      if (Axios.isAxiosError(err) && err.response?.status === 401) {
+        expireSession(handlers);
+      }
+      return false;
+    })
+    .finally(() => {
+      refreshInFlight = null;
+    });
+  return refreshInFlight;
+};
+
+type RetriableConfig = InternalAxiosRequestConfig & { _authRetried?: boolean };
+
+const retryWithRefreshedToken = async (config: RetriableConfig, error: AxiosError, handlers: SessionHandlers) => {
+  // A 401 after a successful refresh is not a session problem (e.g. a rejected Google token).
+  if (config._authRetried || !accessToken) throw error;
+  config._authRetried = true;
+  // Skip the refresh when another request already rotated the token.
+  if (config.headers.Authorization === `Bearer ${accessToken}` && !(await refreshSession(handlers))) {
+    throw error;
+  }
+  return AXIOS_INSTANCE(config);
 };
 
 // Request interceptor to add the bearer token and current language
@@ -58,7 +115,10 @@ AXIOS_INSTANCE.interceptors.response.use(
     const isArtistSearchRequest = requestMethod === 'get' && requestUrl === '/artists';
 
     if (status === 401) {
-      setAccessToken(null);
+      const config = error.config as RetriableConfig | undefined;
+      if (config?.headers?.Authorization && sessionHandlers && !requestUrl.startsWith('/auth/')) {
+        return retryWithRefreshedToken(config, error, sessionHandlers);
+      }
     } else if (status === 403) {
       toast.error(getLocalizedApiError(error) || message || i18n.t('errors.accessDenied', 'Access denied.'));
       (error as any)._toastShown = true;

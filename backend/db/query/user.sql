@@ -35,7 +35,12 @@ RETURNING *;
 
 -- name: UpdateUserPassword :exec
 UPDATE users
-SET password_hash = $2, updated_at = NOW()
+SET password_hash = $2, token_version = token_version + 1, updated_at = NOW()
+WHERE id = $1;
+
+-- name: IncrementUserTokenVersion :exec
+UPDATE users
+SET token_version = token_version + 1, updated_at = NOW()
 WHERE id = $1;
 
 -- name: UpdateUserGoogleID :exec

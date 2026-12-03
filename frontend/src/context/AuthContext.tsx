@@ -2,6 +2,7 @@ import { createContext, useContext, useState, useCallback, ReactNode } from 'rea
 import { useQueryClient } from '@tanstack/react-query';
 import { setAccessToken } from '../lib/axios';
 import { useAuthSessionRestore } from '../hooks/useAuthSessionRestore';
+import { useAxiosSessionHandlers } from '../hooks/useAxiosSessionHandlers';
 import { postAuthLogin, postAuthSignup, postAuthSignupVerify, postAuthSignupResend, postAuthGoogle, postAuthXLogin, postAuthLogout, postAuthRefresh } from '../api/generated/auth/auth';
 import { getUsersMe, deleteUsersMe } from '../api/generated/user/user';
 import { getGetEventsQueryKey } from '../api/generated/events/events';
@@ -72,6 +73,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
         // Try to restore session on app start via refresh token cookie
         useAuthSessionRestore(restoreSession);
+
+        const refreshAccessToken = useCallback(async () => (await postAuthRefresh()).accessToken, []);
+        const handleSessionExpired = useCallback(() => {
+            clearPrivateClientState();
+            toast.info(t('auth.sessionExpired', 'Your session has expired. Please log in again.'));
+        }, [clearPrivateClientState, t]);
+        useAxiosSessionHandlers(refreshAccessToken, handleSessionExpired);
 
         const login = useCallback(async (email: string, password: string) => {
             const res = await postAuthLogin({ email, password });

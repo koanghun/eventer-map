@@ -156,8 +156,13 @@ func (s *Server) PostAuthLogin(w http.ResponseWriter, r *http.Request) {
 // PostAuthRefresh implements the refresh token endpoint
 func (s *Server) PostAuthRefresh(w http.ResponseWriter, r *http.Request, params PostAuthRefreshParams) {
 	tokenResp, err := s.services.Auth.Refresh(r.Context(), params.RefreshToken)
-	if err != nil {
+	if errors.Is(err, service.ErrInvalidRefreshToken) {
 		RespondError(w, http.StatusUnauthorized, "Invalid or expired refresh token")
+		return
+	}
+	if err != nil {
+		log.Printf("[PostAuthRefresh] Refresh error: %v", err)
+		RespondError(w, http.StatusInternalServerError, "Failed to refresh token")
 		return
 	}
 
@@ -268,10 +273,14 @@ func handleXOAuthError(w http.ResponseWriter, caller string, err error) {
 
 // PostAuthLogout implements the POST /auth/logout endpoint
 func (s *Server) PostAuthLogout(w http.ResponseWriter, r *http.Request, params PostAuthLogoutParams) {
-	// Clear the refresh token cookie
+	// Clear the refresh token cookie even if the server-side revocation fails.
 	http.SetCookie(w, buildRefreshTokenCookie("", time.Unix(0, 0), -1))
 
-	// We don't have server-side logout currently, just clear the cookie.
+	if err := s.services.Auth.Logout(r.Context(), params.RefreshToken); err != nil {
+		log.Printf("[PostAuthLogout] Logout error: %v", err)
+		RespondError(w, http.StatusInternalServerError, "Failed to log out")
+		return
+	}
 
 	RespondJSON(w, http.StatusOK, map[string]string{
 		"message": "Logged out successfully",

@@ -152,7 +152,7 @@ func (s *AuthService) CompleteXLogin(ctx context.Context, code, state string) (*
 			return nil, ErrUserBanned
 		}
 		s.syncXUsername(ctx, user, xUsername)
-		return s.generateTokens(user.ID.String())
+		return s.generateTokens(user)
 	case !errors.Is(err, sql.ErrNoRows):
 		return nil, err
 	}
@@ -169,7 +169,7 @@ func (s *AuthService) CompleteXLogin(ctx context.Context, code, state string) (*
 		}
 	}
 
-	newUser, err := s.createUserWithUniqueNickname(ctx, xUser, xUsername, email)
+	newUser, err := s.createXUser(ctx, xUser, xUsername, email)
 	if err != nil {
 		return nil, err
 	}
@@ -177,7 +177,7 @@ func (s *AuthService) CompleteXLogin(ctx context.Context, code, state string) (*
 		return nil, ErrUserBanned
 	}
 
-	return s.generateTokens(newUser.ID.String())
+	return s.generateTokens(newUser)
 }
 
 // LinkXAccount links an authenticated Eventer Map user to an X account.
@@ -301,57 +301,42 @@ func (s *AuthService) syncXUsername(ctx context.Context, user repository.User, x
 	}
 }
 
-func (s *AuthService) createUserWithUniqueNickname(ctx context.Context, xUser *auth.XUser, xUsername, email string) (repository.User, error) {
-	baseNickname := buildBaseXDisplayName(xUser)
-	emailParam := toNullString(email)
-	isEmailVerified := email != ""
-	xUsernameParam := toNullString(xUsername)
+func (s *AuthService) createXUser(ctx context.Context, xUser *auth.XUser, xUsername, email string) (repository.User, error) {
+	user, err := s.createUserWithUniqueNickname(ctx, buildBaseXDisplayName(xUser), repository.CreateUserParams{
+		Email:           toNullString(email),
+		PasswordHash:    sql.NullString{Valid: false},
+		GoogleID:        sql.NullString{Valid: false},
+		XID:             sql.NullString{String: xUser.ID, Valid: true},
+		XUsername:       toNullString(xUsername),
+		IsEmailVerified: email != "",
+	})
+	switch {
+	case isUniqueConstraintViolation(err, "x_id"):
+		return s.repo.GetUserByXID(ctx, sql.NullString{String: xUser.ID, Valid: true})
+	case isUniqueConstraintViolation(err, "email"):
+		return repository.User{}, ErrEmailConflict
+	}
+	return user, err
+}
 
+// createUserWithUniqueNickname creates the user as baseNickname, or with a random suffix when it is taken.
+func (s *AuthService) createUserWithUniqueNickname(ctx context.Context, baseNickname string, params repository.CreateUserParams) (repository.User, error) {
 	candidate := baseNickname
+	exists, err := s.repo.CheckNicknameExists(ctx, candidate)
+	if err != nil {
+		return repository.User{}, err
+	}
 	for attempt := 0; attempt < maxNicknameSuffixRetry; attempt++ {
-		if attempt == 0 {
-			exists, err := s.repo.CheckNicknameExists(ctx, candidate)
-			if err != nil {
+		if exists || attempt > 0 {
+			if candidate, err = withRandomHexSuffix(baseNickname); err != nil {
 				return repository.User{}, err
 			}
-			if exists {
-				var suffixErr error
-				candidate, suffixErr = withRandomHexSuffix(baseNickname)
-				if suffixErr != nil {
-					return repository.User{}, suffixErr
-				}
-			}
-		} else {
-			var suffixErr error
-			candidate, suffixErr = withRandomHexSuffix(baseNickname)
-			if suffixErr != nil {
-				return repository.User{}, suffixErr
-			}
 		}
-
-		user, err := s.repo.CreateUser(ctx, repository.CreateUserParams{
-			Email:           emailParam,
-			DisplayName:     candidate,
-			PasswordHash:    sql.NullString{Valid: false},
-			GoogleID:        sql.NullString{Valid: false},
-			XID:             sql.NullString{String: xUser.ID, Valid: true},
-			XUsername:       xUsernameParam,
-			IsEmailVerified: isEmailVerified,
-		})
-		if err == nil {
-			return user, nil
+		params.DisplayName = candidate
+		user, err := s.repo.CreateUser(ctx, params)
+		if !isUniqueConstraintViolation(err, "display_name") {
+			return user, err
 		}
-
-		if isUniqueConstraintViolation(err, "x_id") {
-			return s.repo.GetUserByXID(ctx, sql.NullString{String: xUser.ID, Valid: true})
-		}
-		if isUniqueConstraintViolation(err, "email") {
-			return repository.User{}, ErrEmailConflict
-		}
-		if isUniqueConstraintViolation(err, "display_name") {
-			continue
-		}
-		return repository.User{}, err
 	}
 
 	return repository.User{}, ErrNicknameExists
@@ -441,4 +426,3 @@ func isUniqueConstraintViolation(err error, constraintSubstr string) bool {
 	}
 	return strings.Contains(pqErr.Constraint, constraintSubstr)
 }
-
