@@ -99,6 +99,23 @@ func (f *fakeAuthRepo) DeleteVerificationToken(_ context.Context, email string) 
 	return nil
 }
 
+func (f *fakeAuthRepo) UpdateUserEmailVerifiedByEmail(_ context.Context, arg repository.UpdateUserEmailVerifiedByEmailParams) error {
+	u, ok := f.usersByEmail[arg.Email.String]
+	if !ok {
+		return sql.ErrNoRows
+	}
+	u.IsEmailVerified = arg.IsEmailVerified
+	f.seed(u)
+	return nil
+}
+
+func (f *fakeAuthRepo) IncrementVerificationAttempts(_ context.Context, email string) (int32, error) {
+	tok := f.tokens[email]
+	tok.Attempts++
+	f.tokens[email] = tok
+	return tok.Attempts, nil
+}
+
 func (f *fakeAuthRepo) GetVerificationTokenByEmail(_ context.Context, email string) (repository.VerificationToken, error) {
 	tok, ok := f.tokens[email]
 	if !ok {
@@ -1118,4 +1135,107 @@ func TestSignup_SendLimitCheckedBeforeChangingThePendingAccount(t *testing.T) {
 	if u := repo.usersByID[pending.ID]; u.PasswordHash.String != "old-hash" || u.DisplayName != "pending_nick" {
 		t.Fatalf("pending account changed despite the limit: %+v", u)
 	}
+}
+
+func TestEmailsAreCaseInsensitive(t *testing.T) {
+	ctx := context.Background()
+	hash, err := bcrypt.GenerateFromPassword([]byte("Secret123"), bcrypt.MinCost)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	t.Run("login matches regardless of case and spaces", func(t *testing.T) {
+		repo := newFakeAuthRepo()
+		repo.seed(repository.User{
+			ID:              uuid.New(),
+			DisplayName:     "caser",
+			Email:           sql.NullString{String: "user@example.com", Valid: true},
+			PasswordHash:    sql.NullString{String: string(hash), Valid: true},
+			IsEmailVerified: true,
+		})
+		svc := NewAuthServiceWithXOAuth(repo, mailer.NewMockMailer(), nil, nil)
+		if _, err := svc.Login(ctx, "  User@Example.COM ", "Secret123"); err != nil {
+			t.Fatalf("Login = %v, want success", err)
+		}
+	})
+
+	t.Run("signup stores the normalized email", func(t *testing.T) {
+		repo := newFakeAuthRepo()
+		svc := NewAuthServiceWithXOAuth(repo, mailer.NewMockMailer(), nil, nil)
+		if err := svc.Signup(ctx, "New@Example.com", "newbie", "Secret123", "ko"); err != nil {
+			t.Fatalf("Signup = %v", err)
+		}
+		if _, ok := repo.usersByEmail["new@example.com"]; !ok {
+			t.Fatal("expected the account under new@example.com")
+		}
+		if _, ok := repo.tokens["new@example.com"]; !ok {
+			t.Fatal("expected the verification code under new@example.com")
+		}
+	})
+
+	t.Run("verification code is checked against the normalized email", func(t *testing.T) {
+		repo := newFakeAuthRepo()
+		repo.seed(repository.User{
+			ID:          uuid.New(),
+			DisplayName: "verifier",
+			Email:       sql.NullString{String: "user@example.com", Valid: true},
+		})
+		repo.tokens = map[string]repository.VerificationToken{"user@example.com": {
+			Email: "user@example.com", Code: "123456", ExpiresAt: time.Now().Add(time.Minute),
+		}}
+		svc := NewAuthServiceWithXOAuth(repo, mailer.NewMockMailer(), nil, nil)
+		if _, err := svc.VerifyEmail(ctx, "User@Example.com", "123456"); err != nil {
+			t.Fatalf("VerifyEmail = %v, want success", err)
+		}
+		if !repo.usersByEmail["user@example.com"].IsEmailVerified {
+			t.Fatal("expected user@example.com to be verified")
+		}
+	})
+
+	t.Run("case variants share one hourly send limit", func(t *testing.T) {
+		repo := newFakeAuthRepo()
+		repo.seed(repository.User{
+			ID:          uuid.New(),
+			DisplayName: "pending",
+			Email:       sql.NullString{String: "user@example.com", Valid: true},
+		})
+		svc := NewAuthServiceWithXOAuth(repo, mailer.NewMockMailer(), nil, nil)
+		variants := []string{"user@example.com", "User@example.com", "USER@example.com", "uSer@Example.com", "user@EXAMPLE.com", "User@Example.Com"}
+		var err error
+		for _, email := range variants {
+			if tok, ok := repo.tokens["user@example.com"]; ok {
+				tok.ExpiresAt = time.Now() // skip the 60s resend window
+				repo.tokens["user@example.com"] = tok
+			}
+			err = svc.ResendVerificationCode(ctx, email, "ko")
+		}
+		if !errors.Is(err, ErrTooManyCodeRequests) {
+			t.Fatalf("send %d via case variants = %v, want ErrTooManyCodeRequests", len(variants), err)
+		}
+		if len(repo.tokens) != 1 {
+			t.Fatalf("expected a single code row, got %d", len(repo.tokens))
+		}
+	})
+
+	t.Run("google claims a pending signup that differs only by case", func(t *testing.T) {
+		t.Setenv("ENV", "production")
+		t.Setenv("AWS_LAMBDA_FUNCTION_NAME", "")
+		t.Setenv("GOOGLE_CLIENT_ID", "my-id")
+		stubGoogleUser(t, `{"aud":"my-id"}`, `{"sub":"g-9","email":"Owner@Example.com","email_verified":true}`)
+		repo := newFakeAuthRepo()
+		pendingID := uuid.New()
+		repo.seed(repository.User{
+			ID:           pendingID,
+			DisplayName:  "squatter",
+			Email:        sql.NullString{String: "owner@example.com", Valid: true},
+			PasswordHash: sql.NullString{String: "attacker-hash", Valid: true},
+		})
+		svc := NewAuthServiceWithXOAuth(repo, mailer.NewMockMailer(), nil, nil)
+		if _, err := svc.GoogleLogin(ctx, "tok", true); err != nil {
+			t.Fatalf("GoogleLogin = %v", err)
+		}
+		if u := repo.usersByID[pendingID]; u.GoogleID.String != "g-9" {
+			t.Fatalf("expected the pending signup to be claimed, got %+v", u)
+		}
+	})
 }

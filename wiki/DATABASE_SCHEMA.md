@@ -138,7 +138,7 @@ erDiagram
 | 컬럼명 | 데이터 타입 | 제약 조건 | 기본값 | 설명 |
 | :--- | :--- | :--- | :--- | :--- |
 | `id` | `UUID` | `PRIMARY KEY` | `uuid_generate_v4()` | 사용자 고유 식별자 |
-| `email` | `VARCHAR` | `UNIQUE`, `NULL` | - | 이메일 주소 (이메일 없는 X OAuth 가입 시 `NULL` 허용; 다중 `NULL` 가능) |
+| `email` | `VARCHAR` | `UNIQUE`, `NULL`, `CHECK (email = lower(trim(email)))` (`000031`) | - | 이메일 주소 (이메일 없는 X OAuth 가입 시 `NULL` 허용; 다중 `NULL` 가능). 항상 공백 제거·소문자로 저장(`service.normalizeEmail`)하므로 조회는 대소문자를 구분하지 않음 |
 | `display_name` | `VARCHAR` | `NOT NULL`, `UNIQUE` (`000002`) | - | 사용자 닉네임 |
 | `password_hash` | `VARCHAR` | `NULL` | - | bcrypt 해시 비밀번호 (소셜 전용 가입 시 `NULL`) |
 | `google_id` | `VARCHAR` | `UNIQUE`, `NULL` | - | Google OAuth `sub` 식별자 |
@@ -159,7 +159,7 @@ erDiagram
 #### 2) `verification_tokens` — 이메일 회원가입 인증 코드 (`000003`)
 | 컬럼명 | 데이터 타입 | 제약 조건 | 기본값 | 설명 |
 | :--- | :--- | :--- | :--- | :--- |
-| `email` | `VARCHAR` | `PRIMARY KEY` | - | 인증 대상 이메일 |
+| `email` | `VARCHAR` | `PRIMARY KEY`, `CHECK (email = lower(trim(email)))` (`000031`) | - | 인증 대상 이메일 (공백 제거·소문자) |
 | `code` | `VARCHAR(6)` | `NOT NULL` | - | 6자리 인증 번호 |
 | `expires_at` | `TIMESTAMPTZ` | `NOT NULL` | - | 만료 시각 (발급 후 5분) |
 | `attempts` | `INT` | `NOT NULL` (`000017`) | `0` | 현재 코드의 검증 실패 횟수 (최대 5회, 새 코드 발급 시 초기화) |

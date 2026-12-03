@@ -72,6 +72,7 @@ DB의 스키마 변경 사항은 `backend/db/migration/` 폴더 안의 `.sql` �
 | `000028` | `000028_add_user_token_version` | `users.token_version`(`INTEGER NOT NULL DEFAULT 0`) 추가: Refresh Token 서버측 무효화(로그아웃·비밀번호 변경). 롤백(down) 시 컬럼 제거 |
 | `000029` | `000029_backfill_google_email_nicknames` | 이메일이 그대로 닉네임이던 Google 가입 계정의 `display_name`을 `user_xxxxxxxx`로 일괄 변경(이메일 공개 방지). 롤백(down)은 의도적으로 no-op (이메일 재노출 방지) |
 | `000030` | `000030_add_auth_rate_limits` | 무차별 대입 방어: `users.failed_login_attempts`·`users.login_locked_until`(로그인 10회 실패 시 15분 잠금), `verification_tokens.send_count`·`send_window_started_at`(이메일당 시간당 코드 5회). 롤백(down) 시 컬럼 제거 |
+| `000031` | `000031_normalize_emails` | `users.email`을 공백 제거·소문자로 정규화하고 `CHECK` 제약 추가(`verification_tokens.email` 동일, 비정규 인증 코드는 삭제). **대소문자만 다른 중복 계정이 있으면 전체가 중단**(`users_email_key`, `dirty`)되므로 적용 직전 `SELECT lower(trim(email)), count(*) FROM users WHERE email IS NOT NULL GROUP BY 1 HAVING count(*) > 1;`로 0건을 확인. **반드시 migrate 직후 배포**: 코드를 먼저 배포하면 소문자 조회가 기존 대소문자 혼합 계정을 찾지 못해 같은 이메일의 새 계정이 생기고 이 마이그레이션이 중단됨(migrate 먼저면 구 코드의 대소문자 혼합 가입만 `CHECK` 위반 500으로 안전하게 실패). 롤백(down)은 제약만 제거(이메일은 소문자 유지) |
 
 ### 새 마이그레이션 파일 생성 명령어
 ```bash
