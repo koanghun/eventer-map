@@ -42,7 +42,10 @@ export default function UltraOrangeSection({ eventId, activeCount, expiresAt, is
 
     // 회수로 생긴 음수 잔액(빚)도 그대로 보여준다
     const balance = user?.tokens ?? 0;
-    const maxAmount = Math.min(Math.max(0, balance), MAX_ULTRA_ORANGE_PER_USE);
+    // 관리자는 UO 무제한 (서버도 차감하지 않음), 1회 최대치만 적용
+    const isUnlimited = user?.role === 'ADMIN';
+    const maxAmount = isUnlimited ? MAX_ULTRA_ORANGE_PER_USE : Math.min(Math.max(0, balance), MAX_ULTRA_ORANGE_PER_USE);
+    const balanceText = isUnlimited ? t('ultraOrange.unlimited', 'Unlimited') : String(balance);
     const duration = getUltraOrangeDuration(amount);
     const durationText = [
         duration.hours > 0 ? t('ultraOrange.durationHours', { count: duration.hours, defaultValue: '{{count}}h' }) : null,
@@ -187,12 +190,12 @@ export default function UltraOrangeSection({ eventId, activeCount, expiresAt, is
                     <span
                         className={cn(
                             'shrink-0 rounded-full px-2 py-0.5 text-[11px] font-semibold tabular-nums',
-                            balance < 0
+                            balance < 0 && !isUnlimited
                                 ? 'bg-destructive/10 text-destructive'
                                 : 'bg-orange-100 text-orange-700 dark:bg-orange-500/15 dark:text-orange-200'
                         )}
                     >
-                        {t('ultraOrange.balanceShort', { count: balance, defaultValue: '{{count}} owned' })}
+                        {t('ultraOrange.balanceShort', { count: balance, amount: balanceText, defaultValue: '{{amount}} owned' })}
                     </span>
                 )}
                 {isActive && (
@@ -223,9 +226,9 @@ export default function UltraOrangeSection({ eventId, activeCount, expiresAt, is
 
                     <div className="flex items-center justify-between text-sm">
                         <span className="text-muted-foreground">{t('ultraOrange.balance', 'UO owned')}</span>
-                        <span className={cn('inline-flex items-center gap-1 font-semibold tabular-nums', balance < 0 && 'text-destructive')}>
+                        <span className={cn('inline-flex items-center gap-1 font-semibold tabular-nums', balance < 0 && !isUnlimited && 'text-destructive')}>
                             <UltraOrangeIcon className="h-4 w-4" />
-                            {balance}
+                            {balanceText}
                         </span>
                     </div>
 

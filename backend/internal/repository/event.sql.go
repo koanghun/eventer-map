@@ -956,17 +956,11 @@ ranked_events AS (
         AND ($4::double precision IS NULL OR v.latitude <= $4)
         AND ($5::double precision IS NULL OR v.longitude >= $5)
         AND ($6::double precision IS NULL OR v.longitude <= $6)
-        AND (
-            (
-                ($7::timestamptz IS NULL OR e.end_time >= $7)
-                AND ($8::timestamptz IS NULL OR e.start_time <= $8)
-            )
-            -- 울트라 오렌지 효과 중인 이벤트는 검색 기간과 무관하게 표시 (종료 전까지)
-            OR (e.ultra_orange_expires_at > NOW() AND e.end_time >= NOW())
-        )
+        AND ($7::timestamptz IS NULL OR e.end_time >= $7)
+        AND ($8::timestamptz IS NULL OR e.start_time <= $8)
         AND ($9::uuid IS NULL OR e.venue_id = $9)
         AND ($10::varchar IS NULL OR e.status = $10)
-    ORDER BY active_ultra_orange_count DESC, e.start_time ASC, e.id ASC
+    ORDER BY e.start_time ASC, e.id ASC
     LIMIT $11
 )
 SELECT
@@ -1002,7 +996,7 @@ LEFT JOIN LATERAL (
         a.official_name ASC
     LIMIT 1
 ) ta ON true
-ORDER BY re.active_ultra_orange_count DESC, re.start_time ASC, re.id ASC
+ORDER BY re.start_time ASC, re.id ASC
 `
 
 type ListFollowingArtistsEventsForMapParams struct {
@@ -1120,22 +1114,16 @@ WITH ranked_events AS (
         AND ($4::double precision IS NULL OR v.latitude <= $4)
         AND ($5::double precision IS NULL OR v.longitude >= $5)
         AND ($6::double precision IS NULL OR v.longitude <= $6)
-        AND (
-            (
-                ($7::timestamptz IS NULL OR e.end_time >= $7)
-                AND ($8::timestamptz IS NULL OR e.start_time <= $8)
-            )
-            -- 울트라 오렌지 효과 중인 이벤트는 검색 기간과 무관하게 표시 (종료 전까지)
-            OR ($9::boolean AND e.ultra_orange_expires_at > NOW() AND e.end_time >= NOW())
-        )
-        AND ($10::uuid IS NULL OR e.venue_id = $10)
-        AND ($11::uuid IS NULL OR EXISTS (
+        AND ($7::timestamptz IS NULL OR e.end_time >= $7)
+        AND ($8::timestamptz IS NULL OR e.start_time <= $8)
+        AND ($9::uuid IS NULL OR e.venue_id = $9)
+        AND ($10::uuid IS NULL OR EXISTS (
             SELECT 1 FROM event_artists ea
-            WHERE ea.event_id = e.id AND ea.artist_id = $11
+            WHERE ea.event_id = e.id AND ea.artist_id = $10
         ))
-        AND ($12::varchar IS NULL OR e.status = $12)
-    ORDER BY active_ultra_orange_count DESC, e.start_time DESC, e.id ASC
-    LIMIT $13
+        AND ($11::varchar IS NULL OR e.status = $11)
+    ORDER BY e.start_time DESC, e.id ASC
+    LIMIT $12
 )
 SELECT
     re.id,
@@ -1170,23 +1158,22 @@ LEFT JOIN LATERAL (
         a.official_name ASC
     LIMIT 1
 ) ta ON true
-ORDER BY re.active_ultra_orange_count DESC, re.start_time DESC, re.id ASC
+ORDER BY re.start_time DESC, re.id ASC
 `
 
 type ListMyActionEventsParams struct {
-	UserID             uuid.UUID
-	ActionStatus       int32
-	MinLat             sql.NullFloat64
-	MaxLat             sql.NullFloat64
-	MinLng             sql.NullFloat64
-	MaxLng             sql.NullFloat64
-	StartTimeFrom      sql.NullTime
-	StartTimeTo        sql.NullTime
-	IncludeUltraOrange bool
-	VenueID            uuid.NullUUID
-	ArtistID           uuid.NullUUID
-	Status             sql.NullString
-	Limit              int32
+	UserID        uuid.UUID
+	ActionStatus  int32
+	MinLat        sql.NullFloat64
+	MaxLat        sql.NullFloat64
+	MinLng        sql.NullFloat64
+	MaxLng        sql.NullFloat64
+	StartTimeFrom sql.NullTime
+	StartTimeTo   sql.NullTime
+	VenueID       uuid.NullUUID
+	ArtistID      uuid.NullUUID
+	Status        sql.NullString
+	Limit         int32
 }
 
 type ListMyActionEventsRow struct {
@@ -1219,7 +1206,6 @@ func (q *Queries) ListMyActionEvents(ctx context.Context, arg ListMyActionEvents
 		arg.MaxLng,
 		arg.StartTimeFrom,
 		arg.StartTimeTo,
-		arg.IncludeUltraOrange,
 		arg.VenueID,
 		arg.ArtistID,
 		arg.Status,

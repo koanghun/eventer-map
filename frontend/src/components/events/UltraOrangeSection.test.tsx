@@ -6,7 +6,7 @@ import i18n from '../../i18n/config';
 import UltraOrangeSection from './UltraOrangeSection';
 import { toast } from '../../store/useToastStore';
 
-let mockAuth: { isAuthenticated: boolean; user: { tokens?: number } | null; refreshUser: jest.Mock };
+let mockAuth: { isAuthenticated: boolean; user: { tokens?: number; role?: string } | null; refreshUser: jest.Mock };
 jest.mock('../../context/AuthContext', () => ({
     useAuth: () => mockAuth,
 }));
@@ -65,6 +65,19 @@ describe('UltraOrangeSection', () => {
         expect(screen.getByLabelText('꺾을 개수')).toHaveValue(7);
         expect(screen.getByText('빛나는 시간 +1시간 10분')).toBeInTheDocument();
         expect(screen.getByRole('button', { name: '늘리기' })).toBeDisabled();
+    });
+
+    it('lets admins snap up to the per-use cap regardless of balance', () => {
+        mockAuth = { isAuthenticated: true, user: { tokens: 0, role: 'ADMIN' }, refreshUser: jest.fn().mockResolvedValue(undefined) };
+        renderSection();
+        openDialog();
+
+        expect(screen.getByText('보유 무제한')).toBeInTheDocument();
+        expect(screen.queryByText(/꺾을 수 있는 UO가 없습니다/)).not.toBeInTheDocument();
+        fireEvent.change(screen.getByLabelText('꺾을 개수'), { target: { value: '999' } });
+        expect(screen.getByLabelText('꺾을 개수')).toHaveValue(100);
+        fireEvent.click(screen.getByRole('button', { name: '100개 꺾기' }));
+        expect(mockMutate).toHaveBeenCalledWith({ eventId: 'evt-1', data: { amount: 100 } });
     });
 
     it('shows a negative balance as-is and blocks snapping', () => {

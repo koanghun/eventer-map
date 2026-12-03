@@ -571,7 +571,8 @@
         "failed": "UO를 꺾지 못했습니다.",
         "activeCount": "UO {{count}}개",
         "until": "{{time}}까지 빛남",
-        "balanceShort": "보유 {{count}}",
+        "balanceShort": "보유 {{amount}}",
+        "unlimited": "무제한",
         "notApproved": "승인된 이벤트에만 UO를 꺾을 수 있어요",
         "ended": "종료된 이벤트예요"
     }

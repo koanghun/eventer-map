@@ -571,7 +571,8 @@
         "failed": "掰亮 UO 失败。",
         "activeCount": "UO {{count}} 根",
         "until": "发光至 {{time}}",
-        "balanceShort": "持有 {{count}}",
+        "balanceShort": "持有 {{amount}}",
+        "unlimited": "无限",
         "notApproved": "只能为已批准的活动掰亮 UO",
         "ended": "活动已结束"
     }
