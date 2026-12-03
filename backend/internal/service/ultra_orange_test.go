@@ -149,17 +149,3 @@ func TestUseUltraOrange(t *testing.T) {
 		})
 	}
 }
-
-func TestListEventsMyActionUltraOrangeOnlyOutsideAttending(t *testing.T) {
-	userID := uuid.New()
-	for status, want := range map[int32]bool{1: true, 2: false} {
-		repo := &fakeEventListRepo{}
-		svc := newEventServiceWithListRepo(repo, nil)
-		if _, _, err := svc.ListEvents(context.Background(), ListEventsFilter{UserID: &userID, ActionStatus: &status}); err != nil {
-			t.Fatalf("ListEvents(status=%d): %v", status, err)
-		}
-		if got := repo.listMyActionEventsCalls[0].IncludeUltraOrange; got != want {
-			t.Fatalf("status=%d IncludeUltraOrange = %v, want %v", status, got, want)
-		}
-	}
-}

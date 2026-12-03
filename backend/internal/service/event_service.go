@@ -284,8 +284,6 @@ func (s *EventService) ListEvents(ctx context.Context, filter ListEventsFilter) 
 			ArtistID:      common.ArtistID,
 			Status:        common.Status,
 			Limit:         common.QueryLimit,
-			// 참가한 이벤트 조회만 울트라 오렌지 상시 표시에서 제외한다
-			IncludeUltraOrange: *filter.ActionStatus != 2,
 		})
 		if err != nil {
 			return nil, false, err
