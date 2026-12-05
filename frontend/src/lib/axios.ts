@@ -76,7 +76,8 @@ const retryWithRefreshedToken = async (config: RetriableConfig, error: AxiosErro
 AXIOS_INSTANCE.interceptors.request.use(
   (config) => {
       if (config.headers) {
-        if (accessToken) {
+        // /auth/* authenticates by cookie or body; an expired Bearer would make AuthMiddleware reject it.
+        if (accessToken && !config.url?.startsWith('/auth/')) {
           config.headers.Authorization = `Bearer ${accessToken}`;
         }
         if (i18n.language) {

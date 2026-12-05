@@ -82,6 +82,23 @@ describe('axios 401 session refresh', () => {
     expect(refresh).toHaveBeenCalledTimes(1);
   });
 
+  it('does not send the expired access token to the refresh endpoint', async () => {
+    setAccessToken('expired');
+    // Like the backend AuthMiddleware, reject any request that carries the expired Bearer.
+    const refreshAdapter: AxiosAdapter = async (config) =>
+      config.headers.Authorization
+        ? respondWith(401, { error: 'invalid token' })(config)
+        : { data: { accessToken: 'fresh' }, status: 200, statusText: '', headers: {}, config };
+    const refresh = jest.fn(async () =>
+      (await customInstance<{ accessToken: string }>({ url: '/auth/refresh', method: 'POST', adapter: refreshAdapter })).accessToken,
+    );
+    const onExpired = jest.fn();
+    setSessionHandlers({ refresh, onExpired });
+
+    await expect(customInstance({ url: '/users/me', adapter: acceptsToken('fresh') })).resolves.toBe('ok');
+    expect(onExpired).not.toHaveBeenCalled();
+  });
+
   it('keeps the session when the refresh fails transiently', async () => {
     setAccessToken('expired');
     const refresh = jest.fn(() => customInstance<string>({ url: '/auth/refresh', method: 'POST', adapter: respondWith(503, {}) }));
