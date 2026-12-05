@@ -15,6 +15,7 @@ import (
 	"eventer-map-backend/internal/middleware"
 	"eventer-map-backend/internal/repository"
 	"eventer-map-backend/internal/service"
+	"eventer-map-backend/internal/store"
 )
 
 func TestPostEventsEventIdUltraOrange(t *testing.T) {
@@ -78,7 +79,7 @@ func TestPostEventsEventIdUltraOrange(t *testing.T) {
 	})
 	defer db.Close()
 
-	srv := NewServer(&service.Services{Event: service.NewEventService(repository.New(db), db)})
+	srv := NewServer(&service.Services{Event: service.NewEventService(store.New(db))})
 	mux := http.NewServeMux()
 	HandlerFromMux(srv, mux)
 	h := middleware.AuthMiddleware(mux)

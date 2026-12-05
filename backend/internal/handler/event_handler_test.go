@@ -20,7 +20,7 @@ import (
 
 func TestGetEventsMyActionAuthAndValidation(t *testing.T) {
 	srv := NewServer(&service.Services{
-		Event: service.NewEventService(nil, nil),
+		Event: service.NewEventService(nil),
 	})
 	mux := http.NewServeMux()
 	HandlerFromMux(srv, mux)
@@ -88,7 +88,7 @@ func TestGetEventsMyActionAuthAndValidation(t *testing.T) {
 
 func TestFollowingArtistNotificationAuthAndInputValidation(t *testing.T) {
 	srv := NewServer(&service.Services{
-		Artist: service.NewArtistService(nil, nil, nil),
+		Artist: service.NewArtistService(nil, nil),
 	})
 	mux := http.NewServeMux()
 	HandlerFromMux(srv, mux)

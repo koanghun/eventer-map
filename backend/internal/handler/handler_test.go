@@ -18,6 +18,7 @@ import (
 	"eventer-map-backend/internal/middleware"
 	"eventer-map-backend/internal/repository"
 	"eventer-map-backend/internal/service"
+	"eventer-map-backend/internal/store"
 
 	"github.com/golang-jwt/jwt/v5"
 	"github.com/google/uuid"
@@ -226,7 +227,7 @@ func TestPutArtistsArtistIdProfileImage(t *testing.T) {
 		t.Cleanup(func() { _ = db.Close() })
 
 		srv := NewServer(&service.Services{
-			Artist: service.NewArtistService(repository.New(db), nil, uploader),
+			Artist: service.NewArtistService(store.New(db), uploader),
 		})
 		mux := http.NewServeMux()
 		HandlerFromMux(srv, mux)
@@ -441,7 +442,7 @@ func TestCreateArtistProfileImageModificationRequest(t *testing.T) {
 		t.Cleanup(func() { _ = db.Close() })
 
 		srv := NewServer(&service.Services{
-			Credit: service.NewCreditService(repository.New(db), nil, uploader),
+			Credit: service.NewCreditService(store.New(db), uploader),
 		})
 		mux := http.NewServeMux()
 		HandlerFromMux(srv, mux)
@@ -676,11 +677,10 @@ func TestPostArtistsAndPostVenuesBannedReturns403AndMissingReturns404(t *testing
 	})
 	defer db.Close()
 
-	repo := repository.New(db)
 	srv := NewServer(&service.Services{
-		Artist: service.NewArtistService(repo, nil, nil),
-		Venue:  service.NewVenueService(repo, db),
-		Event:  service.NewEventService(repo, db),
+		Artist: service.NewArtistService(store.New(db), nil),
+		Venue:  service.NewVenueService(store.New(db)),
+		Event:  service.NewEventService(store.New(db)),
 	})
 	mux := http.NewServeMux()
 	HandlerFromMux(srv, mux)
@@ -889,9 +889,8 @@ func TestVenueConflictReturns409WithExistingVenue(t *testing.T) {
 	})
 	defer db.Close()
 
-	repo := repository.New(db)
 	srv := NewServer(&service.Services{
-		Venue: service.NewVenueService(repo, db),
+		Venue: service.NewVenueService(store.New(db)),
 	})
 	mux := http.NewServeMux()
 	HandlerFromMux(srv, mux)
@@ -929,6 +928,46 @@ func TestVenueConflictReturns409WithExistingVenue(t *testing.T) {
 			}
 			if resp.ExistingVenue.OfficialName == nil || *resp.ExistingVenue.OfficialName != "Ｋアリーナ横浜" {
 				t.Fatalf("expected existingVenue.officialName=Ｋアリーナ横浜, got %v", resp.ExistingVenue.OfficialName)
+			}
+		})
+	}
+}
+
+func TestGetEntityByIDDistinguishesNotFoundFromFailure(t *testing.T) {
+	newHandler := func(queryErr error) http.Handler {
+		db := sql.OpenDB(&handlerStubConnector{
+			queryFn: func(string, []driver.NamedValue) (driver.Rows, error) {
+				if queryErr != nil {
+					return nil, queryErr
+				}
+				return &handlerStubRows{}, nil
+			},
+		})
+		t.Cleanup(func() { _ = db.Close() })
+		st := store.New(db)
+		mux := http.NewServeMux()
+		HandlerFromMux(NewServer(&service.Services{
+			Event:  service.NewEventService(st),
+			Artist: service.NewArtistService(st, nil),
+			Venue:  service.NewVenueService(st),
+		}), mux)
+		return mux
+	}
+
+	for _, path := range []string{"/events/", "/artists/", "/venues/"} {
+		target := path + uuid.NewString()
+		t.Run("missing "+path, func(t *testing.T) {
+			rec := httptest.NewRecorder()
+			newHandler(nil).ServeHTTP(rec, httptest.NewRequest(http.MethodGet, target, nil))
+			if rec.Code != http.StatusNotFound {
+				t.Fatalf("GET %s: expected 404, got %d (%s)", target, rec.Code, rec.Body.String())
+			}
+		})
+		t.Run("failing "+path, func(t *testing.T) {
+			rec := httptest.NewRecorder()
+			newHandler(errors.New("connection refused")).ServeHTTP(rec, httptest.NewRequest(http.MethodGet, target, nil))
+			if rec.Code != http.StatusInternalServerError {
+				t.Fatalf("GET %s: expected 500, got %d (%s)", target, rec.Code, rec.Body.String())
 			}
 		})
 	}

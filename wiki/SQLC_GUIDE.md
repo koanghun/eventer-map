@@ -66,12 +66,13 @@ make generate
 - `models.go`: 스키마를 바탕으로 만들어진 도메인 구조체들 (`User`, `Artist`, `Venue`, `Event` 등)
 - `artist.sql.go`, `venue.sql.go`, `event.sql.go` 등: 타입 안전한 DB 쿼리 메서드들
 - `db.go`: `DBTX` 인터페이스 및 `Queries` 객체
+- `querier.go`: 전체 쿼리 메서드를 담은 `Querier` 인터페이스 (`emit_interface: true`)
 
 ---
 
 ## 3. Go 코드에서 사용법 (`internal/service` 계층)
 
-생성된 `repository.Queries` 코드는 `internal/service/` 계층에서 주입받아 호출합니다.
+서비스는 구체 타입 `*repository.Queries`가 아니라 `service.Store` 포트(`repository.Querier` + `InTx`)에 의존합니다. 구현체 `store.SQLStore`(`internal/store/`)는 `cmd/server/main.go`에서 생성해 주입하고, 트랜잭션은 `s.repo.InTx(ctx, func(q repository.Querier) error { ... })`로 실행합니다. 핸들러가 404로 매핑하는 서비스 메서드(조회, Update/Delete/Approve, 투표, 수정 요청 등)는 `sql.ErrNoRows`를 서비스 경계에서 `service.ErrNotFound`로 감싸서 반환합니다. 핸들러와 sharepreview는 `ErrNotFound`만 404로 처리하고, 그 밖의 에러는 500으로 응답합니다.
 
 ```go
 package service

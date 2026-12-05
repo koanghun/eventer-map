@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"eventer-map-backend/internal/repository"
+	"eventer-map-backend/internal/store"
 
 	"github.com/google/uuid"
 )
@@ -42,7 +43,7 @@ func TestCreditServiceConstants(t *testing.T) {
 }
 
 func TestVoteEntityCreditRejectsInvalidScore(t *testing.T) {
-	svc := NewCreditService(nil, nil, nil)
+	svc := NewCreditService(nil, nil)
 	for _, bad := range []int32{2, -2, 99} {
 		_, err := svc.VoteEntityCredit(context.Background(), "EVENT", uuid.New(), uuid.New(), bad)
 		if !errors.Is(err, ErrInvalidCreditScore) {
@@ -218,7 +219,7 @@ func TestCreditServiceAdminImmediateApplyAndMediaCleanup(t *testing.T) {
 		})
 		defer db.Close()
 
-		svc := NewCreditService(repository.New(db), nil, nil)
+		svc := NewCreditService(store.New(db), nil)
 		detail, err := svc.CreateModificationRequest(ctx, CreateModificationRequestInput{
 			EntityType:   "ARTIST",
 			EntityID:     artistID,
@@ -256,7 +257,7 @@ func TestCreditServiceAdminImmediateApplyAndMediaCleanup(t *testing.T) {
 		})
 		defer db.Close()
 
-		svc := NewCreditService(repository.New(db), nil, nil)
+		svc := NewCreditService(store.New(db), nil)
 		_, err := svc.CreateModificationRequest(ctx, CreateModificationRequestInput{
 			EntityType:   "ARTIST",
 			EntityID:     artistID,
@@ -318,7 +319,7 @@ func TestCreditServiceAdminImmediateApplyAndMediaCleanup(t *testing.T) {
 		defer db.Close()
 
 		uploader := &fakeArtistImageUploader{returnURL: proposedURL}
-		svc := NewCreditService(repository.New(db), nil, uploader)
+		svc := NewCreditService(store.New(db), uploader)
 
 		detail, err := svc.CreateArtistProfileImageModificationRequest(ctx, artistID, userID, bytes.NewReader([]byte("png")), "image/png", "새 프로필")
 		if err != nil {
@@ -366,7 +367,7 @@ func TestCreditServiceAdminImmediateApplyAndMediaCleanup(t *testing.T) {
 		defer db.Close()
 
 		uploader := &fakeArtistImageUploader{returnURL: newURL}
-		svc := NewCreditService(repository.New(db), nil, uploader)
+		svc := NewCreditService(store.New(db), uploader)
 
 		detail, err := svc.CreateArtistProfileImageModificationRequest(ctx, artistID, adminID, bytes.NewReader([]byte("png")), "image/png", "관리자 교체")
 		if err != nil {
@@ -419,7 +420,7 @@ func TestCreditServiceAdminImmediateApplyAndMediaCleanup(t *testing.T) {
 		defer db.Close()
 
 		uploader := &fakeArtistImageUploader{}
-		svc := NewCreditService(repository.New(db), nil, uploader)
+		svc := NewCreditService(store.New(db), uploader)
 
 		if err := svc.ProcessSustainedLifecycle(ctx); err != nil {
 			t.Fatalf("ProcessSustainedLifecycle failed: %v", err)
@@ -436,7 +437,7 @@ func TestCreditServiceAdminImmediateApplyAndMediaCleanup(t *testing.T) {
 		defer log.SetOutput(origOutput)
 
 		uploader := &fakeArtistImageUploader{deleteErr: errors.New("s3 delete timeout")}
-		svc := NewCreditService(nil, nil, uploader)
+		svc := NewCreditService(nil, uploader)
 
 		directURL := "https://cdn.example.com/artists/profiles/orphan-direct.png"
 		batchURL := "https://cdn.example.com/artists/profiles/orphan-batch.png"
@@ -470,7 +471,7 @@ func TestCreditServiceAdminImmediateApplyAndMediaCleanup(t *testing.T) {
 		})
 		defer db.Close()
 
-		svc := NewCreditService(repository.New(db), nil, &fakeArtistImageUploader{})
+		svc := NewCreditService(store.New(db), &fakeArtistImageUploader{})
 		if err := svc.ProcessSustainedLifecycle(ctx); err != nil {
 			t.Fatalf("ProcessSustainedLifecycle failed: %v", err)
 		}
@@ -668,7 +669,7 @@ func TestCreditServiceAdminMovesPeriodEventSchedule(t *testing.T) {
 	})
 	defer db.Close()
 
-	svc := NewCreditService(repository.New(db), db, nil)
+	svc := NewCreditService(store.New(db), nil)
 	if _, err := svc.CreateModificationRequest(context.Background(), CreateModificationRequestInput{
 		EntityType:   "EVENT",
 		EntityID:     eventID,

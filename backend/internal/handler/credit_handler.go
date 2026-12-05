@@ -1,7 +1,6 @@
 package handler
 
 import (
-	"database/sql"
 	"encoding/json"
 	"errors"
 	"log"
@@ -33,7 +32,7 @@ func (s *Server) handleCreditVote(w http.ResponseWriter, r *http.Request, entity
 			RespondError(w, http.StatusBadRequest, err.Error())
 		case errors.Is(err, service.ErrUserBanned), errors.Is(err, service.ErrSelfVoteNotAllowed):
 			RespondError(w, http.StatusForbidden, err.Error())
-		case errors.Is(err, sql.ErrNoRows):
+		case errors.Is(err, service.ErrNotFound):
 			RespondError(w, http.StatusNotFound, "entity not found")
 		default:
 			RespondError(w, http.StatusInternalServerError, "failed to record credit vote")
@@ -167,7 +166,7 @@ func (s *Server) CreateModificationRequest(w http.ResponseWriter, r *http.Reques
 			}
 		case errors.Is(err, service.ErrUserBanned):
 			RespondError(w, http.StatusForbidden, err.Error())
-		case errors.Is(err, sql.ErrNoRows):
+		case errors.Is(err, service.ErrNotFound):
 			RespondError(w, http.StatusNotFound, "target entity not found")
 		default:
 			RespondError(w, http.StatusInternalServerError, "failed to create modification request")
@@ -215,7 +214,7 @@ func (s *Server) CreateArtistProfileImageModificationRequest(w http.ResponseWrit
 			RespondError(w, http.StatusBadRequest, err.Error())
 		case errors.Is(err, service.ErrUserBanned):
 			RespondError(w, http.StatusForbidden, err.Error())
-		case errors.Is(err, sql.ErrNoRows):
+		case errors.Is(err, service.ErrNotFound):
 			RespondError(w, http.StatusNotFound, "Artist not found")
 		default:
 			log.Printf("[CreateArtistProfileImageModificationRequest] error (artistID=%s, userID=%s): %v", artistId, userID, err)
@@ -238,7 +237,7 @@ func (s *Server) DeleteModificationRequest(w http.ResponseWriter, r *http.Reques
 		switch {
 		case errors.Is(err, service.ErrUserBanned), errors.Is(err, service.ErrForbidden):
 			RespondError(w, http.StatusForbidden, err.Error())
-		case errors.Is(err, sql.ErrNoRows):
+		case errors.Is(err, service.ErrNotFound):
 			RespondError(w, http.StatusNotFound, "modification request not found")
 		default:
 			RespondError(w, http.StatusInternalServerError, "failed to delete modification request")
@@ -268,7 +267,7 @@ func (s *Server) VoteModificationRequestTrust(w http.ResponseWriter, r *http.Req
 			RespondError(w, http.StatusBadRequest, err.Error())
 		case errors.Is(err, service.ErrUserBanned), errors.Is(err, service.ErrSelfVoteNotAllowed):
 			RespondError(w, http.StatusForbidden, err.Error())
-		case errors.Is(err, sql.ErrNoRows):
+		case errors.Is(err, service.ErrNotFound):
 			RespondError(w, http.StatusNotFound, "modification request not found")
 		default:
 			RespondError(w, http.StatusInternalServerError, "failed to record trust vote")
@@ -299,7 +298,7 @@ func (s *Server) ApplyModificationRequest(w http.ResponseWriter, r *http.Request
 			}
 		case errors.Is(err, service.ErrUserBanned), errors.Is(err, service.ErrForbidden):
 			RespondError(w, http.StatusForbidden, err.Error())
-		case errors.Is(err, sql.ErrNoRows):
+		case errors.Is(err, service.ErrNotFound):
 			RespondError(w, http.StatusNotFound, "modification request not found")
 		default:
 			RespondError(w, http.StatusInternalServerError, "failed to apply modification request")

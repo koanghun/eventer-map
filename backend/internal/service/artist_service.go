@@ -38,18 +38,13 @@ type artistFeedRepository interface {
 }
 
 type ArtistService struct {
-	repo     *repository.Queries
-	db       *sql.DB
+	repo     Store
 	feedRepo artistFeedRepository
 	uploader storage.Uploader
 }
 
-func NewArtistService(repo *repository.Queries, db *sql.DB, uploader storage.Uploader) *ArtistService {
-	var feedRepo artistFeedRepository
-	if repo != nil {
-		feedRepo = repo
-	}
-	return &ArtistService{repo: repo, db: db, feedRepo: feedRepo, uploader: uploader}
+func NewArtistService(repo Store, uploader storage.Uploader) *ArtistService {
+	return &ArtistService{repo: repo, feedRepo: repo, uploader: uploader}
 }
 
 func newArtistServiceWithFeedRepo(feedRepo artistFeedRepository) *ArtistService {
@@ -106,7 +101,7 @@ func (s *ArtistService) CreateArtist(ctx context.Context, input CreateArtistInpu
 	}
 
 	var artist repository.Artist
-	if err := runInTx(ctx, s.db, s.repo, func(q *repository.Queries) error {
+	if err := s.repo.InTx(ctx, func(q repository.Querier) error {
 		var err error
 		artist, err = q.CreateArtist(ctx, params)
 		if err != nil {
@@ -119,7 +114,8 @@ func (s *ArtistService) CreateArtist(ctx context.Context, input CreateArtistInpu
 	return &artist, nil
 }
 
-func (s *ArtistService) GetArtist(ctx context.Context, id uuid.UUID) (*repository.Artist, error) {
+func (s *ArtistService) GetArtist(ctx context.Context, id uuid.UUID) (_ *repository.Artist, retErr error) {
+	defer translateNotFound(&retErr)
 	artist, err := s.repo.GetArtist(ctx, id)
 	if err != nil {
 		return nil, err
@@ -215,7 +211,8 @@ func (s *ArtistService) UpdateLastArtistFeedCheckedAt(ctx context.Context, userI
 
 var ErrEntityInUse = errors.New("entity is referenced by existing events")
 
-func (s *ArtistService) UpdateArtist(ctx context.Context, artistID uuid.UUID, input CreateArtistInput) (*repository.Artist, error) {
+func (s *ArtistService) UpdateArtist(ctx context.Context, artistID uuid.UUID, input CreateArtistInput) (_ *repository.Artist, retErr error) {
+	defer translateNotFound(&retErr)
 	user, err := getActiveUser(ctx, s.repo, input.AuthorID)
 	if err != nil {
 		return nil, err
@@ -269,7 +266,8 @@ func (s *ArtistService) UpdateArtist(ctx context.Context, artistID uuid.UUID, in
 	return &updated, nil
 }
 
-func (s *ArtistService) DeleteArtist(ctx context.Context, artistID, userID uuid.UUID) error {
+func (s *ArtistService) DeleteArtist(ctx context.Context, artistID, userID uuid.UUID) (retErr error) {
+	defer translateNotFound(&retErr)
 	user, err := getActiveUser(ctx, s.repo, userID)
 	if err != nil {
 		return err
@@ -288,7 +286,7 @@ func (s *ArtistService) DeleteArtist(ctx context.Context, artistID, userID uuid.
 	if inUse {
 		return ErrEntityInUse
 	}
-	return runInTx(ctx, s.db, s.repo, func(q *repository.Queries) error {
+	return s.repo.InTx(ctx, func(q repository.Querier) error {
 		if err := q.DeleteArtist(ctx, artistID); err != nil {
 			return err
 		}
@@ -296,7 +294,8 @@ func (s *ArtistService) DeleteArtist(ctx context.Context, artistID, userID uuid.
 	})
 }
 
-func (s *ArtistService) ApproveArtist(ctx context.Context, artistID, userID uuid.UUID) (*repository.Artist, error) {
+func (s *ArtistService) ApproveArtist(ctx context.Context, artistID, userID uuid.UUID) (_ *repository.Artist, retErr error) {
+	defer translateNotFound(&retErr)
 	user, err := getActiveUser(ctx, s.repo, userID)
 	if err != nil {
 		return nil, err

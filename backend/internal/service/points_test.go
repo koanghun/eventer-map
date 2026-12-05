@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"eventer-map-backend/internal/repository"
+	"eventer-map-backend/internal/store"
 
 	"github.com/google/uuid"
 )
@@ -110,7 +111,7 @@ func TestThreadRecommendationPoints(t *testing.T) {
 		var calls []pointCall
 		state := &stubTxState{}
 		db := newPointStubDB(&calls, state, queryFn)
-		svc := NewThreadService(repository.New(db), db)
+		svc := NewThreadService(store.New(db))
 
 		if _, err := svc.SetRecommendation(context.Background(), threadID, userID, true); err != nil {
 			t.Fatalf("SetRecommendation: %v", err)
@@ -124,7 +125,7 @@ func TestThreadRecommendationPoints(t *testing.T) {
 	t.Run("unrecommend revokes the viewer's RECOMMEND_THREAD points", func(t *testing.T) {
 		var calls []pointCall
 		db := newPointStubDB(&calls, nil, queryFn)
-		svc := NewThreadService(repository.New(db), db)
+		svc := NewThreadService(store.New(db))
 
 		if _, err := svc.SetRecommendation(context.Background(), threadID, userID, false); err != nil {
 			t.Fatalf("SetRecommendation: %v", err)
@@ -140,7 +141,7 @@ func TestThreadRecommendationPoints(t *testing.T) {
 			}
 			return queryFn(query, args)
 		})
-		svc := NewThreadService(repository.New(db), db)
+		svc := NewThreadService(store.New(db))
 
 		if _, err := svc.SetRecommendation(context.Background(), threadID, userID, true); err != ErrUserBanned {
 			t.Fatalf("expected ErrUserBanned, got %v", err)
@@ -160,7 +161,7 @@ func TestDeleteThreadRevokesAuthorPoints(t *testing.T) {
 		}
 		return &stubRows{}, nil
 	})
-	svc := NewThreadService(repository.New(db), db)
+	svc := NewThreadService(store.New(db))
 
 	if err := svc.DeleteThread(context.Background(), threadID, authorID); err != nil {
 		t.Fatalf("DeleteThread: %v", err)
@@ -186,7 +187,7 @@ func TestPutEventActionAttendPoints(t *testing.T) {
 			var calls []pointCall
 			// No existing rating (empty rows → sql.ErrNoRows), so only the attendance points move.
 			db := newPointStubDB(&calls, nil, nil)
-			svc := NewEventService(repository.New(db), db)
+			svc := NewEventService(store.New(db))
 
 			if err := svc.PutEventAction(context.Background(), userID, eventID, c.status); err != nil {
 				t.Fatalf("PutEventAction: %v", err)

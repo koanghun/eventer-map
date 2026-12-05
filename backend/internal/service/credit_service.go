@@ -85,16 +85,14 @@ type ModificationRequestDetail struct {
 }
 
 type CreditService struct {
-	repo             *repository.Queries
-	db               *sql.DB
+	repo             Store
 	uploader         storage.Uploader
 	lastLifecycleRun atomic.Int64
 }
 
-func NewCreditService(repo *repository.Queries, db *sql.DB, uploader storage.Uploader) *CreditService {
+func NewCreditService(repo Store, uploader storage.Uploader) *CreditService {
 	return &CreditService{
 		repo:     repo,
-		db:       db,
 		uploader: uploader,
 	}
 }
@@ -157,15 +155,15 @@ func (s *CreditService) ProcessSustainedLifecycle(ctx context.Context) error {
 	}
 	creditCutoff := sql.NullTime{Time: time.Now().UTC().Add(-SustainedCreditDuration), Valid: true}
 	_ = s.repo.PromoteSustainedEvents(ctx, creditCutoff)
-	s.deleteLowCreditAndRevoke(ctx, "events", PointCreateEvent, func(q *repository.Queries) ([]uuid.UUID, error) {
+	s.deleteLowCreditAndRevoke(ctx, "events", PointCreateEvent, func(q repository.Querier) ([]uuid.UUID, error) {
 		return deleteLowCreditEventsAndRecalcRatings(ctx, q, creditCutoff)
 	})
 	_ = s.repo.PromoteSustainedArtists(ctx, creditCutoff)
-	s.deleteLowCreditAndRevoke(ctx, "artists", PointCreateArtist, func(q *repository.Queries) ([]uuid.UUID, error) {
+	s.deleteLowCreditAndRevoke(ctx, "artists", PointCreateArtist, func(q repository.Querier) ([]uuid.UUID, error) {
 		return q.DeleteSustainedLowCreditArtists(ctx, creditCutoff)
 	})
 	_ = s.repo.PromoteSustainedVenues(ctx, creditCutoff)
-	s.deleteLowCreditAndRevoke(ctx, "venues", PointCreateVenue, func(q *repository.Queries) ([]uuid.UUID, error) {
+	s.deleteLowCreditAndRevoke(ctx, "venues", PointCreateVenue, func(q repository.Querier) ([]uuid.UUID, error) {
 		return q.DeleteSustainedLowCreditVenues(ctx, creditCutoff)
 	})
 
@@ -186,7 +184,7 @@ func (s *CreditService) ProcessSustainedLifecycle(ctx context.Context) error {
 		}
 	}
 	var lowTrustRows []repository.ModificationRequest
-	if err := runInTx(ctx, s.db, s.repo, func(q *repository.Queries) error {
+	if err := s.repo.InTx(ctx, func(q repository.Querier) error {
 		var err error
 		lowTrustRows, err = q.DeleteSustainedLowTrustModificationRequests(ctx, trustCutoff)
 		if err != nil {
@@ -213,7 +211,7 @@ func (s *CreditService) ProcessSustainedLifecycle(ctx context.Context) error {
 // deleteLowCreditEventsAndRecalcRatings 는 저신뢰 PENDING 이벤트를 삭제하고,
 // 삭제된 이벤트가 속했던 공연장/출연자의 평점을 남은 이벤트 기준으로 재계산합니다.
 // 재계산하지 않으면 삭제된 이벤트의 평점이 공연장/출연자 평점에 계속 남습니다.
-func deleteLowCreditEventsAndRecalcRatings(ctx context.Context, q *repository.Queries, cutoff sql.NullTime) ([]uuid.UUID, error) {
+func deleteLowCreditEventsAndRecalcRatings(ctx context.Context, q repository.Querier, cutoff sql.NullTime) ([]uuid.UUID, error) {
 	rows, err := q.DeleteSustainedLowCreditEvents(ctx, cutoff)
 	if err != nil {
 		return nil, err
@@ -248,8 +246,8 @@ func deleteLowCreditEventsAndRecalcRatings(ctx context.Context, q *repository.Qu
 }
 
 // deleteLowCreditAndRevoke 는 투표로 삭제된 PENDING 엔티티의 작성자 포인트를 같은 트랜잭션에서 회수합니다.
-func (s *CreditService) deleteLowCreditAndRevoke(ctx context.Context, label string, action PointAction, del func(q *repository.Queries) ([]uuid.UUID, error)) {
-	if err := runInTx(ctx, s.db, s.repo, func(q *repository.Queries) error {
+func (s *CreditService) deleteLowCreditAndRevoke(ctx context.Context, label string, action PointAction, del func(q repository.Querier) ([]uuid.UUID, error)) {
+	if err := s.repo.InTx(ctx, func(q repository.Querier) error {
 		ids, err := del(q)
 		if err != nil {
 			return err
@@ -260,7 +258,8 @@ func (s *CreditService) deleteLowCreditAndRevoke(ctx context.Context, label stri
 	}
 }
 
-func (s *CreditService) VoteEntityCredit(ctx context.Context, entityType string, entityID, userID uuid.UUID, score int32) (*CreditVoteResult, error) {
+func (s *CreditService) VoteEntityCredit(ctx context.Context, entityType string, entityID, userID uuid.UUID, score int32) (_ *CreditVoteResult, retErr error) {
+	defer translateNotFound(&retErr)
 	if score != -1 && score != 0 && score != 1 {
 		return nil, ErrInvalidCreditScore
 	}
@@ -316,7 +315,7 @@ func (s *CreditService) VoteEntityCredit(ctx context.Context, entityType string,
 		}
 	}
 
-	runVote := func(q *repository.Queries) error {
+	runVote := func(q repository.Querier) error {
 		var err error
 		switch entityType {
 		case "EVENT":
@@ -404,7 +403,7 @@ func (s *CreditService) VoteEntityCredit(ctx context.Context, entityType string,
 		return awardPoints(ctx, q, userID, PointVoteCredit, entityID)
 	}
 
-	if err := runInTx(ctx, s.db, s.repo, runVote); err != nil {
+	if err := s.repo.InTx(ctx, runVote); err != nil {
 		return nil, err
 	}
 
@@ -663,7 +662,7 @@ func filterNonDuplicateFieldItems(candidateItems []map[string]interface{}, exist
 	return filtered
 }
 
-func enrichFieldModificationLabels(ctx context.Context, q *repository.Queries, entityType string, items []map[string]interface{}) {
+func enrichFieldModificationLabels(ctx context.Context, q repository.Querier, entityType string, items []map[string]interface{}) {
 	if q == nil || entityType != "EVENT" {
 		return
 	}
@@ -695,7 +694,8 @@ func enrichFieldModificationLabels(ctx context.Context, q *repository.Queries, e
 	}
 }
 
-func (s *CreditService) CreateModificationRequest(ctx context.Context, input CreateModificationRequestInput) (*ModificationRequestDetail, error) {
+func (s *CreditService) CreateModificationRequest(ctx context.Context, input CreateModificationRequestInput) (_ *ModificationRequestDetail, retErr error) {
+	defer translateNotFound(&retErr)
 	user, err := getActiveUser(ctx, s.repo, input.AuthorID)
 	if err != nil {
 		return nil, err
@@ -753,7 +753,7 @@ func (s *CreditService) CreateModificationRequest(ctx context.Context, input Cre
 
 	trimmedReason := strings.TrimSpace(input.Reason)
 	if user.Role == "ADMIN" {
-		if err := runInTx(ctx, s.db, s.repo, func(q *repository.Queries) error {
+		if err := s.repo.InTx(ctx, func(q repository.Querier) error {
 			enrichFieldModificationLabels(ctx, q, input.EntityType, items)
 			for _, item := range items {
 				if _, err := applyModificationDataWithQueries(ctx, q, input.EntityType, input.EntityID, item); err != nil {
@@ -793,7 +793,7 @@ func (s *CreditService) CreateModificationRequest(ctx context.Context, input Cre
 
 	expiredCutoff := time.Now().UTC().Add(-ModificationRequestTTL)
 	var expiredRows []repository.ModificationRequest
-	createAll := func(q *repository.Queries) ([]repository.ModificationRequest, error) {
+	createAll := func(q repository.Querier) ([]repository.ModificationRequest, error) {
 		if rows, err := q.DeleteExpiredModificationRequests(ctx, expiredCutoff); err != nil {
 			log.Printf("[CreateModificationRequest] DeleteExpiredModificationRequests error: %v", err)
 		} else {
@@ -845,7 +845,7 @@ func (s *CreditService) CreateModificationRequest(ctx context.Context, input Cre
 	}
 
 	var createdList []repository.ModificationRequest
-	if err := runInTx(ctx, s.db, s.repo, func(q *repository.Queries) error {
+	if err := s.repo.InTx(ctx, func(q repository.Querier) error {
 		var err error
 		createdList, err = createAll(q)
 		return err
@@ -868,7 +868,8 @@ func (s *CreditService) CreateArtistProfileImageModificationRequest(
 	artistID, authorID uuid.UUID,
 	profileImage io.Reader,
 	contentType, reason string,
-) (*ModificationRequestDetail, error) {
+) (_ *ModificationRequestDetail, retErr error) {
+	defer translateNotFound(&retErr)
 	user, err := getActiveUser(ctx, s.repo, authorID)
 	if err != nil {
 		return nil, err
@@ -895,7 +896,7 @@ func (s *CreditService) CreateArtistProfileImageModificationRequest(
 	authorLevel := LevelForExperience(user.Experience)
 
 	if user.Role == "ADMIN" {
-		if err := runInTx(ctx, s.db, s.repo, func(q *repository.Queries) error {
+		if err := s.repo.InTx(ctx, func(q repository.Querier) error {
 			_, err := q.UpdateArtist(ctx, repository.UpdateArtistParams{
 				ID:              artistID,
 				ProfileImageUrl: sql.NullString{String: imageURL, Valid: true},
@@ -936,7 +937,7 @@ func (s *CreditService) CreateArtistProfileImageModificationRequest(
 	var created repository.ModificationRequest
 	var expiredRows []repository.ModificationRequest
 	expiredCutoff := time.Now().UTC().Add(-ModificationRequestTTL)
-	if err := runInTx(ctx, s.db, s.repo, func(q *repository.Queries) error {
+	if err := s.repo.InTx(ctx, func(q repository.Querier) error {
 		if rows, delErr := q.DeleteExpiredModificationRequests(ctx, expiredCutoff); delErr != nil {
 			log.Printf("[CreateArtistProfileImageModificationRequest] DeleteExpiredModificationRequests error: %v", delErr)
 		} else {
@@ -989,7 +990,8 @@ func (s *CreditService) ListModificationRequests(ctx context.Context, entityType
 	return result, nil
 }
 
-func (s *CreditService) DeleteModificationRequest(ctx context.Context, requestID, userID uuid.UUID) error {
+func (s *CreditService) DeleteModificationRequest(ctx context.Context, requestID, userID uuid.UUID) (retErr error) {
+	defer translateNotFound(&retErr)
 	user, err := getActiveUser(ctx, s.repo, userID)
 	if err != nil {
 		return err
@@ -1001,7 +1003,7 @@ func (s *CreditService) DeleteModificationRequest(ctx context.Context, requestID
 	if err := canMutateEntity(user, req.Status, req.AuthorID); err != nil {
 		return err
 	}
-	if err := runInTx(ctx, s.db, s.repo, func(q *repository.Queries) error {
+	if err := s.repo.InTx(ctx, func(q repository.Querier) error {
 		if err := q.DeleteModificationRequest(ctx, requestID); err != nil {
 			return err
 		}
@@ -1013,7 +1015,8 @@ func (s *CreditService) DeleteModificationRequest(ctx context.Context, requestID
 	return nil
 }
 
-func (s *CreditService) VoteModificationRequestTrust(ctx context.Context, requestID, userID uuid.UUID, score int32) (*ModificationRequestDetail, error) {
+func (s *CreditService) VoteModificationRequestTrust(ctx context.Context, requestID, userID uuid.UUID, score int32) (_ *ModificationRequestDetail, retErr error) {
+	defer translateNotFound(&retErr)
 	if score != -1 && score != 0 && score != 1 {
 		return nil, ErrInvalidCreditScore
 	}
@@ -1037,7 +1040,7 @@ func (s *CreditService) VoteModificationRequestTrust(ctx context.Context, reques
 	var updated repository.ModificationRequest
 	var replacedImageURL string
 	var rejectedMediaURL string
-	runTrustVote := func(q *repository.Queries) error {
+	runTrustVote := func(q repository.Querier) error {
 		var err error
 		if score == 0 {
 			err = q.DeleteModificationRequestVote(ctx, repository.DeleteModificationRequestVoteParams{
@@ -1103,7 +1106,7 @@ func (s *CreditService) VoteModificationRequestTrust(ctx context.Context, reques
 		return nil
 	}
 
-	if err := runInTx(ctx, s.db, s.repo, runTrustVote); err != nil {
+	if err := s.repo.InTx(ctx, runTrustVote); err != nil {
 		return nil, err
 	}
 	if replacedImageURL != "" {
@@ -1123,7 +1126,8 @@ func (s *CreditService) VoteModificationRequestTrust(ctx context.Context, reques
 	return detail, nil
 }
 
-func (s *CreditService) ApplyModificationRequestByAdmin(ctx context.Context, requestID, adminUserID uuid.UUID) (*ModificationRequestDetail, error) {
+func (s *CreditService) ApplyModificationRequestByAdmin(ctx context.Context, requestID, adminUserID uuid.UUID) (_ *ModificationRequestDetail, retErr error) {
+	defer translateNotFound(&retErr)
 	user, err := getActiveUser(ctx, s.repo, adminUserID)
 	if err != nil {
 		return nil, err
@@ -1157,7 +1161,7 @@ func (s *CreditService) ApplyModificationRequestByAdmin(ctx context.Context, req
 	return detail, nil
 }
 
-func applyModificationDataWithQueries(ctx context.Context, q *repository.Queries, entityType string, entityID uuid.UUID, data map[string]interface{}) (string, error) {
+func applyModificationDataWithQueries(ctx context.Context, q repository.Querier, entityType string, entityID uuid.UUID, data map[string]interface{}) (string, error) {
 	switch entityType {
 	case "EVENT":
 		return "", applyEventModification(ctx, q, entityID, data)
@@ -1170,7 +1174,7 @@ func applyModificationDataWithQueries(ctx context.Context, q *repository.Queries
 	}
 }
 
-func applyModificationWithQueries(ctx context.Context, q *repository.Queries, req repository.ModificationRequest) (string, error) {
+func applyModificationWithQueries(ctx context.Context, q repository.Querier, req repository.ModificationRequest) (string, error) {
 	var data map[string]interface{}
 	if err := json.Unmarshal(req.ProposedData, &data); err != nil {
 		return "", err
@@ -1180,7 +1184,7 @@ func applyModificationWithQueries(ctx context.Context, q *repository.Queries, re
 
 func (s *CreditService) applyModificationRequest(ctx context.Context, req repository.ModificationRequest) error {
 	var replacedImageURL string
-	if err := runInTx(ctx, s.db, s.repo, func(q *repository.Queries) error {
+	if err := s.repo.InTx(ctx, func(q repository.Querier) error {
 		var err error
 		replacedImageURL, err = applyModificationWithQueries(ctx, q, req)
 		if err != nil {
@@ -1206,7 +1210,7 @@ func parseEventFieldTime(raw string, year int, month time.Month, day int, loc *t
 	return time.Time{}, errors.New("invalid time format")
 }
 
-func applyEventModification(ctx context.Context, q *repository.Queries, eventID uuid.UUID, data map[string]interface{}) error {
+func applyEventModification(ctx context.Context, q repository.Querier, eventID uuid.UUID, data map[string]interface{}) error {
 	ev, err := q.GetEvent(ctx, eventID)
 	if err != nil {
 		return err
@@ -1292,7 +1296,7 @@ func applyEventModification(ctx context.Context, q *repository.Queries, eventID 
 // applyPeriodEventModification 은 기간 이벤트의 수정 요청을 적용합니다.
 // date/endDate는 시작일/종료일, startTime/endTime은 매일 개점/폐점 시각이며 openingTime은 무시합니다.
 // 적용 결과 종료가 시작보다 앞서면 일정 변경은 반영하지 않습니다.
-func applyPeriodEventModification(ctx context.Context, q *repository.Queries, ev repository.Event, data map[string]interface{}, jst *time.Location) error {
+func applyPeriodEventModification(ctx context.Context, q repository.Querier, ev repository.Event, data map[string]interface{}, jst *time.Location) error {
 	start, end := resolvePeriodSchedule(ev, data, jst)
 	params := repository.UpdateEventParams{ID: ev.ID}
 	if end.After(start) && (!start.Equal(ev.StartTime) || !end.Equal(ev.EndTime)) {
@@ -1390,7 +1394,7 @@ func hasAnyKey(m map[string]interface{}, keys []string) bool {
 }
 
 // updateEventWithModification 은 일정 외 공통 필드(제목, 공연장, 관련 링크, 출연자)를 반영하고 이벤트를 갱신합니다.
-func updateEventWithModification(ctx context.Context, q *repository.Queries, ev repository.Event, params repository.UpdateEventParams, data map[string]interface{}) error {
+func updateEventWithModification(ctx context.Context, q repository.Querier, ev repository.Event, params repository.UpdateEventParams, data map[string]interface{}) error {
 	eventID := ev.ID
 	if v, ok := data["title"].(string); ok && strings.TrimSpace(v) != "" {
 		params.Title = sql.NullString{String: strings.TrimSpace(v), Valid: true}
@@ -1449,7 +1453,7 @@ func updateEventWithModification(ctx context.Context, q *repository.Queries, ev 
 	return nil
 }
 
-func applyArtistModification(ctx context.Context, q *repository.Queries, artistID uuid.UUID, data map[string]interface{}) (string, error) {
+func applyArtistModification(ctx context.Context, q repository.Querier, artistID uuid.UUID, data map[string]interface{}) (string, error) {
 	params := repository.UpdateArtistParams{ID: artistID}
 	if v, ok := data["officialName"].(string); ok && strings.TrimSpace(v) != "" {
 		params.OfficialName = sql.NullString{String: strings.TrimSpace(v), Valid: true}
@@ -1480,7 +1484,7 @@ func applyArtistModification(ctx context.Context, q *repository.Queries, artistI
 }
 
 // ensureVenueModificationNoCollision rejects an officialName change that collides with another venue.
-func ensureVenueModificationNoCollision(ctx context.Context, q *repository.Queries, venueID uuid.UUID, data map[string]interface{}) error {
+func ensureVenueModificationNoCollision(ctx context.Context, q repository.Querier, venueID uuid.UUID, data map[string]interface{}) error {
 	name, ok := data["officialName"].(string)
 	if !ok || strings.TrimSpace(name) == "" {
 		return nil
@@ -1495,7 +1499,7 @@ func ensureVenueModificationNoCollision(ctx context.Context, q *repository.Queri
 	return lockAndEnsureNoVenueCollision(ctx, q, uuid.NullUUID{UUID: venueID, Valid: true}, strings.TrimSpace(name), "")
 }
 
-func applyVenueModification(ctx context.Context, q *repository.Queries, venueID uuid.UUID, data map[string]interface{}) error {
+func applyVenueModification(ctx context.Context, q repository.Querier, venueID uuid.UUID, data map[string]interface{}) error {
 	if err := ensureVenueModificationNoCollision(ctx, q, venueID, data); err != nil {
 		return err
 	}

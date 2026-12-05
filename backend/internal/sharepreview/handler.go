@@ -80,7 +80,7 @@ func serve(w http.ResponseWriter, r *http.Request, loader EventLoader) {
 
 	detail, err := loader.GetEventDetail(r.Context(), eventID)
 	if err != nil {
-		if !errors.Is(err, sql.ErrNoRows) {
+		if !errors.Is(err, service.ErrNotFound) {
 			log.Printf("sharepreview: failed to load event %s: %v", eventID, err)
 			// Transient failure: still send people to the event; don't let CloudFront cache this.
 			w.Header().Set("Cache-Control", "no-store")

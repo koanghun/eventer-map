@@ -103,21 +103,16 @@ type EventDetail struct {
 }
 
 type EventService struct {
-	repo     *repository.Queries
+	repo     Store
 	listRepo eventListRepository
-	db       *sql.DB
 }
 
-func NewEventService(repo *repository.Queries, db *sql.DB) *EventService {
-	var listRepo eventListRepository
-	if repo != nil {
-		listRepo = repo
-	}
-	return &EventService{repo: repo, listRepo: listRepo, db: db}
+func NewEventService(repo Store) *EventService {
+	return &EventService{repo: repo, listRepo: repo}
 }
 
-func newEventServiceWithListRepo(listRepo eventListRepository, db *sql.DB) *EventService {
-	return &EventService{listRepo: listRepo, db: db}
+func newEventServiceWithListRepo(listRepo eventListRepository) *EventService {
+	return &EventService{listRepo: listRepo}
 }
 
 type commonEventListFilter struct {
@@ -372,7 +367,8 @@ type UltraOrangeResult struct {
 }
 
 // UseUltraOrange 는 유저의 울트라 오렌지(tokens)를 소모해 이벤트 효과를 누적·연장합니다.
-func (s *EventService) UseUltraOrange(ctx context.Context, userID, eventID uuid.UUID, amount int32) (*UltraOrangeResult, error) {
+func (s *EventService) UseUltraOrange(ctx context.Context, userID, eventID uuid.UUID, amount int32) (_ *UltraOrangeResult, retErr error) {
+	defer translateNotFound(&retErr)
 	if amount < 1 || amount > MaxUltraOrangePerUse {
 		return nil, ErrInvalidUltraOrangeAmount
 	}
@@ -384,7 +380,7 @@ func (s *EventService) UseUltraOrange(ctx context.Context, userID, eventID uuid.
 	unlimited := actor.Role == "ADMIN"
 
 	var result UltraOrangeResult
-	if err := runInTx(ctx, s.db, s.repo, func(q *repository.Queries) error {
+	if err := s.repo.InTx(ctx, func(q repository.Querier) error {
 		event, err := q.GetEventForUpdate(ctx, eventID)
 		if err != nil {
 			return err
@@ -429,7 +425,8 @@ func (s *EventService) UseUltraOrange(ctx context.Context, userID, eventID uuid.
 	return &result, nil
 }
 
-func (s *EventService) GetEventDetail(ctx context.Context, id uuid.UUID) (*EventDetail, error) {
+func (s *EventService) GetEventDetail(ctx context.Context, id uuid.UUID) (_ *EventDetail, retErr error) {
+	defer translateNotFound(&retErr)
 	event, err := s.repo.GetEvent(ctx, id)
 	if err != nil {
 		return nil, err
@@ -484,7 +481,7 @@ func (s *EventService) CreateEvent(ctx context.Context, input CreateEventInput) 
 	}
 
 	var createdEvent repository.Event
-	if err := runInTx(ctx, s.db, s.repo, func(q *repository.Queries) error {
+	if err := s.repo.InTx(ctx, func(q repository.Querier) error {
 		var err error
 		createdEvent, err = q.CreateEvent(ctx, params)
 		if err != nil {
@@ -510,7 +507,8 @@ func (s *EventService) CreateEvent(ctx context.Context, input CreateEventInput) 
 	return s.GetEventDetail(ctx, createdEvent.ID)
 }
 
-func (s *EventService) UpdateEvent(ctx context.Context, eventID uuid.UUID, input CreateEventInput) (*EventDetail, error) {
+func (s *EventService) UpdateEvent(ctx context.Context, eventID uuid.UUID, input CreateEventInput) (_ *EventDetail, retErr error) {
+	defer translateNotFound(&retErr)
 	user, err := getActiveUser(ctx, s.repo, input.AuthorID)
 	if err != nil {
 		return nil, err
@@ -547,7 +545,7 @@ func (s *EventService) UpdateEvent(ctx context.Context, eventID uuid.UUID, input
 		params.OpeningTime = sql.NullTime{Time: *input.OpeningTime, Valid: true}
 	}
 
-	if err := runInTx(ctx, s.db, s.repo, func(q *repository.Queries) error {
+	if err := s.repo.InTx(ctx, func(q repository.Querier) error {
 		oldArtists, _ := q.GetArtistsForEvent(ctx, eventID)
 
 		if _, err := q.UpdateEvent(ctx, params); err != nil {
@@ -610,7 +608,7 @@ func (s *EventService) RateEvent(ctx context.Context, eventID, userID uuid.UUID,
 		return ErrInvalidScore
 	}
 
-	return runInTx(ctx, s.db, s.repo, func(q *repository.Queries) error {
+	return s.repo.InTx(ctx, func(q repository.Querier) error {
 		event, err := q.GetEventForUpdate(ctx, eventID)
 		if err != nil {
 			return err
@@ -678,7 +676,7 @@ func (s *EventService) RateEvent(ctx context.Context, eventID, userID uuid.UUID,
 	})
 }
 
-func removeUserEventRatingTx(ctx context.Context, q *repository.Queries, eventID, userID uuid.UUID) error {
+func removeUserEventRatingTx(ctx context.Context, q repository.Querier, eventID, userID uuid.UUID) error {
 	prevRating, err := q.GetUserRatingForEvent(ctx, repository.GetUserRatingForEventParams{
 		UserID:  userID,
 		EventID: eventID,
@@ -721,13 +719,13 @@ func removeUserEventRatingTx(ctx context.Context, q *repository.Queries, eventID
 }
 
 func (s *EventService) DeleteEventRating(ctx context.Context, eventID, userID uuid.UUID) error {
-	return runInTx(ctx, s.db, s.repo, func(q *repository.Queries) error {
+	return s.repo.InTx(ctx, func(q repository.Querier) error {
 		return removeUserEventRatingTx(ctx, q, eventID, userID)
 	})
 }
 
 func (s *EventService) PutEventAction(ctx context.Context, userID, eventID uuid.UUID, status int32) error {
-	return runInTx(ctx, s.db, s.repo, func(q *repository.Queries) error {
+	return s.repo.InTx(ctx, func(q repository.Querier) error {
 		// '참가' 상태(status=2)에서 해제(status=0)하거나 다른 상태로 변경 시 평점도 삭제
 		if status != 2 {
 			if err := removeUserEventRatingTx(ctx, q, eventID, userID); err != nil {
@@ -767,7 +765,8 @@ func (s *EventService) GetEventAttendees(ctx context.Context, viewerID, eventID 
 	})
 }
 
-func (s *EventService) DeleteEvent(ctx context.Context, eventID, userID uuid.UUID) error {
+func (s *EventService) DeleteEvent(ctx context.Context, eventID, userID uuid.UUID) (retErr error) {
+	defer translateNotFound(&retErr)
 	user, err := getActiveUser(ctx, s.repo, userID)
 	if err != nil {
 		return err
@@ -780,7 +779,7 @@ func (s *EventService) DeleteEvent(ctx context.Context, eventID, userID uuid.UUI
 		return err
 	}
 
-	return runInTx(ctx, s.db, s.repo, func(q *repository.Queries) error {
+	return s.repo.InTx(ctx, func(q repository.Querier) error {
 		oldArtists, _ := q.GetArtistsForEvent(ctx, eventID)
 
 		if err := q.DeleteEvent(ctx, eventID); err != nil {
@@ -801,7 +800,8 @@ func (s *EventService) DeleteEvent(ctx context.Context, eventID, userID uuid.UUI
 	})
 }
 
-func (s *EventService) ApproveEvent(ctx context.Context, eventID, userID uuid.UUID) (*EventDetail, error) {
+func (s *EventService) ApproveEvent(ctx context.Context, eventID, userID uuid.UUID) (_ *EventDetail, retErr error) {
+	defer translateNotFound(&retErr)
 	user, err := getActiveUser(ctx, s.repo, userID)
 	if err != nil {
 		return nil, err

@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"eventer-map-backend/internal/repository"
+	"eventer-map-backend/internal/store"
 
 	"github.com/google/uuid"
 )
@@ -41,7 +42,7 @@ func TestListEventsVenueFilterUsesVenueQueryWithEntityLimit(t *testing.T) {
 	ctx := context.Background()
 	venueID := uuid.New()
 	repo := &fakeEventListRepo{}
-	svc := newEventServiceWithListRepo(repo, nil)
+	svc := newEventServiceWithListRepo(repo)
 
 	if _, _, err := svc.ListEvents(ctx, ListEventsFilter{VenueID: &venueID, Limit: 500}); err != nil {
 		t.Fatalf("unexpected error: %v", err)
@@ -88,7 +89,7 @@ func TestListEventsArtistFilterUsesArtistDrivenQuery(t *testing.T) {
 			{ID: eventIDs[1], Title: "Artist Show 2"},
 		},
 	}
-	svc := newEventServiceWithListRepo(repo, nil)
+	svc := newEventServiceWithListRepo(repo)
 
 	from := time.Date(2026, 11, 30, 0, 0, 0, 0, time.UTC)
 	rows, hasMore, err := svc.ListEvents(ctx, ListEventsFilter{
@@ -158,7 +159,7 @@ func (f *fakeEventListRepo) ListFollowingArtistsEventsForMap(_ context.Context, 
 }
 
 func TestRateEventScoreValidation(t *testing.T) {
-	svc := NewEventService(nil, nil)
+	svc := NewEventService(nil)
 	ctx := context.Background()
 	eventID := uuid.New()
 	userID := uuid.New()
@@ -208,7 +209,7 @@ func TestListEventsMyActionRoutingAndPagination(t *testing.T) {
 		},
 	}
 
-	svc := newEventServiceWithListRepo(repo, nil)
+	svc := newEventServiceWithListRepo(repo)
 	statusBookmarked := int32(1)
 	rows, hasMore, err := svc.ListEvents(ctx, ListEventsFilter{
 		UserID:       &userID,
@@ -236,7 +237,7 @@ func TestListEventsMyActionRoutingAndPagination(t *testing.T) {
 func TestListEventsMyActionRejectsMissingAuthOrInvalidStatus(t *testing.T) {
 	ctx := context.Background()
 	repo := &fakeEventListRepo{}
-	svc := newEventServiceWithListRepo(repo, nil)
+	svc := newEventServiceWithListRepo(repo)
 
 	statusBookmarked := int32(1)
 	if _, _, err := svc.ListEvents(ctx, ListEventsFilter{
@@ -288,7 +289,7 @@ func TestListEventsDefaultPathUsesListEventsQuery(t *testing.T) {
 			},
 		},
 	}
-	svc := newEventServiceWithListRepo(repo, (*sql.DB)(nil))
+	svc := newEventServiceWithListRepo(repo)
 
 	minLat := 35.0
 	rows, hasMore, err := svc.ListEvents(ctx, ListEventsFilter{
@@ -349,7 +350,7 @@ func TestListEventsFollowingArtistsRoutingAndPagination(t *testing.T) {
 		},
 	}
 
-	svc := newEventServiceWithListRepo(repo, nil)
+	svc := newEventServiceWithListRepo(repo)
 	rows, hasMore, err := svc.ListEvents(ctx, ListEventsFilter{
 		UserID:           &userID,
 		FollowingArtists: true,
@@ -377,7 +378,7 @@ func TestListEventsFollowingArtistsRoutingAndPagination(t *testing.T) {
 func TestListEventsFollowingArtistsValidation(t *testing.T) {
 	ctx := context.Background()
 	repo := &fakeEventListRepo{}
-	svc := newEventServiceWithListRepo(repo, nil)
+	svc := newEventServiceWithListRepo(repo)
 
 	if _, _, err := svc.ListEvents(ctx, ListEventsFilter{
 		FollowingArtists: true,
@@ -424,7 +425,7 @@ func TestListEventsFollowingArtistsCreatedAfterPassThrough(t *testing.T) {
 	createdAfter := time.Date(2026, 11, 10, 15, 30, 0, 123456000, time.FixedZone("UTC+9", 9*3600))
 
 	repo := &fakeEventListRepo{}
-	svc := newEventServiceWithListRepo(repo, nil)
+	svc := newEventServiceWithListRepo(repo)
 
 	if _, _, err := svc.ListEvents(ctx, ListEventsFilter{
 		UserID:           &userID,
@@ -447,9 +448,9 @@ func TestListEventsFollowingArtistsCreatedAfterPassThrough(t *testing.T) {
 func TestListEventsClampsOversizedViewportBounds(t *testing.T) {
 	ctx := context.Background()
 	repo := &fakeEventListRepo{}
-	svc := newEventServiceWithListRepo(repo, nil)
+	svc := newEventServiceWithListRepo(repo)
 
-	minLat, maxLat := 10.0, 62.0  // span = 52 > MaxViewportLatSpan (28)
+	minLat, maxLat := 10.0, 62.0   // span = 52 > MaxViewportLatSpan (28)
 	minLng, maxLng := 100.0, 176.0 // span = 76 > MaxViewportLngSpan (36)
 	if _, _, err := svc.ListEvents(ctx, ListEventsFilter{
 		MinLat: &minLat,
@@ -523,7 +524,7 @@ func TestUpdateEventRejectsEventTypeChange(t *testing.T) {
 	})
 	defer db.Close()
 
-	svc := NewEventService(repository.New(db), db)
+	svc := NewEventService(store.New(db))
 	_, err := svc.UpdateEvent(context.Background(), eventID, CreateEventInput{
 		Title:     "Now a single event",
 		VenueID:   uuid.New(),

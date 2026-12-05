@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"eventer-map-backend/internal/repository"
+	"eventer-map-backend/internal/store"
 
 	"github.com/google/uuid"
 )
@@ -118,7 +119,7 @@ func TestUseUltraOrange(t *testing.T) {
 			state := &stubTxState{}
 			db := stub.db(state)
 			defer db.Close()
-			svc := NewEventService(repository.New(db), db)
+			svc := NewEventService(store.New(db))
 
 			res, err := svc.UseUltraOrange(context.Background(), userID, eventID, c.amount)
 			if !errors.Is(err, c.wantErr) {

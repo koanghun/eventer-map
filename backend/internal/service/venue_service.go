@@ -60,12 +60,11 @@ func normalizeVenueName(s string) string {
 }
 
 type VenueService struct {
-	repo *repository.Queries
-	db   *sql.DB
+	repo Store
 }
 
-func NewVenueService(repo *repository.Queries, db *sql.DB) *VenueService {
-	return &VenueService{repo: repo, db: db}
+func NewVenueService(repo Store) *VenueService {
+	return &VenueService{repo: repo}
 }
 
 func (s *VenueService) SearchVenues(ctx context.Context, query string, limit int32) ([]repository.SearchVenuesRow, error) {
@@ -90,7 +89,7 @@ func (s *VenueService) SearchVenues(ctx context.Context, query string, limit int
 // transaction-scoped advisory locks, then returns VenueAlreadyExistsError when another non-rejected
 // venue (excluding excludeID) has the same normalized officialName or the same non-empty googleMapID.
 // Pass "" to skip a key. Must run inside a transaction for the lock to cover the subsequent write.
-func lockAndEnsureNoVenueCollision(ctx context.Context, q *repository.Queries, excludeID uuid.NullUUID, officialName, googleMapID string) error {
+func lockAndEnsureNoVenueCollision(ctx context.Context, q repository.Querier, excludeID uuid.NullUUID, officialName, googleMapID string) error {
 	normalizedName := normalizeVenueName(officialName)
 	if normalizedName == "" && googleMapID == "" {
 		return nil
@@ -154,7 +153,7 @@ func (s *VenueService) CreateVenue(ctx context.Context, input CreateVenueInput) 
 	}
 
 	var venue repository.Venue
-	err = runInTx(ctx, s.db, s.repo, func(q *repository.Queries) error {
+	err = s.repo.InTx(ctx, func(q repository.Querier) error {
 		if err := lockAndEnsureNoVenueCollision(ctx, q, uuid.NullUUID{}, officialName, googleMapID); err != nil {
 			return err
 		}
@@ -172,7 +171,8 @@ func (s *VenueService) CreateVenue(ctx context.Context, input CreateVenueInput) 
 	return &venue, nil
 }
 
-func (s *VenueService) GetVenue(ctx context.Context, id uuid.UUID) (*repository.Venue, error) {
+func (s *VenueService) GetVenue(ctx context.Context, id uuid.UUID) (_ *repository.Venue, retErr error) {
+	defer translateNotFound(&retErr)
 	venue, err := s.repo.GetVenue(ctx, id)
 	if err != nil {
 		return nil, err
@@ -180,7 +180,8 @@ func (s *VenueService) GetVenue(ctx context.Context, id uuid.UUID) (*repository.
 	return &venue, nil
 }
 
-func (s *VenueService) UpdateVenue(ctx context.Context, venueID uuid.UUID, input CreateVenueInput) (*repository.Venue, error) {
+func (s *VenueService) UpdateVenue(ctx context.Context, venueID uuid.UUID, input CreateVenueInput) (_ *repository.Venue, retErr error) {
+	defer translateNotFound(&retErr)
 	user, err := getActiveUser(ctx, s.repo, input.AuthorID)
 	if err != nil {
 		return nil, err
@@ -218,7 +219,7 @@ func (s *VenueService) UpdateVenue(ctx context.Context, venueID uuid.UUID, input
 	}
 
 	var updated repository.Venue
-	err = runInTx(ctx, s.db, s.repo, func(q *repository.Queries) error {
+	err = s.repo.InTx(ctx, func(q repository.Querier) error {
 		if err := lockAndEnsureNoVenueCollision(ctx, q, uuid.NullUUID{UUID: venueID, Valid: true}, checkName, checkGoogleMapID); err != nil {
 			return err
 		}
@@ -236,7 +237,8 @@ func (s *VenueService) UpdateVenue(ctx context.Context, venueID uuid.UUID, input
 	return &updated, nil
 }
 
-func (s *VenueService) DeleteVenue(ctx context.Context, venueID, userID uuid.UUID) error {
+func (s *VenueService) DeleteVenue(ctx context.Context, venueID, userID uuid.UUID) (retErr error) {
+	defer translateNotFound(&retErr)
 	user, err := getActiveUser(ctx, s.repo, userID)
 	if err != nil {
 		return err
@@ -255,7 +257,7 @@ func (s *VenueService) DeleteVenue(ctx context.Context, venueID, userID uuid.UUI
 	if inUse {
 		return ErrEntityInUse
 	}
-	return runInTx(ctx, s.db, s.repo, func(q *repository.Queries) error {
+	return s.repo.InTx(ctx, func(q repository.Querier) error {
 		if err := q.DeleteVenue(ctx, venueID); err != nil {
 			return err
 		}
@@ -263,7 +265,8 @@ func (s *VenueService) DeleteVenue(ctx context.Context, venueID, userID uuid.UUI
 	})
 }
 
-func (s *VenueService) ApproveVenue(ctx context.Context, venueID, userID uuid.UUID) (*repository.Venue, error) {
+func (s *VenueService) ApproveVenue(ctx context.Context, venueID, userID uuid.UUID) (_ *repository.Venue, retErr error) {
+	defer translateNotFound(&retErr)
 	user, err := getActiveUser(ctx, s.repo, userID)
 	if err != nil {
 		return nil, err
