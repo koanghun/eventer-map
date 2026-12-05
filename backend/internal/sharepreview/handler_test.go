@@ -120,6 +120,7 @@ func TestAbsoluteImageURL(t *testing.T) {
 		"/artists/profiles/a.jpg":         "https://eventermap.com/artists/profiles/a.jpg",
 		"https://cdn.example.com/b.jpg":   "https://cdn.example.com/b.jpg",
 		"//evil.example/a.jpg":            "",
+		`/\evil.example/a.jpg`:            "",
 		"javascript:alert(1)":             "",
 		"artists/profiles/no-leading.jpg": "",
 	}

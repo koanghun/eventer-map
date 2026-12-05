@@ -12,8 +12,8 @@ import (
 	"time"
 
 	"eventer-map-backend/internal/middleware"
-	"eventer-map-backend/internal/repository"
 	"eventer-map-backend/internal/service"
+	"eventer-map-backend/internal/store"
 
 	"github.com/golang-jwt/jwt/v5"
 	"github.com/google/uuid"
@@ -52,7 +52,7 @@ func TestAuthSessionEndpoints(t *testing.T) {
 			return &handlerStubRows{}, nil
 		},
 	})
-	repo := repository.New(db)
+	repo := store.New(db)
 	authSvc := service.NewAuthServiceWithXOAuth(repo, nil, nil, nil)
 	mux := http.NewServeMux()
 	HandlerFromMux(NewServer(&service.Services{Auth: authSvc, User: service.NewUserService(repo)}), mux)

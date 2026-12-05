@@ -185,7 +185,7 @@ func formatDateTime(start time.Time, date string) string {
 // absoluteImageURL returns an absolute http(s) URL, or "". Same-origin paths
 // (/artists/profiles/...) resolve against S3_PUBLIC_BASE_URL, the site CloudFront serves them from.
 func absoluteImageURL(raw string) string {
-	if strings.HasPrefix(raw, "/") && !strings.HasPrefix(raw, "//") {
+	if strings.HasPrefix(raw, "/") && !strings.HasPrefix(raw, "//") && !strings.HasPrefix(raw, `/\`) {
 		base := strings.TrimRight(strings.TrimSpace(os.Getenv("S3_PUBLIC_BASE_URL")), "/")
 		if base == "" {
 			return ""
