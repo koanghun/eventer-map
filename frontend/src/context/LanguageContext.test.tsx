@@ -26,6 +26,7 @@ describe('LanguageContext & i18n synchronous initialization', () => {
     });
 
     it('getInitialLanguage reads valid saved locales and falls back to ja on invalid values or storage errors', () => {
+        const languagesSpy = jest.spyOn(window.navigator, 'languages', 'get').mockReturnValue(['fr-FR']);
         expect(getInitialLanguage()).toBe('ja');
 
         localStorage.setItem('language', 'ko');
@@ -39,6 +40,29 @@ describe('LanguageContext & i18n synchronous initialization', () => {
         });
         expect(getInitialLanguage()).toBe('ja');
         spy.mockRestore();
+        languagesSpy.mockRestore();
+    });
+
+    it('falls back to the browser language when nothing is saved, and a saved choice still wins', () => {
+        const languagesSpy = jest.spyOn(window.navigator, 'languages', 'get');
+
+        languagesSpy.mockReturnValue(['fr-FR', 'ko-KR', 'en-US']);
+        expect(getInitialLanguage()).toBe('ko');
+
+        languagesSpy.mockReturnValue(['zh-TW']);
+        expect(getInitialLanguage()).toBe('zh');
+
+        languagesSpy.mockReturnValue(['EN-gb']);
+        expect(getInitialLanguage()).toBe('en');
+
+        languagesSpy.mockReturnValue(['fr-FR', 'de-DE']);
+        expect(getInitialLanguage()).toBe('ja');
+
+        languagesSpy.mockReturnValue(['ko-KR']);
+        localStorage.setItem('language', 'en');
+        expect(getInitialLanguage()).toBe('en');
+
+        languagesSpy.mockRestore();
     });
 
     it('initializes i18n/config synchronously from localStorage without an initial ja flash', () => {
