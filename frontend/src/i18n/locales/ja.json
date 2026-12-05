@@ -458,9 +458,9 @@
     "venueForm": {
         "title": "新規会場登録",
         "fields": {
-            "placeSearch": "Google マップ場所検索（自動入力）",
+            "placeSearch": "場所検索（OpenStreetMap・自動入力）",
             "placeSearchPlaceholder": "場所を検索すると住所・座標が自動入力されます...",
-            "placeNoResults": "一致する場所が見つかりませんでした。公式名称を直接入力し、地図をクリックして位置を選択してください。",
+            "placeNoResults": "一致する場所が見つかりませんでした。地図上の位置をクリックしてピンを立て、公式名称は直接入力してください。",
             "placeSearchError": "場所の検索中にエラーが発生しました。座標を直接入力するか、地図をクリックして選択してください。",
             "officialName": "公式名称",
             "officialNamePlaceholder": "会場の公式表記名",
@@ -472,14 +472,19 @@
             "longitudePlaceholder": "経度（例: 139.7498）",
             "capacity": "収容人数（任意）",
             "capacityPlaceholder": "例: 2000",
-            "relatedLinks": "関連リンク（任意）"
+            "relatedLinks": "関連リンク（任意）",
+            "placeSearchAttribution": "© OpenStreetMap contributors",
+            "pinFallbackHint": "お探しの場所が見つかりませんか？地図上の位置をクリックしてピンを立てると、座標と住所が入力されます。",
+            "pinFallbackMobileHint": "モバイルでは下部の「{{mapTab}}」タブで位置をタップしてから、この画面に戻ってください。"
         },
         "missingFields": "会場の公式名称と有効な緯度・経度は必須です。（地図をクリックするか場所を検索してください）",
         "invalidCapacity": "収容人数は1以上の数値で入力してください。",
         "createSuccess": "新規会場が登録され、選択されました。",
         "createFail": "会場の登録に失敗しました。",
         "duplicateExists": "すでに登録されている会場です。既存の会場を選択してください。",
-        "useExisting": "既存の会場を選択"
+        "useExisting": "既存の会場を選択",
+        "nearbyExisting": "この場所の近くにすでに登録済みの会場があります。別の言語の名称で登録された同じ会場であれば、新規登録せずに選択してください。",
+        "distanceMeters": "{{count}}m"
     },
     "entityInfo": {
         "artistTitle": "出演者情報",

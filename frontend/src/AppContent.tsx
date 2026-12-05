@@ -20,8 +20,6 @@ import MapPage from './pages/MapPage';
 import XOAuthCallbackPage from './pages/XOAuthCallbackPage';
 import SharedEventRedirectPage from './pages/SharedEventRedirectPage';
 
-const GOOGLE_MAPS_LIBRARIES: ("places")[] = ['places'];
-
 export default function AppContent() {
     const { t } = useTranslation();
     const location = useLocation();
@@ -44,7 +42,7 @@ export default function AppContent() {
     }
 
     return (
-        <LoadScript googleMapsApiKey={apiKey} libraries={GOOGLE_MAPS_LIBRARIES}>
+        <LoadScript googleMapsApiKey={apiKey}>
             <div className="h-screen supports-[height:100dvh]:h-dvh overflow-hidden flex flex-col bg-background text-foreground transition-colors duration-300">
 
                 <header className="sticky top-0 z-50 w-full bg-background/80 backdrop-blur-md border-b border-border shadow-sm px-3 md:px-8 py-2 md:py-3 flex justify-between items-center gap-2 md:gap-4 transition-all duration-300">

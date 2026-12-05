@@ -451,9 +451,9 @@
     "venueForm": {
         "title": "新会场登录",
         "fields": {
-            "placeSearch": "Google 地图地点搜索（自动填写）",
+            "placeSearch": "地点搜索（OpenStreetMap，自动填写）",
             "placeSearchPlaceholder": "搜索地点可自动填写地址和坐标...",
-            "placeNoResults": "未找到匹配的地点。请直接输入官方名称并点击地图选择位置。",
+            "placeNoResults": "未找到匹配的地点。请在地图上点击位置放置图钉，并手动输入官方名称。",
             "placeSearchError": "搜索地点时发生错误。请直接输入坐标或点击地图选择。",
             "officialName": "官方名称",
             "officialNamePlaceholder": "会场官方名称",
@@ -465,14 +465,19 @@
             "longitudePlaceholder": "经度（例: 139.7498）",
             "capacity": "容纳人数（选填）",
             "capacityPlaceholder": "例: 2000",
-            "relatedLinks": "相关链接（选填）"
+            "relatedLinks": "相关链接（选填）",
+            "placeSearchAttribution": "© OpenStreetMap contributors",
+            "pinFallbackHint": "找不到该地点？在地图上点击其位置放置图钉，即可填入坐标和地址。",
+            "pinFallbackMobileHint": "在手机上，请在底部“{{mapTab}}”标签中点按位置，然后返回此页面。"
         },
         "missingFields": "会场官方名称和有效的纬度/经度为必填项。（请点击地图或搜索地点）",
         "invalidCapacity": "容纳人数必须为大于 0 的数字。",
         "createSuccess": "新会场已登录并选中。",
         "createFail": "会场登录失败。",
         "duplicateExists": "该会场已登录。请选择已有的会场。",
-        "useExisting": "选择已有会场"
+        "useExisting": "选择已有会场",
+        "nearbyExisting": "此位置附近已有登记的场馆。如果是以其他语言名称登记的同一场馆，请直接选择，不要重复登记。",
+        "distanceMeters": "{{count}}米"
     },
     "entityInfo": {
         "artistTitle": "出演者信息",

@@ -458,9 +458,9 @@
     "venueForm": {
         "title": "신규 회장 등록",
         "fields": {
-            "placeSearch": "Google 지도 장소 검색 (자동 입력)",
+            "placeSearch": "장소 검색 (OpenStreetMap, 자동 입력)",
             "placeSearchPlaceholder": "장소 검색 시 주소·좌표가 자동 입력됩니다...",
-            "placeNoResults": "일치하는 장소를 찾을 수 없습니다. 공식 이름을 직접 입력하고 지도를 클릭해 위치를 선택해주세요.",
+            "placeNoResults": "일치하는 장소를 찾을 수 없습니다. 지도에서 위치를 클릭해 핀을 찍고, 공식 이름은 직접 입력해주세요.",
             "placeSearchError": "장소 검색 중 오류가 발생했습니다. 좌표를 직접 입력하거나 지도를 클릭해 선택해주세요.",
             "officialName": "공식 이름",
             "officialNamePlaceholder": "회장 공식 표기명",
@@ -472,14 +472,19 @@
             "longitudePlaceholder": "경도 (예: 139.7498)",
             "capacity": "수용 인원 (선택)",
             "capacityPlaceholder": "예: 2000",
-            "relatedLinks": "관련 링크 (선택)"
+            "relatedLinks": "관련 링크 (선택)",
+            "placeSearchAttribution": "© OpenStreetMap contributors",
+            "pinFallbackHint": "찾는 장소가 없나요? 지도에서 위치를 클릭해 핀을 찍으면 좌표와 주소가 입력됩니다.",
+            "pinFallbackMobileHint": "모바일에서는 하단 '{{mapTab}}' 탭에서 위치를 탭한 뒤 이 화면으로 돌아오세요."
         },
         "missingFields": "회장 공식 이름과 유효한 위도/경도는 필수입니다. (지도를 클릭하거나 장소를 검색해주세요)",
         "invalidCapacity": "수용 인원은 1 이상의 숫자여야 합니다.",
         "createSuccess": "신규 회장이 등록되어 선택되었습니다.",
         "createFail": "회장 등록에 실패했습니다.",
         "duplicateExists": "이미 등록된 회장입니다. 기존 회장을 선택해주세요.",
-        "useExisting": "기존 회장 선택"
+        "useExisting": "기존 회장 선택",
+        "nearbyExisting": "이 위치 근처에 이미 등록된 회장이 있습니다. 다른 언어 이름으로 등록된 같은 회장이라면 새로 등록하지 말고 선택해주세요.",
+        "distanceMeters": "{{count}}m"
     },
     "entityInfo": {
         "artistTitle": "출연자 정보",

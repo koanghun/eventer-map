@@ -459,9 +459,9 @@
     "venueForm": {
         "title": "Register New Venue",
         "fields": {
-            "placeSearch": "Google Maps Place Search (Auto-fill)",
+            "placeSearch": "Place Search (OpenStreetMap, Auto-fill)",
             "placeSearchPlaceholder": "Search a place to auto-fill address and coordinates...",
-            "placeNoResults": "No matching places found. Please enter the official name manually and click on the map to pick a location.",
+            "placeNoResults": "No matching places found. Click the location on the map to drop a pin, and enter the official name manually.",
             "placeSearchError": "An error occurred while searching for places. Please enter coordinates manually or click on the map.",
             "officialName": "Official Name",
             "officialNamePlaceholder": "Official venue name",
@@ -473,14 +473,19 @@
             "longitudePlaceholder": "Longitude (e.g., 139.7498)",
             "capacity": "Capacity (Optional)",
             "capacityPlaceholder": "e.g., 2000",
-            "relatedLinks": "Related Links (Optional)"
+            "relatedLinks": "Related Links (Optional)",
+            "placeSearchAttribution": "© OpenStreetMap contributors",
+            "pinFallbackHint": "Can't find the place? Click its location on the map to drop a pin and fill in the coordinates and address.",
+            "pinFallbackMobileHint": "On mobile, open the '{{mapTab}}' tab at the bottom, tap the location, then come back here."
         },
         "missingFields": "Official venue name and valid latitude/longitude are required. (Click on the map or search a place)",
         "invalidCapacity": "Capacity must be a positive number.",
         "createSuccess": "New venue registered and selected.",
         "createFail": "Failed to register venue.",
         "duplicateExists": "This venue is already registered. Please select the existing venue.",
-        "useExisting": "Use existing venue"
+        "useExisting": "Use existing venue",
+        "nearbyExisting": "Venues already registered near this location. If it is the same venue (possibly under a name in another language), select it instead of registering a new one.",
+        "distanceMeters": "{{count}} m"
     },
     "entityInfo": {
         "artistTitle": "Performer Info",

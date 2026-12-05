@@ -7,13 +7,19 @@ import { Button } from '../ui/button';
 import { Input } from '../ui/input';
 import { Label } from '../ui/label';
 import { ScrollArea } from '../ui/scroll-area';
-import { getGetVenuesSearchQueryKey, useGetVenuesSearch, usePostVenues } from '../../api/generated/venues/venues';
+import {
+    getGetVenuesSearchQueryKey,
+    useGetVenuesNearby,
+    useGetVenuesSearch,
+    usePostVenues,
+} from '../../api/generated/venues/venues';
 import { useEventStore, type VenueDraftLocation } from '../../store/useEventStore';
 import { toast } from '../../store/useToastStore';
 import { cn, normalizeVenueName } from '../../lib/utils';
 import { RelatedLinksInput } from '../common/RelatedLinksInput';
 import { useVenueLocationPickerMode } from '../../hooks/useVenueLocationPickerMode';
 import { useClickOutside } from '../../hooks/useClickOutside';
+import { searchPlaces, type PlaceSearchResult } from '../../lib/placeSearch';
 import type { Venue, VenueInput, VenueSummary } from '../../api/generated/model';
 
 // Prefix of the generated key: invalidates every /venues/search params combination.
@@ -25,175 +31,6 @@ interface VenueFormPaneProps {
     onCreated: (venue: Venue | VenueSummary) => void;
 }
 
-interface PlaceSearchResult {
-    id: string;
-    name: string;
-    address: string;
-    lat: number;
-    lng: number;
-    googleMapId?: string;
-}
-
-async function searchPlacesWithGoogle(query: string): Promise<PlaceSearchResult[] | null> {
-    if (typeof window === 'undefined' || !window.google?.maps) {
-        return null;
-    }
-
-    // 1. Try Google PlacesService.textSearch if places library is available
-    if (window.google.maps.places?.PlacesService) {
-        const placesResults = await new Promise<PlaceSearchResult[] | null>((resolve) => {
-            try {
-                const service = new window.google.maps.places.PlacesService(document.createElement('div'));
-                service.textSearch({ query }, (results, status) => {
-                    if (
-                        status === window.google.maps.places.PlacesServiceStatus.OK &&
-                        Array.isArray(results) &&
-                        results.length > 0
-                    ) {
-                        const mapped: PlaceSearchResult[] = [];
-                        for (const r of results.slice(0, 6)) {
-                            const lat = r.geometry?.location?.lat();
-                            const lng = r.geometry?.location?.lng();
-                            if (typeof lat === 'number' && typeof lng === 'number') {
-                                mapped.push({
-                                    id: r.place_id || `${lat},${lng}`,
-                                    name: r.name || query,
-                                    address: r.formatted_address || '',
-                                    lat: Number(lat.toFixed(6)),
-                                    lng: Number(lng.toFixed(6)),
-                                    googleMapId: r.place_id,
-                                });
-                            }
-                        }
-                        resolve(mapped.length > 0 ? mapped : null);
-                    } else {
-                        resolve(null);
-                    }
-                });
-            } catch {
-                resolve(null);
-            }
-        });
-
-        if (placesResults && placesResults.length > 0) {
-            return placesResults;
-        }
-    }
-
-    // 2. Try Google Maps Geocoder
-    if (window.google.maps.Geocoder) {
-        const geocodeResults = await new Promise<PlaceSearchResult[] | null>((resolve) => {
-            try {
-                const geocoder = new window.google.maps.Geocoder();
-                geocoder.geocode({ address: query }, (results, status) => {
-                    if (status === 'OK' && Array.isArray(results) && results.length > 0) {
-                        const mapped: PlaceSearchResult[] = [];
-                        for (const r of results.slice(0, 6)) {
-                            const lat = r.geometry?.location?.lat();
-                            const lng = r.geometry?.location?.lng();
-                            if (typeof lat === 'number' && typeof lng === 'number') {
-                                const firstComponent = r.address_components?.[0]?.long_name;
-                                mapped.push({
-                                    id: r.place_id || `${lat},${lng}`,
-                                    name: firstComponent || query,
-                                    address: r.formatted_address || '',
-                                    lat: Number(lat.toFixed(6)),
-                                    lng: Number(lng.toFixed(6)),
-                                    googleMapId: r.place_id,
-                                });
-                            }
-                        }
-                        resolve(mapped.length > 0 ? mapped : null);
-                    } else {
-                        resolve(null);
-                    }
-                });
-            } catch {
-                resolve(null);
-            }
-        });
-
-        if (geocodeResults && geocodeResults.length > 0) {
-            return geocodeResults;
-        }
-    }
-
-    return null;
-}
-
-async function searchPlacesWithNominatim(query: string, lang: string, signal?: AbortSignal): Promise<PlaceSearchResult[]> {
-    const url = `https://nominatim.openstreetmap.org/search?format=jsonv2&addressdetails=1&limit=6&q=${encodeURIComponent(query)}`;
-    const res = await fetch(url, {
-        headers: {
-            'Accept-Language': `${lang},ja;q=0.9,ko;q=0.8,en;q=0.7`,
-        },
-        signal,
-    });
-    if (!res.ok) {
-        throw new Error(`Nominatim search failed with status ${res.status}`);
-    }
-    const data = await res.json();
-    if (!Array.isArray(data)) return [];
-
-    return data
-        .map((item: any) => {
-            const lat = Number.parseFloat(item.lat);
-            const lng = Number.parseFloat(item.lon);
-            if (Number.isNaN(lat) || Number.isNaN(lng)) return null;
-            const displayName = typeof item.display_name === 'string' ? item.display_name : '';
-            const shortName =
-                (typeof item.name === 'string' && item.name.trim()) ||
-                displayName.split(',')[0]?.trim() ||
-                query;
-
-            return {
-                id: String(item.place_id ?? `${lat},${lng}`),
-                name: shortName,
-                address: displayName,
-                lat: Number(lat.toFixed(6)),
-                lng: Number(lng.toFixed(6)),
-            } as PlaceSearchResult;
-        })
-        .filter((v): v is PlaceSearchResult => v !== null);
-}
-
-export async function searchPlaces(
-    query: string,
-    lang: string,
-    signal?: AbortSignal
-): Promise<PlaceSearchResult[]> {
-    const trimmed = query.trim();
-    if (!trimmed || signal?.aborted) {
-        return [];
-    }
-
-    const runSearch = async (searchQuery: string): Promise<PlaceSearchResult[]> => {
-        // 1차: Google Places / Geocoder 시도
-        const googleItems = await searchPlacesWithGoogle(searchQuery);
-        if (signal?.aborted) {
-            return [];
-        }
-        if (googleItems && googleItems.length > 0) {
-            return googleItems;
-        }
-
-        // 2차: Google Places API 미활성화/권한 없음 시 OpenStreetMap Nominatim 폴백
-        return searchPlacesWithNominatim(searchQuery, lang || 'ko', signal);
-    };
-
-    const primaryResults = await runSearch(trimmed);
-    if (primaryResults.length > 0 || signal?.aborted) {
-        return primaryResults;
-    }
-
-    const nfkcQuery = trimmed.normalize('NFKC').replace(/\s+/g, ' ').trim();
-    if (nfkcQuery && nfkcQuery !== trimmed) {
-        return runSearch(nfkcQuery);
-    }
-
-    return primaryResults;
-}
-
 interface VenueFormLocationHostProps extends VenueFormPaneProps {
     venueDraftLocation: VenueDraftLocation | null;
     setVenueDraftLocation: (location: VenueDraftLocation | null) => void;
@@ -203,7 +40,6 @@ interface VenueFormPaneContentProps extends VenueFormPaneProps {
     address: string;
     latitude: string;
     longitude: string;
-    googleMapId: string;
     onAddressChange: (value: string) => void;
     onLatitudeChange: (value: string) => void;
     onLongitudeChange: (value: string) => void;
@@ -243,17 +79,15 @@ function VenueFormLocationHost({
     const [longitude, setLongitude] = useState(() =>
         venueDraftLocation ? String(venueDraftLocation.lng) : ''
     );
-    const [googleMapId, setGoogleMapId] = useState(() => venueDraftLocation?.googleMapId ?? '');
     const [prevDraftLocation, setPrevDraftLocation] = useState(venueDraftLocation);
 
-    // 지도에서 위치를 클릭했을 때 새 위치의 위도/경도/주소/Place ID로 일관되게 교체
+    // 지도에서 위치를 클릭했을 때 새 위치의 위도/경도/주소로 일관되게 교체
     if (venueDraftLocation !== prevDraftLocation) {
         setPrevDraftLocation(venueDraftLocation);
         if (venueDraftLocation) {
             setLatitude(String(venueDraftLocation.lat));
             setLongitude(String(venueDraftLocation.lng));
             setAddress(venueDraftLocation.address ?? '');
-            setGoogleMapId(venueDraftLocation.googleMapId ?? '');
         }
     }
 
@@ -262,7 +96,6 @@ function VenueFormLocationHost({
         setAddress(nextDraft.address ?? '');
         setLatitude(String(nextDraft.lat));
         setLongitude(String(nextDraft.lng));
-        setGoogleMapId(nextDraft.googleMapId ?? '');
         setVenueDraftLocation(nextDraft);
     };
 
@@ -272,7 +105,6 @@ function VenueFormLocationHost({
             address={address}
             latitude={latitude}
             longitude={longitude}
-            googleMapId={googleMapId}
             onAddressChange={setAddress}
             onLatitudeChange={setLatitude}
             onLongitudeChange={setLongitude}
@@ -288,7 +120,6 @@ function VenueFormPaneContent({
     address,
     latitude,
     longitude,
-    googleMapId,
     onAddressChange,
     onLatitudeChange,
     onLongitudeChange,
@@ -335,6 +166,40 @@ function VenueFormPaneContent({
             : null;
     const duplicateVenue = conflictVenue ?? matchedExistingVenue;
 
+    // The same venue may already be registered under a name in another language:
+    // surface registered venues near the picked coordinates so they can be reused.
+    const parsedDraftLat = Number.parseFloat(latitude);
+    const parsedDraftLng = Number.parseFloat(longitude);
+    const hasValidDraftCoords =
+        Number.isFinite(parsedDraftLat) &&
+        Number.isFinite(parsedDraftLng) &&
+        Math.abs(parsedDraftLat) <= 90 &&
+        Math.abs(parsedDraftLng) <= 180;
+    const [debouncedDraftCoords] = useDebounce(
+        hasValidDraftCoords ? { latitude: parsedDraftLat, longitude: parsedDraftLng } : null,
+        300,
+        { equalityFn: (a, b) => a?.latitude === b?.latitude && a?.longitude === b?.longitude }
+    );
+    const { data: nearbyVenueData } = useGetVenuesNearby(
+        debouncedDraftCoords ?? { latitude: 0, longitude: 0 },
+        {
+            query: {
+                enabled: debouncedDraftCoords !== null,
+                staleTime: 5 * 60 * 1000,
+            },
+        }
+    );
+    const nearbyVenues =
+        debouncedDraftCoords !== null && Array.isArray(nearbyVenueData)
+            ? nearbyVenueData.filter((v) => v.id && v.id !== duplicateVenue?.id)
+            : [];
+
+    const pinFallbackHint = t(
+        'venueForm.fields.pinFallbackHint',
+        "Can't find the place? Click its location on the map to drop a pin and fill in the coordinates and address."
+    );
+    const showPinFallbackHint = !isPlaceDropdownOpen && placeQuery.trim().length > 0 && !hasValidDraftCoords;
+
     useClickOutside(placeContainerRef, () => setIsPlaceDropdownOpen(false));
 
     const lang = i18n.language || 'ko';
@@ -372,7 +237,6 @@ function VenueFormPaneContent({
             lat: place.lat,
             lng: place.lng,
             address: place.address,
-            googleMapId: place.googleMapId,
         };
         if (place.name) {
             setOfficialName(place.name);
@@ -465,7 +329,6 @@ function VenueFormPaneContent({
             latitude: parsedLat,
             longitude: parsedLng,
             address: address.trim() || undefined,
-            googleMapId: googleMapId.trim() || undefined,
             capacity: parsedCapacity,
             relatedLinks: cleanedLinks.length > 0 ? cleanedLinks : undefined,
         };
@@ -566,7 +429,8 @@ function VenueFormPaneContent({
                             {isPlaceDropdownOpen && !isPlaceComposing && debouncedPlaceQuery.length >= 1 && (
                                 <div className="absolute left-0 right-0 top-full mt-1 z-50 rounded-md border border-border bg-popover text-popover-foreground shadow-md max-h-52 overflow-y-auto">
                                     {placeResults.length > 0 ? (
-                                        placeResults.map((place, idx) => (
+                                        <>
+                                        {placeResults.map((place, idx) => (
                                             <button
                                                 key={`${place.id}-${idx}`}
                                                 type="button"
@@ -590,7 +454,17 @@ function VenueFormPaneContent({
                                                     )}
                                                 </div>
                                             </button>
-                                        ))
+                                        ))}
+                                        <div className="px-3 py-1.5 text-[10px] text-muted-foreground border-t border-border/50 space-y-0.5">
+                                            <div className="flex items-start gap-1">
+                                                <MapPin className="w-3 h-3 shrink-0 mt-px text-primary" />
+                                                <span>{pinFallbackHint}</span>
+                                            </div>
+                                            <div className="text-right">
+                                                {t('venueForm.fields.placeSearchAttribution', '© OpenStreetMap contributors')}
+                                            </div>
+                                        </div>
+                                        </>
                                     ) : !isSearchingPlaces && isPlaceSearchError ? (
                                         <div className="px-3 py-2 text-xs text-destructive text-center">
                                             {t(
@@ -602,10 +476,24 @@ function VenueFormPaneContent({
                                         <div className="px-3 py-2 text-xs text-muted-foreground text-center">
                                             {t(
                                                 'venueForm.fields.placeNoResults',
-                                                'No matching places found. Please enter the official name manually and click on the map to pick a location.'
+                                                'No matching places found. Click the location on the map to drop a pin, and enter the official name manually.'
                                             )}
                                         </div>
                                     ) : null}
+                                </div>
+                            )}
+                            {showPinFallbackHint && (
+                                <div className="flex items-start gap-1 text-[10px] text-muted-foreground pt-0.5">
+                                    <MapPin className="w-3 h-3 shrink-0 mt-px text-primary" />
+                                    <div>
+                                        <p>{pinFallbackHint}</p>
+                                        <p className="md:hidden">
+                                            {t('venueForm.fields.pinFallbackMobileHint', {
+                                                mapTab: t('nav.map', 'Map'),
+                                                defaultValue: "On mobile, open the '{{mapTab}}' tab at the bottom, tap the location, then come back here.",
+                                            })}
+                                        </p>
+                                    </div>
                                 </div>
                             )}
                         </div>
@@ -702,6 +590,42 @@ function VenueFormPaneContent({
                                     />
                                 </div>
                             </div>
+                            {nearbyVenues.length > 0 && (
+                                <div className="mt-1.5 rounded-md border border-amber-500/40 bg-amber-500/10 p-2 text-xs space-y-1.5">
+                                    <div className="font-medium text-foreground">
+                                        {t(
+                                            'venueForm.nearbyExisting',
+                                            'Venues already registered near this location. If it is the same venue (possibly under a name in another language), select it instead of registering a new one.'
+                                        )}
+                                    </div>
+                                    <ul className="space-y-1">
+                                        {nearbyVenues.map((venue) => (
+                                            <li key={venue.id}>
+                                                <button
+                                                    type="button"
+                                                    onClick={() => onCreated(venue)}
+                                                    className="w-full min-w-0 flex items-center justify-between gap-2 rounded px-1.5 py-1 text-left hover:bg-amber-500/15 focus:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                                                >
+                                                    <span className="min-w-0 flex-1">
+                                                        <span className="block font-semibold truncate">{venue.officialName}</span>
+                                                        {venue.address && (
+                                                            <span className="block text-[10px] text-muted-foreground truncate">
+                                                                {venue.address}
+                                                            </span>
+                                                        )}
+                                                    </span>
+                                                    <span className="shrink-0 text-[10px] text-muted-foreground">
+                                                        {t('venueForm.distanceMeters', {
+                                                            count: Math.round(venue.distanceMeters),
+                                                            defaultValue: '{{count}} m',
+                                                        })}
+                                                    </span>
+                                                </button>
+                                            </li>
+                                        ))}
+                                    </ul>
+                                </div>
+                            )}
                         </div>
 
                         <div className="space-y-1">

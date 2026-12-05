@@ -46,8 +46,8 @@
   - API 응답 캐싱(`staleTime`, `gcTime`), 자동완성 검색 결과 캐싱, 스레드 `useInfiniteQuery` 커서 무한 스크롤, 추천/액션 낙관적 업데이트, 로그아웃·탈퇴 시 개인화 캐시 정리를 전담합니다.
 - **클라이언트 전역 상태 관리:** **Zustand (v5)**
   - 선택된 이벤트(`selectedEvent`), 지도 뷰포트(`mapBounds`), 지도 이동 타깃(`mapCenterTarget`), 신규 회장 등록 시 좌표 피킹 상태(`isPickingVenueLocation`, `venueDraftLocation`) 등 순수 클라이언트 상태만 `src/store/`에서 관리합니다.
-- **지도 & 지오코딩:** **`@react-google-maps/api` + OpenStreetMap Nominatim 폴백**
-  - 참가자 수 기반 동적 크기 아바타 마커, 동일 좌표 이벤트 그룹 인포윈도우, 필터 전환 시 자동 `fitBounds`/`panTo` 포커싱 및 신규 회장 등록 시 Google Places/Geocoder + OpenStreetMap Nominatim 다단계 검색·역지오코딩 지원
+- **지도 & 지오코딩:** **`@react-google-maps/api`(지도 표시 전용) + OpenStreetMap(Photon 검색, Nominatim 역지오코딩)**
+  - 참가자 수 기반 동적 크기 아바타 마커, 동일 좌표 이벤트 그룹 인포윈도우, 필터 전환 시 자동 `fitBounds`/`panTo` 포커싱 및 신규 회장 등록 시 OSM 기반 장소 검색·역지오코딩 지원 (Google Places 콘텐츠는 저장하지 않음)
 - **날짜 & UI 컴포넌트:** **Tailwind CSS + Radix UI + Lucide Icons + `react-day-picker` v10 (`date-fns`)**
   - 드래그 범위 선택·빠른 프리셋·개방형 종료일(`{{date}} 이후`) 지원 커스텀 `DatePicker` 및 접힘/펼침(`EntityInfoShell`) 사이드바 카드 제공
 - **다국어 지원 (i18n):** **`i18next` / `react-i18next`** (`ko`, `ja`, `en`, `zh` 4개 국어 지원)

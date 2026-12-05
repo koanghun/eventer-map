@@ -16,7 +16,6 @@ export interface VenueDraftLocation {
     lat: number;
     lng: number;
     address?: string;
-    googleMapId?: string;
 }
 
 interface CompleteViewportSuperset {
