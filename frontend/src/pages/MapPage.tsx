@@ -10,7 +10,7 @@ import { toast } from '../store/useToastStore';
 import { cn } from '../lib/utils';
 import { compareEventPriority } from '../lib/ultraOrange';
 import { useViewportSupersetSync } from '../hooks/useViewportSupersetSync';
-import { SIDEBAR_MIN_WIDTH, useResizableSidebarWidth } from '../hooks/useResizableSidebarWidth';
+import { useResizableSidebarWidth } from '../hooks/useResizableSidebarWidth';
 import { useSanitizePersonalFilterParams } from '../hooks/useSanitizePersonalFilterParams';
 import { SHARED_EVENT_PARAM, useSharedEventDeepLink } from '../hooks/useSharedEventDeepLink';
 import {
@@ -762,12 +762,7 @@ export default function MapPage() {
             />
 
                         <div
-                            role="separator"
-                            aria-orientation="vertical"
                             aria-label={t('nav.resizeSidebar', 'Resize sidebar')}
-                            aria-valuemin={SIDEBAR_MIN_WIDTH}
-                            aria-valuenow={sidebarWidth ?? undefined}
-                            tabIndex={0}
                             {...sidebarResizeHandleProps}
                             className="hidden md:flex w-4 shrink-0 cursor-col-resize touch-none select-none items-center justify-center group focus-visible:outline-none"
                         >

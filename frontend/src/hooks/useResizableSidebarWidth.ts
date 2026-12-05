@@ -1,8 +1,8 @@
-import { useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
+import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
 
 const STORAGE_KEY = 'sidebarWidth';
 export const SIDEBAR_MIN_WIDTH = 280;
-// 지도 영역이 사이드바보다 좁아지지 않도록 컨테이너 대비 최대 비율을 제한한다.
+// 지도 영역이 사이드바보다 좁아지지 않도록 컨테이너 대비 최대 비율을 제한한다 (CSS clamp의 60%와 동일).
 const SIDEBAR_MAX_RATIO = 0.6;
 const KEYBOARD_STEP = 16;
 
@@ -25,28 +25,60 @@ function storeWidth(width: number | null): void {
     }
 }
 
+// 사이드바 → (md:contents 래퍼) → 패딩이 있는 flex 컨테이너. CSS의 % 너비는 이 컨테이너의 content box 기준이다.
+function getLayoutContainer(sidebar: HTMLElement | null): HTMLElement | null {
+    return sidebar?.parentElement?.parentElement ?? null;
+}
+
+function getMaxWidth(sidebar: HTMLElement | null): number {
+    const container = getLayoutContainer(sidebar);
+    if (!container) return Infinity;
+    const style = window.getComputedStyle(container);
+    const contentWidth =
+        container.clientWidth - (parseFloat(style.paddingLeft) || 0) - (parseFloat(style.paddingRight) || 0);
+    return Math.max(SIDEBAR_MIN_WIDTH, Math.floor(contentWidth * SIDEBAR_MAX_RATIO));
+}
+
+function getRenderedWidth(sidebar: HTMLElement | null): number {
+    return Math.round(sidebar?.getBoundingClientRect().width ?? SIDEBAR_MIN_WIDTH);
+}
+
 /**
  * md 이상 레이아웃에서 좌측 사이드바 너비를 드래그/키보드로 조절한다.
  * width가 null이면 CSS 기본값(20%)을 사용하며, 화면 크기 변화에 대한 상·하한은 CSS clamp가 보장한다.
  */
 export function useResizableSidebarWidth() {
     const [width, setWidth] = useState<number | null>(readStoredWidth);
+    const [metrics, setMetrics] = useState<{ now: number; max: number } | null>(null);
     const sidebarRef = useRef<HTMLDivElement>(null);
     const dragRef = useRef<{ startX: number; startWidth: number } | null>(null);
 
-    const clamp = (next: number) => {
-        const container = sidebarRef.current?.parentElement?.parentElement;
-        const max = container ? container.clientWidth * SIDEBAR_MAX_RATIO : Infinity;
-        return Math.round(Math.max(SIDEBAR_MIN_WIDTH, Math.min(next, max)));
-    };
+    // 보조기술에 실제 렌더 폭과 현재 상한을 알리기 위해 사이드바/컨테이너 크기 변화를 추적한다.
+    useEffect(() => {
+        const sidebar = sidebarRef.current;
+        const container = getLayoutContainer(sidebar);
+        if (!sidebar || !container || typeof ResizeObserver === 'undefined') return;
+        const observer = new ResizeObserver(() => {
+            setMetrics({ now: getRenderedWidth(sidebar), max: getMaxWidth(sidebar) });
+        });
+        observer.observe(sidebar);
+        observer.observe(container);
+        return () => observer.disconnect();
+    }, []);
 
-    const currentWidth = () => sidebarRef.current?.getBoundingClientRect().width ?? SIDEBAR_MIN_WIDTH;
+    const clamp = (next: number) =>
+        Math.round(Math.max(SIDEBAR_MIN_WIDTH, Math.min(next, getMaxWidth(sidebarRef.current))));
+
+    const commit = (next: number | null) => {
+        setWidth(next);
+        storeWidth(next);
+    };
 
     const onPointerDown = (e: PointerEvent<HTMLDivElement>) => {
         if (e.button !== 0) return;
         e.preventDefault();
         e.currentTarget.setPointerCapture(e.pointerId);
-        dragRef.current = { startX: e.clientX, startWidth: currentWidth() };
+        dragRef.current = { startX: e.clientX, startWidth: getRenderedWidth(sidebarRef.current) };
     };
 
     const onPointerMove = (e: PointerEvent<HTMLDivElement>) => {
@@ -61,33 +93,34 @@ export function useResizableSidebarWidth() {
         if (e.currentTarget.hasPointerCapture(e.pointerId)) {
             e.currentTarget.releasePointerCapture(e.pointerId);
         }
-        storeWidth(clamp(currentWidth()));
+        commit(clamp(getRenderedWidth(sidebarRef.current)));
     };
 
     const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
         const delta = e.key === 'ArrowLeft' ? -KEYBOARD_STEP : e.key === 'ArrowRight' ? KEYBOARD_STEP : 0;
         if (delta === 0) return;
         e.preventDefault();
-        const next = clamp(currentWidth() + delta);
-        setWidth(next);
-        storeWidth(next);
+        commit(clamp(getRenderedWidth(sidebarRef.current) + delta));
     };
 
-    const onDoubleClick = () => {
-        setWidth(null);
-        storeWidth(null);
-    };
+    const valueNow = metrics?.now ?? width ?? SIDEBAR_MIN_WIDTH;
 
     return {
         width,
         sidebarRef,
         handleProps: {
+            role: 'separator',
+            'aria-orientation': 'vertical',
+            'aria-valuemin': SIDEBAR_MIN_WIDTH,
+            'aria-valuemax': Math.max(metrics?.max ?? valueNow, valueNow),
+            'aria-valuenow': valueNow,
+            tabIndex: 0,
             onPointerDown,
             onPointerMove,
             onPointerUp: endDrag,
             onPointerCancel: endDrag,
             onKeyDown,
-            onDoubleClick,
-        },
+            onDoubleClick: () => commit(null),
+        } as const,
     };
 }

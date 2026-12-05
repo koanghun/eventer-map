@@ -1,23 +1,49 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import '@testing-library/jest-dom';
 import { useResizableSidebarWidth } from './useResizableSidebarWidth';
 
 function Harness() {
     const { width, sidebarRef, handleProps } = useResizableSidebarWidth();
     return (
-        <div data-testid="container">
+        // 실제 레이아웃처럼 좌우 패딩(24px)이 있는 컨테이너 → md:contents 래퍼 → 사이드바 구조
+        <div style={{ paddingLeft: '24px', paddingRight: '24px' }}>
             <div>
                 <div ref={sidebarRef} data-testid="sidebar" data-width={width ?? 'default'} />
-                <div role="separator" tabIndex={0} {...handleProps} />
+                <div aria-label="resize" {...handleProps} />
             </div>
         </div>
     );
 }
 
-function mockLayout(sidebarWidth: number, containerWidth: number) {
+// 컨테이너 clientWidth는 패딩 포함 1048px → content box 1000px → 상한 600px
+function mockLayout(sidebarWidth: number, containerClientWidth = 1048) {
     jest.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue({ width: sidebarWidth } as DOMRect);
-    jest.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(containerWidth);
+    jest.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(containerClientWidth);
 }
+
+// jsdom에는 PointerEvent가 없어 fireEvent가 pointerId를 버리므로 최소 구현을 둔다.
+class TestPointerEvent extends MouseEvent {
+    pointerId: number;
+    constructor(type: string, init: PointerEventInit = {}) {
+        super(type, init);
+        this.pointerId = init.pointerId ?? 0;
+    }
+}
+
+function stubPointerCapture() {
+    if (!window.PointerEvent) {
+        window.PointerEvent = TestPointerEvent as unknown as typeof PointerEvent;
+    }
+    const captured = new Set<number>();
+    Object.assign(HTMLElement.prototype, {
+        setPointerCapture: jest.fn((id: number) => captured.add(id)),
+        hasPointerCapture: jest.fn((id: number) => captured.has(id)),
+        releasePointerCapture: jest.fn((id: number) => captured.delete(id)),
+    });
+}
+
+const sidebar = () => screen.getByTestId('sidebar');
+const handle = () => screen.getByRole('separator');
 
 describe('useResizableSidebarWidth', () => {
     beforeEach(() => {
@@ -31,38 +57,106 @@ describe('useResizableSidebarWidth', () => {
     it('uses the CSS default width when nothing is stored, and ignores invalid stored values', () => {
         window.localStorage.setItem('sidebarWidth', '10');
         render(<Harness />);
-        expect(screen.getByTestId('sidebar')).toHaveAttribute('data-width', 'default');
+        expect(sidebar()).toHaveAttribute('data-width', 'default');
     });
 
     it('restores a stored width', () => {
         window.localStorage.setItem('sidebarWidth', '420');
         render(<Harness />);
-        expect(screen.getByTestId('sidebar')).toHaveAttribute('data-width', '420');
+        expect(sidebar()).toHaveAttribute('data-width', '420');
     });
 
-    it('resizes with arrow keys within min and 60% of the container, and persists the result', () => {
-        mockLayout(300, 1000);
+    it('resizes with arrow keys between the minimum and 60% of the padded container content box', () => {
+        mockLayout(300);
         render(<Harness />);
-        const handle = screen.getByRole('separator');
 
-        fireEvent.keyDown(handle, { key: 'ArrowRight' });
-        expect(screen.getByTestId('sidebar')).toHaveAttribute('data-width', '316');
+        fireEvent.keyDown(handle(), { key: 'ArrowRight' });
+        expect(sidebar()).toHaveAttribute('data-width', '316');
         expect(window.localStorage.getItem('sidebarWidth')).toBe('316');
 
-        mockLayout(590, 1000);
-        fireEvent.keyDown(handle, { key: 'ArrowRight' });
-        expect(screen.getByTestId('sidebar')).toHaveAttribute('data-width', '600');
+        mockLayout(590);
+        fireEvent.keyDown(handle(), { key: 'ArrowRight' });
+        expect(sidebar()).toHaveAttribute('data-width', '600');
 
-        mockLayout(285, 1000);
-        fireEvent.keyDown(handle, { key: 'ArrowLeft' });
-        expect(screen.getByTestId('sidebar')).toHaveAttribute('data-width', '280');
+        mockLayout(285);
+        fireEvent.keyDown(handle(), { key: 'ArrowLeft' });
+        expect(sidebar()).toHaveAttribute('data-width', '280');
     });
 
     it('resets to the default width on double click', () => {
         window.localStorage.setItem('sidebarWidth', '420');
         render(<Harness />);
-        fireEvent.doubleClick(screen.getByRole('separator'));
-        expect(screen.getByTestId('sidebar')).toHaveAttribute('data-width', 'default');
+        fireEvent.doubleClick(handle());
+        expect(sidebar()).toHaveAttribute('data-width', 'default');
         expect(window.localStorage.getItem('sidebarWidth')).toBeNull();
+    });
+
+    describe('pointer drag', () => {
+        beforeEach(stubPointerCapture);
+
+        it('follows the pointer, clamps to the content-box maximum, and persists on release', () => {
+            mockLayout(300);
+            render(<Harness />);
+
+            fireEvent.pointerDown(handle(), { button: 0, pointerId: 1, clientX: 300 });
+            expect(handle().setPointerCapture).toHaveBeenCalledWith(1);
+
+            fireEvent.pointerMove(handle(), { pointerId: 1, clientX: 400 });
+            expect(sidebar()).toHaveAttribute('data-width', '400');
+            expect(window.localStorage.getItem('sidebarWidth')).toBeNull();
+
+            fireEvent.pointerMove(handle(), { pointerId: 1, clientX: 2000 });
+            expect(sidebar()).toHaveAttribute('data-width', '600');
+
+            mockLayout(600);
+            fireEvent.pointerUp(handle(), { pointerId: 1, clientX: 2000 });
+            expect(handle().releasePointerCapture).toHaveBeenCalledWith(1);
+            expect(sidebar()).toHaveAttribute('data-width', '600');
+            expect(window.localStorage.getItem('sidebarWidth')).toBe('600');
+
+            fireEvent.pointerMove(handle(), { pointerId: 1, clientX: 100 });
+            expect(sidebar()).toHaveAttribute('data-width', '600');
+        });
+
+        it('ignores non-primary buttons', () => {
+            mockLayout(300);
+            render(<Harness />);
+
+            fireEvent.pointerDown(handle(), { button: 2, pointerId: 1, clientX: 300 });
+            fireEvent.pointerMove(handle(), { pointerId: 1, clientX: 400 });
+            expect(handle().setPointerCapture).not.toHaveBeenCalled();
+            expect(sidebar()).toHaveAttribute('data-width', 'default');
+        });
+    });
+
+    describe('separator ARIA values', () => {
+        it('always exposes numeric aria-valuenow/max, even at the default width', () => {
+            render(<Harness />);
+            expect(handle()).toHaveAttribute('aria-valuemin', '280');
+            expect(handle()).toHaveAttribute('aria-valuenow', '280');
+            expect(handle()).toHaveAttribute('aria-valuemax', '280');
+        });
+
+        it('reports the rendered width and current maximum measured by ResizeObserver', () => {
+            let notify: () => void = () => {};
+            class MockResizeObserver {
+                constructor(cb: () => void) {
+                    notify = cb;
+                }
+                observe() {}
+                disconnect() {}
+            }
+            const original = window.ResizeObserver;
+            window.ResizeObserver = MockResizeObserver as unknown as typeof ResizeObserver;
+            try {
+                mockLayout(350);
+                render(<Harness />);
+                act(() => notify());
+                expect(handle()).toHaveAttribute('aria-valuenow', '350');
+                expect(handle()).toHaveAttribute('aria-valuemax', '600');
+            } finally {
+                window.ResizeObserver = original;
+            }
+        });
     });
 });
