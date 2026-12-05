@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"math"
 	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
@@ -968,6 +969,30 @@ func TestGetEntityByIDDistinguishesNotFoundFromFailure(t *testing.T) {
 			newHandler(errors.New("connection refused")).ServeHTTP(rec, httptest.NewRequest(http.MethodGet, target, nil))
 			if rec.Code != http.StatusInternalServerError {
 				t.Fatalf("GET %s: expected 500, got %d (%s)", target, rec.Code, rec.Body.String())
+			}
+		})
+	}
+}
+
+func TestParseLimitOffsetClamps(t *testing.T) {
+	ptr := func(v int) *int { return &v }
+	cases := []struct {
+		name                  string
+		limit, offset         *int
+		wantLimit, wantOffset int32
+	}{
+		{"defaults", nil, nil, 20, 0},
+		{"within range", ptr(30), ptr(10), 30, 10},
+		{"oversized limit is capped", ptr(1 << 40), nil, maxPageLimit, 0},
+		{"non-positive limit falls back to default", ptr(-5), nil, 20, 0},
+		{"negative offset becomes zero", nil, ptr(-1), 20, 0},
+		{"oversized offset does not overflow", nil, ptr(1 << 40), 20, math.MaxInt32},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			limit, offset := parseLimitOffset(tc.limit, tc.offset, 20)
+			if limit != tc.wantLimit || offset != tc.wantOffset {
+				t.Fatalf("got (%d, %d), want (%d, %d)", limit, offset, tc.wantLimit, tc.wantOffset)
 			}
 		})
 	}

@@ -95,3 +95,20 @@ RETURNING login_locked_until;
 UPDATE users
 SET failed_login_attempts = 0, login_locked_until = NULL
 WHERE id = $1 AND (login_locked_until IS NULL OR login_locked_until <= NOW());
+
+-- name: CreateRefreshToken :exec
+-- Also purges the user's expired tokens, so the table needs no background cleanup.
+WITH purged AS (
+    DELETE FROM refresh_tokens
+    WHERE user_id = sqlc.arg('user_id') AND expires_at < NOW()
+)
+INSERT INTO refresh_tokens (id, user_id, expires_at)
+VALUES (sqlc.arg('id'), sqlc.arg('user_id'), sqlc.arg('expires_at'));
+
+-- name: UseRefreshToken :one
+-- Marks the token used and reports whether its first use falls within the grace window
+-- (true on first use and for concurrent refreshes from several tabs; false on reuse).
+UPDATE refresh_tokens
+SET used_at = COALESCE(used_at, NOW())
+WHERE id = sqlc.arg('id') AND user_id = sqlc.arg('user_id')
+RETURNING (used_at >= NOW() - sqlc.arg('grace_seconds')::int * INTERVAL '1 second')::boolean AS within_grace;

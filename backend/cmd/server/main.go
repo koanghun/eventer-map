@@ -78,6 +78,10 @@ func main() {
 		if err := service.CheckJWTSecret(); err != nil {
 			log.Fatalf("Refusing to start: %v", err)
 		}
+		originSecret := os.Getenv("ORIGIN_VERIFY_SECRET")
+		if originSecret == "" && !auth.IsLocalEnv() {
+			log.Fatalf("Refusing to start: ORIGIN_VERIFY_SECRET is not configured")
+		}
 
 		// 3. Initialize Services
 		services := service.NewServices(st, newServiceDeps(context.Background()))
@@ -98,6 +102,9 @@ func main() {
 			h = middleware.DBUnavailable(db)(h)
 		}
 		h = middleware.CORS(h)
+		if originSecret != "" {
+			h = middleware.OriginVerify(originSecret)(h)
+		}
 		h = middleware.Logger(h)
 	}
 

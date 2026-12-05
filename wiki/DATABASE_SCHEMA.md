@@ -166,6 +166,19 @@ erDiagram
 | `send_count` | `INTEGER` | `NOT NULL` (`000030`) | `1` | `send_window_started_at`부터 1시간 동안 발송한 코드 수 (최대 5회, `429 TOO_MANY_CODE_REQUESTS`) |
 | `send_window_started_at` | `TIMESTAMPTZ` | `NOT NULL` (`000030`) | `NOW()` | 발송 한도 1시간 창의 시작 시각 (창이 지나면 다음 발송 때 재시작) |
 
+#### `refresh_tokens` (`000032`)
+발급된 Refresh Token(`jti`)마다 한 행. 갱신 때 1회용으로 소비되며, 30초 유예 뒤 재사용되면 탈취로 보고 유저의 `token_version`을 올립니다.
+
+| 컬럼명 | 데이터 타입 | 제약 조건 | 기본값 | 설명 |
+| :--- | :--- | :--- | :--- | :--- |
+| `id` | `UUID` | `PRIMARY KEY` | - | Refresh Token의 `jti` 클레임 |
+| `user_id` | `UUID` | `NOT NULL`, `FK → users(id) ON DELETE CASCADE` | - | 토큰 소유자 (탈퇴 시 함께 삭제) |
+| `expires_at` | `TIMESTAMPTZ` | `NOT NULL` | - | 토큰 만료 시각 (발급 후 7일). 지난 행은 같은 유저의 다음 발급 때 삭제 |
+| `used_at` | `TIMESTAMPTZ` | `NULL` | - | 처음 갱신에 쓰인 시각 (`NULL` = 미사용) |
+| `created_at` | `TIMESTAMPTZ` | `NOT NULL` | `NOW()` | 발급 시각 |
+
+인덱스: `idx_refresh_tokens_user_id_expires_at (user_id, expires_at)`
+
 ---
 
 ### 2.2. 핵심 도메인 (`artists`, `venues`, `events`, `event_artists`)
@@ -180,7 +193,7 @@ erDiagram
 | `hiragana` | `VARCHAR` | `NULL` | - | 히라가나 읽는 법 (자동완성 검색 지원) |
 | `disambiguation` | `VARCHAR(100)` | `NULL` (`000014`) | - | 동명이인 구분용 한 줄 설명 (소속, 분야 등) |
 | `gender` | `VARCHAR` | `NOT NULL`, `CHECK IN ('MALE', 'FEMALE', 'MIXED')` (`000013`, `000024`) | - | 성별 (`MALE`, `FEMALE`, `MIXED`: 혼성) |
-| `profile_image_url` | `VARCHAR` | `NULL` | - | S3 프로필 이미지 URL |
+| `profile_image_url` | `VARCHAR` | `NULL` | - | 프로필 이미지 URL. CloudFront `/artists/profiles/*`로 서빙되며 `https://<사이트>/artists/profiles/<key>` 또는 같은 출처 경로 `/artists/profiles/<key>`(`000033` 이전 업로드) 형식 |
 | `rating_sum` | `DOUBLE PRECISION` | `NOT NULL` | `0` | 참가 이벤트 평균 평점의 합계 (이벤트 평점/수정 시 동기화) |
 | `rating_count` | `INTEGER` | `NOT NULL` | `0` | 평점이 매겨진 참가 이벤트 수 (이벤트 평점/수정 시 동기화) |
 | `status` | `VARCHAR` | `NOT NULL` | `'PENDING'` | 승인 상태 (`PENDING`, `APPROVED`, `REJECTED`) |

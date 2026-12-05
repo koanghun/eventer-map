@@ -5,7 +5,7 @@ import { useTranslation } from 'react-i18next';
 import type { TFunction } from 'i18next';
 import { useAuth } from '../../context/AuthContext';
 import { toast } from '../../store/useToastStore';
-import { cn, formatLocalizedTime, getSafeExternalUrl } from '../../lib/utils';
+import { cn, formatLocalizedTime, getSafeImageUrl } from '../../lib/utils';
 import { useObjectUrl } from '../../hooks/useObjectUrl';
 import { Button } from '../ui/button';
 import { Input } from '../ui/input';
@@ -171,7 +171,7 @@ function formatProposedEntries(
                 case 'profileImageUrl':
                     label = t('artist.profileImage', 'Profile Image');
                     value = '';
-                    imageUrl = getSafeExternalUrl(typeof v === 'string' ? v : undefined);
+                    imageUrl = getSafeImageUrl(typeof v === 'string' ? v : undefined);
                     break;
                 default:
                     break;

@@ -3,6 +3,7 @@ package handler
 import (
 	"database/sql"
 	"encoding/json"
+	"math"
 	"net/http"
 	"time"
 
@@ -55,14 +56,18 @@ func requireUserID(w http.ResponseWriter, r *http.Request) (uuid.UUID, bool) {
 	return id, true
 }
 
+// maxPageLimit is the largest page any list endpoint serves (services may cap lower).
+const maxPageLimit = 200
+
+// parseLimitOffset clamps limit to [1, maxPageLimit] and offset to [0, MaxInt32].
 func parseLimitOffset(limitPtr, offsetPtr *int, defaultLimit int32) (int32, int32) {
 	limit := defaultLimit
-	if limitPtr != nil {
-		limit = int32(*limitPtr)
+	if limitPtr != nil && *limitPtr > 0 {
+		limit = int32(min(*limitPtr, maxPageLimit))
 	}
 	var offset int32
-	if offsetPtr != nil {
-		offset = int32(*offsetPtr)
+	if offsetPtr != nil && *offsetPtr > 0 {
+		offset = int32(min(*offsetPtr, math.MaxInt32))
 	}
 	return limit, offset
 }

@@ -37,6 +37,8 @@ type Querier interface {
 	CreateEvent(ctx context.Context, arg CreateEventParams) (Event, error)
 	CreateEventThread(ctx context.Context, arg CreateEventThreadParams) (EventThread, error)
 	CreateModificationRequest(ctx context.Context, arg CreateModificationRequestParams) (ModificationRequest, error)
+	// Also purges the user's expired tokens, so the table needs no background cleanup.
+	CreateRefreshToken(ctx context.Context, arg CreateRefreshTokenParams) error
 	CreateUser(ctx context.Context, arg CreateUserParams) (User, error)
 	CreateVenue(ctx context.Context, arg CreateVenueParams) (Venue, error)
 	CreateVerificationToken(ctx context.Context, arg CreateVerificationTokenParams) (VerificationToken, error)
@@ -159,6 +161,9 @@ type Querier interface {
 	UpsertUserEventAction(ctx context.Context, arg UpsertUserEventActionParams) error
 	// Venue Credit Votes
 	UpsertVenueCreditVote(ctx context.Context, arg UpsertVenueCreditVoteParams) error
+	// Marks the token used and reports whether its first use falls within the grace window
+	// (true on first use and for concurrent refreshes from several tabs; false on reuse).
+	UseRefreshToken(ctx context.Context, arg UseRefreshTokenParams) (bool, error)
 }
 
 var _ Querier = (*Queries)(nil)

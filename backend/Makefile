@@ -121,10 +121,15 @@ deploy: build
 		echo "Error: JWT_SECRET is not set. Set a strong secret in backend/.env or environment variables."; \
 		exit 1; \
 	fi; \
+	if [ $${#ORIGIN_VERIFY_SECRET} -lt 32 ]; then \
+		echo "Error: ORIGIN_VERIFY_SECRET must be at least 32 characters (openssl rand -hex 32). Set it in backend/.env or environment variables."; \
+		exit 1; \
+	fi; \
 	set -- \
 		"Stage=$${STAGE:-prod}" \
 		"DatabaseUrl=$$DEPLOY_DB_URL" \
 		"JwtSecret=$${JWT_SECRET}" \
+		"OriginVerifySecret=$${ORIGIN_VERIFY_SECRET}" \
 		"CookieSameSite=$${COOKIE_SAMESITE:-Lax}" \
 		"XRequestEmail=$${X_REQUEST_EMAIL:-false}" \
 		"SmtpPort=$${SMTP_PORT:-587}"; \

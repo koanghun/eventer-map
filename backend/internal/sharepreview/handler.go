@@ -10,6 +10,7 @@ import (
 	"log"
 	"net/http"
 	"net/url"
+	"os"
 	"strings"
 	"time"
 
@@ -120,8 +121,8 @@ func buildPageData(detail *service.EventDetail) pageData {
 		if a.OfficialName != "" {
 			artistNames = append(artistNames, a.OfficialName)
 		}
-		if imageURL == "" && a.ProfileImageUrl.Valid && isHTTPURL(a.ProfileImageUrl.String) {
-			imageURL = a.ProfileImageUrl.String
+		if imageURL == "" && a.ProfileImageUrl.Valid {
+			imageURL = absoluteImageURL(a.ProfileImageUrl.String)
 		}
 	}
 	if len(artistNames) > 0 {
@@ -179,6 +180,22 @@ func formatDateTime(start time.Time, date string) string {
 		return date
 	}
 	return date + " " + start.In(eventLocation).Format("15:04")
+}
+
+// absoluteImageURL returns an absolute http(s) URL, or "". Same-origin paths
+// (/artists/profiles/...) resolve against S3_PUBLIC_BASE_URL, the site CloudFront serves them from.
+func absoluteImageURL(raw string) string {
+	if strings.HasPrefix(raw, "/") && !strings.HasPrefix(raw, "//") {
+		base := strings.TrimRight(strings.TrimSpace(os.Getenv("S3_PUBLIC_BASE_URL")), "/")
+		if base == "" {
+			return ""
+		}
+		raw = base + raw
+	}
+	if !isHTTPURL(raw) {
+		return ""
+	}
+	return raw
 }
 
 func isHTTPURL(raw string) bool {

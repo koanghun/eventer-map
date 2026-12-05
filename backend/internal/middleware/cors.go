@@ -8,10 +8,11 @@ import (
 	"eventer-map-backend/internal/auth"
 )
 
-// isAllowedOrigin allows CORS_ORIGINS entries; localhost dev servers only in local development.
+// isAllowedOrigin allows exact CORS_ORIGINS entries (no "*": responses allow credentials);
+// localhost dev servers only in local development.
 func isAllowedOrigin(origin string) bool {
 	for _, o := range strings.Split(os.Getenv("CORS_ORIGINS"), ",") {
-		if o = strings.TrimSpace(o); o == "*" || o == origin {
+		if o = strings.TrimSpace(o); o != "" && o == origin {
 			return true
 		}
 	}

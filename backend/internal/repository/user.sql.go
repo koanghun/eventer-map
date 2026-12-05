@@ -83,6 +83,27 @@ func (q *Queries) ClaimPendingUser(ctx context.Context, arg ClaimPendingUserPara
 	return i, err
 }
 
+const createRefreshToken = `-- name: CreateRefreshToken :exec
+WITH purged AS (
+    DELETE FROM refresh_tokens
+    WHERE user_id = $2 AND expires_at < NOW()
+)
+INSERT INTO refresh_tokens (id, user_id, expires_at)
+VALUES ($1, $2, $3)
+`
+
+type CreateRefreshTokenParams struct {
+	ID        uuid.UUID
+	UserID    uuid.UUID
+	ExpiresAt time.Time
+}
+
+// Also purges the user's expired tokens, so the table needs no background cleanup.
+func (q *Queries) CreateRefreshToken(ctx context.Context, arg CreateRefreshTokenParams) error {
+	_, err := q.db.ExecContext(ctx, createRefreshToken, arg.ID, arg.UserID, arg.ExpiresAt)
+	return err
+}
+
 const createUser = `-- name: CreateUser :one
 INSERT INTO users (email, display_name, password_hash, google_id, x_id, x_username, is_email_verified)
 VALUES ($1, $2, $3, $4, $5, $6, $7)
@@ -438,4 +459,26 @@ type UpdateUserXAccountParams struct {
 func (q *Queries) UpdateUserXAccount(ctx context.Context, arg UpdateUserXAccountParams) error {
 	_, err := q.db.ExecContext(ctx, updateUserXAccount, arg.ID, arg.XID, arg.XUsername)
 	return err
+}
+
+const useRefreshToken = `-- name: UseRefreshToken :one
+UPDATE refresh_tokens
+SET used_at = COALESCE(used_at, NOW())
+WHERE id = $1 AND user_id = $2
+RETURNING (used_at >= NOW() - $3::int * INTERVAL '1 second')::boolean AS within_grace
+`
+
+type UseRefreshTokenParams struct {
+	ID           uuid.UUID
+	UserID       uuid.UUID
+	GraceSeconds int32
+}
+
+// Marks the token used and reports whether its first use falls within the grace window
+// (true on first use and for concurrent refreshes from several tabs; false on reuse).
+func (q *Queries) UseRefreshToken(ctx context.Context, arg UseRefreshTokenParams) (bool, error) {
+	row := q.db.QueryRowContext(ctx, useRefreshToken, arg.ID, arg.UserID, arg.GraceSeconds)
+	var within_grace bool
+	err := row.Scan(&within_grace)
+	return within_grace, err
 }

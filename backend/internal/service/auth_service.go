@@ -30,8 +30,11 @@ import (
 const (
 	// JWTSecret is the default fallback secret for local development
 	JWTSecret  = "super-secret-key-for-development"
-	TokenExp   = time.Hour * 1      // 1 hour for access token
+	TokenExp   = 15 * time.Minute   // access token; short so a stolen one expires quickly
 	RefreshExp = time.Hour * 24 * 7 // 7 days for refresh token
+
+	// Window in which a used refresh token is still accepted, for concurrent refreshes from several tabs.
+	refreshReuseGraceSeconds = 30
 )
 
 // ErrJWTSecretNotConfigured means JWT_SECRET is missing outside local development.
@@ -54,6 +57,20 @@ func GetJWTSecret() []byte {
 	return []byte(JWTSecret)
 }
 
+// ParseJWT verifies an HS256 token signed with the JWT secret; tokens without an expiry are rejected.
+func ParseJWT(tokenString string) (jwt.MapClaims, error) {
+	claims := jwt.MapClaims{}
+	_, err := jwt.ParseWithClaims(tokenString, claims,
+		func(*jwt.Token) (interface{}, error) { return GetJWTSecret(), nil },
+		jwt.WithValidMethods([]string{jwt.SigningMethodHS256.Alg()}),
+		jwt.WithExpirationRequired(),
+	)
+	if err != nil {
+		return nil, err
+	}
+	return claims, nil
+}
+
 type authRepository interface {
 	CreateUser(ctx context.Context, arg repository.CreateUserParams) (repository.User, error)
 	GetUserByEmail(ctx context.Context, email sql.NullString) (repository.User, error)
@@ -73,6 +90,8 @@ type authRepository interface {
 	ClaimPendingUser(ctx context.Context, arg repository.ClaimPendingUserParams) (repository.User, error)
 	RecordFailedLogin(ctx context.Context, arg repository.RecordFailedLoginParams) (sql.NullTime, error)
 	ResetFailedLogins(ctx context.Context, id uuid.UUID) (int64, error)
+	CreateRefreshToken(ctx context.Context, arg repository.CreateRefreshTokenParams) error
+	UseRefreshToken(ctx context.Context, arg repository.UseRefreshTokenParams) (bool, error)
 }
 
 type XOAuthProvider interface {
@@ -157,7 +176,7 @@ type TokenResponse struct {
 	RefreshToken string `json:"-"` // Not exposed in JSON, only used for setting cookie
 }
 
-func (s *AuthService) generateTokens(user repository.User) (*TokenResponse, error) {
+func (s *AuthService) generateTokens(ctx context.Context, user repository.User) (*TokenResponse, error) {
 	userID := user.ID.String()
 	// Access Token
 	token := jwt.NewWithClaims(jwt.SigningMethodHS256, jwt.MapClaims{
@@ -170,15 +189,25 @@ func (s *AuthService) generateTokens(user repository.User) (*TokenResponse, erro
 		return nil, err
 	}
 
-	// Refresh Token
+	// Refresh Token: single-use, tracked by jti (see Refresh)
+	jti := uuid.New()
+	refreshExpiresAt := time.Now().Add(RefreshExp)
 	rt := jwt.NewWithClaims(jwt.SigningMethodHS256, jwt.MapClaims{
 		"user_id": userID,
 		"type":    "refresh",
 		"tv":      user.TokenVersion,
-		"exp":     time.Now().Add(RefreshExp).Unix(),
+		"jti":     jti.String(),
+		"exp":     refreshExpiresAt.Unix(),
 	})
 	refreshToken, err := rt.SignedString(GetJWTSecret())
 	if err != nil {
+		return nil, err
+	}
+	if err := s.repo.CreateRefreshToken(ctx, repository.CreateRefreshTokenParams{
+		ID:        jti,
+		UserID:    user.ID,
+		ExpiresAt: refreshExpiresAt,
+	}); err != nil {
 		return nil, err
 	}
 
@@ -371,7 +400,7 @@ func (s *AuthService) VerifyEmail(ctx context.Context, email, code string) (*Tok
 		return nil, err
 	}
 
-	return s.generateTokens(user)
+	return s.generateTokens(ctx, user)
 }
 
 func (s *AuthService) Login(ctx context.Context, email, password string) (*TokenResponse, error) {
@@ -418,61 +447,80 @@ func (s *AuthService) Login(ctx context.Context, email, password string) (*Token
 		return nil, ErrEmailNotVerified
 	}
 
-	return s.generateTokens(user)
+	return s.generateTokens(ctx, user)
 }
 
-// validateRefreshToken returns the token's user while its token version is still current.
-func (s *AuthService) validateRefreshToken(ctx context.Context, refreshToken string) (repository.User, error) {
-	token, err := jwt.Parse(refreshToken, func(token *jwt.Token) (interface{}, error) {
-		if _, ok := token.Method.(*jwt.SigningMethodHMAC); !ok {
-			return nil, errors.New("unexpected signing method")
-		}
-		return GetJWTSecret(), nil
-	})
-	if err != nil || !token.Valid {
-		return repository.User{}, ErrInvalidRefreshToken
-	}
-
-	claims, ok := token.Claims.(jwt.MapClaims)
-	if !ok {
-		return repository.User{}, ErrInvalidRefreshToken
+// validateRefreshToken returns the token's user while its token version is still current,
+// and the token's jti (uuid.Nil for tokens issued before rotation).
+func (s *AuthService) validateRefreshToken(ctx context.Context, refreshToken string) (repository.User, uuid.UUID, error) {
+	claims, err := ParseJWT(refreshToken)
+	if err != nil {
+		return repository.User{}, uuid.Nil, ErrInvalidRefreshToken
 	}
 	if tokenType, _ := claims["type"].(string); tokenType != "refresh" {
-		return repository.User{}, ErrInvalidRefreshToken
+		return repository.User{}, uuid.Nil, ErrInvalidRefreshToken
 	}
 	userIDStr, _ := claims["user_id"].(string)
 	userID, err := uuid.Parse(userIDStr)
 	if err != nil {
-		return repository.User{}, ErrInvalidRefreshToken
+		return repository.User{}, uuid.Nil, ErrInvalidRefreshToken
+	}
+	jti := uuid.Nil
+	if jtiStr, ok := claims["jti"].(string); ok {
+		if jti, err = uuid.Parse(jtiStr); err != nil {
+			return repository.User{}, uuid.Nil, ErrInvalidRefreshToken
+		}
 	}
 
 	user, err := s.repo.GetUserByID(ctx, userID)
 	if errors.Is(err, sql.ErrNoRows) {
-		return repository.User{}, ErrInvalidRefreshToken
+		return repository.User{}, uuid.Nil, ErrInvalidRefreshToken
 	}
 	if err != nil {
-		return repository.User{}, err
+		return repository.User{}, uuid.Nil, err
 	}
 
 	// Tokens issued before token versioning carry no "tv" and count as version 0.
 	tokenVersion, _ := claims["tv"].(float64)
 	if int32(tokenVersion) != user.TokenVersion {
-		return repository.User{}, ErrInvalidRefreshToken
+		return repository.User{}, uuid.Nil, ErrInvalidRefreshToken
 	}
-	return user, nil
+	return user, jti, nil
 }
 
+// Refresh rotates the refresh token. Presenting an already used token after the grace window
+// means it was replayed by someone else, so every session of the user is revoked.
 func (s *AuthService) Refresh(ctx context.Context, refreshToken string) (*TokenResponse, error) {
-	user, err := s.validateRefreshToken(ctx, refreshToken)
+	user, jti, err := s.validateRefreshToken(ctx, refreshToken)
 	if err != nil {
 		return nil, err
 	}
-	return s.generateTokens(user)
+	if jti != uuid.Nil {
+		withinGrace, err := s.repo.UseRefreshToken(ctx, repository.UseRefreshTokenParams{
+			ID:           jti,
+			UserID:       user.ID,
+			GraceSeconds: refreshReuseGraceSeconds,
+		})
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil, ErrInvalidRefreshToken
+		}
+		if err != nil {
+			return nil, err
+		}
+		if !withinGrace {
+			log.Printf("[Refresh] refresh token reuse detected (userID=%s); revoking all sessions", user.ID)
+			if err := s.repo.IncrementUserTokenVersion(ctx, user.ID); err != nil {
+				return nil, err
+			}
+			return nil, ErrInvalidRefreshToken
+		}
+	}
+	return s.generateTokens(ctx, user)
 }
 
 // Logout revokes every refresh token of the user when the given one is still valid.
 func (s *AuthService) Logout(ctx context.Context, refreshToken string) error {
-	user, err := s.validateRefreshToken(ctx, refreshToken)
+	user, _, err := s.validateRefreshToken(ctx, refreshToken)
 	if errors.Is(err, ErrInvalidRefreshToken) {
 		return nil
 	}
@@ -488,7 +536,7 @@ func (s *AuthService) IssueTokens(ctx context.Context, userID uuid.UUID) (*Token
 	if err != nil {
 		return nil, err
 	}
-	return s.generateTokens(user)
+	return s.generateTokens(ctx, user)
 }
 
 func (s *AuthService) GetUserByID(ctx context.Context, id uuid.UUID) (_ *repository.User, retErr error) {
@@ -729,7 +777,7 @@ func (s *AuthService) GoogleLogin(ctx context.Context, token string, isAccessTok
 
 	user, err := s.repo.GetUserByGoogleID(ctx, sql.NullString{String: googleID, Valid: true})
 	if err == nil {
-		return s.generateTokens(user)
+		return s.generateTokens(ctx, user)
 	}
 	if !errors.Is(err, sql.ErrNoRows) {
 		return nil, err
@@ -751,7 +799,7 @@ func (s *AuthService) GoogleLogin(ctx context.Context, token string, isAccessTok
 		if err != nil {
 			return nil, err
 		}
-		return s.generateTokens(claimed)
+		return s.generateTokens(ctx, claimed)
 	}
 	if !errors.Is(err, sql.ErrNoRows) {
 		return nil, err
@@ -772,5 +820,5 @@ func (s *AuthService) GoogleLogin(ctx context.Context, token string, isAccessTok
 		return nil, err
 	}
 
-	return s.generateTokens(newUser)
+	return s.generateTokens(ctx, newUser)
 }

@@ -123,6 +123,8 @@ func (s *S3Storage) extractArtistProfileObjectKey(imageURL string) (string, bool
 	if s.bucketName != "" && s.region != "" {
 		prefixes = append(prefixes, fmt.Sprintf("https://%s.s3.%s.amazonaws.com/", s.bucketName, s.region))
 	}
+	// Same-origin paths written by migration 000033 for images uploaded before CloudFront served them.
+	prefixes = append(prefixes, "/")
 
 	for _, prefix := range prefixes {
 		if !strings.HasPrefix(trimmed, prefix) {
