@@ -30,16 +30,24 @@ class TestPointerEvent extends MouseEvent {
     }
 }
 
+const POINTER_CAPTURE_METHODS = ['setPointerCapture', 'hasPointerCapture', 'releasePointerCapture'] as const;
+
+// jest.spyOn은 jsdom에 없는 속성을 감쌀 수 없으므로 직접 정의하고 restorePointerCapture에서 제거한다.
 function stubPointerCapture() {
-    if (!window.PointerEvent) {
-        window.PointerEvent = TestPointerEvent as unknown as typeof PointerEvent;
-    }
     const captured = new Set<number>();
+    Object.defineProperty(window, 'PointerEvent', { configurable: true, writable: true, value: TestPointerEvent });
     Object.assign(HTMLElement.prototype, {
         setPointerCapture: jest.fn((id: number) => captured.add(id)),
         hasPointerCapture: jest.fn((id: number) => captured.has(id)),
         releasePointerCapture: jest.fn((id: number) => captured.delete(id)),
     });
+}
+
+function restorePointerCapture() {
+    for (const method of POINTER_CAPTURE_METHODS) {
+        delete (HTMLElement.prototype as Partial<HTMLElement>)[method];
+    }
+    Reflect.deleteProperty(window, 'PointerEvent');
 }
 
 const sidebar = () => screen.getByTestId('sidebar');
@@ -83,6 +91,27 @@ describe('useResizableSidebarWidth', () => {
         expect(sidebar()).toHaveAttribute('data-width', '280');
     });
 
+    it('jumps to the minimum and maximum with Home and End', () => {
+        mockLayout(400);
+        render(<Harness />);
+
+        fireEvent.keyDown(handle(), { key: 'End' });
+        expect(sidebar()).toHaveAttribute('data-width', '600');
+        expect(window.localStorage.getItem('sidebarWidth')).toBe('600');
+
+        fireEvent.keyDown(handle(), { key: 'Home' });
+        expect(sidebar()).toHaveAttribute('data-width', '280');
+        expect(window.localStorage.getItem('sidebarWidth')).toBe('280');
+    });
+
+    it('ignores unrelated keys', () => {
+        mockLayout(400);
+        render(<Harness />);
+        fireEvent.keyDown(handle(), { key: 'Enter' });
+        expect(sidebar()).toHaveAttribute('data-width', 'default');
+        expect(window.localStorage.getItem('sidebarWidth')).toBeNull();
+    });
+
     it('resets to the default width on double click', () => {
         window.localStorage.setItem('sidebarWidth', '420');
         render(<Harness />);
@@ -93,6 +122,7 @@ describe('useResizableSidebarWidth', () => {
 
     describe('pointer drag', () => {
         beforeEach(stubPointerCapture);
+        afterEach(restorePointerCapture);
 
         it('follows the pointer, clamps to the content-box maximum, and persists on release', () => {
             mockLayout(300);
@@ -135,6 +165,18 @@ describe('useResizableSidebarWidth', () => {
             expect(handle()).toHaveAttribute('aria-valuemin', '280');
             expect(handle()).toHaveAttribute('aria-valuenow', '280');
             expect(handle()).toHaveAttribute('aria-valuemax', '280');
+        });
+
+        it('measures the rendered width on focus and after resizing when ResizeObserver is unavailable', () => {
+            mockLayout(350);
+            render(<Harness />);
+
+            fireEvent.focus(handle());
+            expect(handle()).toHaveAttribute('aria-valuenow', '350');
+            expect(handle()).toHaveAttribute('aria-valuemax', '600');
+
+            fireEvent.keyDown(handle(), { key: 'ArrowRight' });
+            expect(handle()).toHaveAttribute('aria-valuenow', '366');
         });
 
         it('reports the rendered width and current maximum measured by ResizeObserver', () => {

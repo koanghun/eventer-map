@@ -69,9 +69,16 @@ export function useResizableSidebarWidth() {
     const clamp = (next: number) =>
         Math.round(Math.max(SIDEBAR_MIN_WIDTH, Math.min(next, getMaxWidth(sidebarRef.current))));
 
+    const measure = () => {
+        const sidebar = sidebarRef.current;
+        setMetrics({ now: getRenderedWidth(sidebar), max: getMaxWidth(sidebar) });
+    };
+
     const commit = (next: number | null) => {
         setWidth(next);
         storeWidth(next);
+        // ResizeObserver가 없는 환경에서도 보조기술에 알릴 값을 최신으로 유지한다 (기본값 복귀는 렌더 후 폭을 알 수 없으므로 측정 생략).
+        if (next !== null) setMetrics({ now: next, max: getMaxWidth(sidebarRef.current) });
     };
 
     const onPointerDown = (e: PointerEvent<HTMLDivElement>) => {
@@ -97,10 +104,16 @@ export function useResizableSidebarWidth() {
     };
 
     const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
-        const delta = e.key === 'ArrowLeft' ? -KEYBOARD_STEP : e.key === 'ArrowRight' ? KEYBOARD_STEP : 0;
-        if (delta === 0) return;
+        const current = getRenderedWidth(sidebarRef.current);
+        const target =
+            e.key === 'ArrowLeft' ? current - KEYBOARD_STEP
+            : e.key === 'ArrowRight' ? current + KEYBOARD_STEP
+            : e.key === 'Home' ? SIDEBAR_MIN_WIDTH
+            : e.key === 'End' ? getMaxWidth(sidebarRef.current)
+            : null;
+        if (target === null) return;
         e.preventDefault();
-        commit(clamp(getRenderedWidth(sidebarRef.current) + delta));
+        commit(clamp(target));
     };
 
     const valueNow = metrics?.now ?? width ?? SIDEBAR_MIN_WIDTH;
@@ -120,6 +133,7 @@ export function useResizableSidebarWidth() {
             onPointerUp: endDrag,
             onPointerCancel: endDrag,
             onKeyDown,
+            onFocus: measure,
             onDoubleClick: () => commit(null),
         } as const,
     };

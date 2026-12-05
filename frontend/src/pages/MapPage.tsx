@@ -770,7 +770,7 @@ export default function MapPage() {
                         </div>
 
                         {/* 중앙 지도 영역 */}
-                        <main className="h-full md:h-auto md:flex-1 md:min-w-0 md:min-h-0 bg-card md:rounded-xl md:border md:border-border overflow-hidden md:shadow-md relative z-0 transition-all duration-500 w-full md:w-[80%]">
+                        <main className="h-full md:h-auto md:flex-1 md:min-w-0 md:min-h-0 bg-card md:rounded-xl md:border md:border-border overflow-hidden md:shadow-md relative z-0 transition-all duration-500 w-full">
                             <EventMap
                                 events={isPersonalFilterMode && isEventsPlaceholderData ? [] : filteredEvents}
                                 activeFilterKey={
