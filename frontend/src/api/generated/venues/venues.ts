@@ -20,7 +20,9 @@ import type {
 import type {
   CreditVoteInput,
   CreditVoteResponse,
+  GetVenuesNearbyParams,
   GetVenuesSearchParams,
+  NearbyVenue,
   Venue,
   VenueConflictError,
   VenueInput,
@@ -143,6 +145,69 @@ export const useGetVenuesSearch = <TData = Awaited<ReturnType<typeof getVenuesSe
   ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } => {
 
   const queryOptions = getGetVenuesSearchQueryOptions(params,options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  query.queryKey = queryOptions.queryKey ;
+
+  return query;
+}
+
+
+
+/**
+ * 주어진 좌표에서 반경 안에 있는 REJECTED가 아닌 공연장을 가까운 순으로 반환합니다. 이름이 다른 언어로 등록된 같은 공연장을 등록 전에 찾기 위해 사용합니다.
+ * @summary 좌표 주변 공연장 조회 (중복 등록 방지)
+ */
+export const getVenuesNearby = (
+    params: GetVenuesNearbyParams,
+ options?: SecondParameter<typeof customInstance>,signal?: AbortSignal
+) => {
+      
+      
+      return customInstance<NearbyVenue[]>(
+      {url: `/venues/nearby`, method: 'GET',
+        params, signal
+    },
+      options);
+    }
+  
+
+export const getGetVenuesNearbyQueryKey = (params: GetVenuesNearbyParams,) => {
+    return [`/venues/nearby`, ...(params ? [params]: [])] as const;
+    }
+
+    
+export const getGetVenuesNearbyQueryOptions = <TData = Awaited<ReturnType<typeof getVenuesNearby>>, TError = void>(params: GetVenuesNearbyParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getVenuesNearby>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetVenuesNearbyQueryKey(params);
+
+  
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getVenuesNearby>>> = ({ signal }) => getVenuesNearby(params, requestOptions, signal);
+
+      
+
+      
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getVenuesNearby>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type GetVenuesNearbyQueryResult = NonNullable<Awaited<ReturnType<typeof getVenuesNearby>>>
+export type GetVenuesNearbyQueryError = void
+
+/**
+ * @summary 좌표 주변 공연장 조회 (중복 등록 방지)
+ */
+export const useGetVenuesNearby = <TData = Awaited<ReturnType<typeof getVenuesNearby>>, TError = void>(
+ params: GetVenuesNearbyParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getVenuesNearby>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+
+  ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } => {
+
+  const queryOptions = getGetVenuesNearbyQueryOptions(params,options)
 
   const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
 

@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import '@testing-library/jest-dom';
 import { useEventStore } from '../../store/useEventStore';
 import EventMap from './EventMap';
@@ -9,14 +9,23 @@ jest.mock('../../context/ThemeContext', () => ({
     useTheme: () => ({ theme: 'dark', toggleTheme: jest.fn() }),
 }));
 
+let mockMapClickHandler: ((e: unknown) => void) | undefined;
+const mockReverseGeocode = jest.fn();
+
+jest.mock('../../lib/placeSearch', () => ({
+    reverseGeocode: (...args: unknown[]) => mockReverseGeocode(...args),
+}));
+
 jest.mock('@react-google-maps/api', () => {
     const React = require('react');
     const OverlayViewF = ({ children }: { children?: React.ReactNode }) =>
         React.createElement('div', { 'data-testid': 'overlay-view' }, children);
 
     return {
-        GoogleMap: ({ children }: { children?: React.ReactNode }) =>
-            React.createElement('div', { 'data-testid': 'google-map' }, children),
+        GoogleMap: ({ children, onClick }: { children?: React.ReactNode; onClick?: (e: unknown) => void }) => {
+            mockMapClickHandler = onClick;
+            return React.createElement('div', { 'data-testid': 'google-map' }, children);
+        },
         Marker: () => React.createElement('div', { 'data-testid': 'map-marker' }),
         OverlayViewF,
     };
@@ -185,5 +194,63 @@ describe('EventMap GroupEventInfoWindow and avatar marker state resets', () => {
             const marker = screen.getByTitle('Hall B');
             expect(marker).toHaveTextContent('+1');
         });
+    });
+});
+
+describe('EventMap venue location picking', () => {
+    const deferred = () => {
+        let resolve!: (value: string | null) => void;
+        const promise = new Promise<string | null>((r) => {
+            resolve = r;
+        });
+        return { promise, resolve };
+    };
+    const clickMap = (lat: number, lng: number) =>
+        act(() => {
+            mockMapClickHandler?.({ latLng: { lat: () => lat, lng: () => lng } });
+        });
+
+    beforeEach(() => {
+        mockReverseGeocode.mockReset();
+        useEventStore.setState({ isPickingVenueLocation: true, venueDraftLocation: null });
+    });
+
+    it('pins immediately and ignores a stale reverse-geocode response from an earlier click', async () => {
+        const first = deferred();
+        const second = deferred();
+        mockReverseGeocode.mockReturnValueOnce(first.promise).mockReturnValueOnce(second.promise);
+        render(<EventMap events={[]} />);
+
+        clickMap(35.1, 139.1);
+        expect(useEventStore.getState().venueDraftLocation).toEqual({ lat: 35.1, lng: 139.1 });
+
+        clickMap(35.2, 139.2);
+        await act(async () => {
+            second.resolve('Address B');
+            await second.promise;
+        });
+        await act(async () => {
+            first.resolve('Address A');
+            await first.promise;
+        });
+
+        expect(useEventStore.getState().venueDraftLocation).toEqual({ lat: 35.2, lng: 139.2, address: 'Address B' });
+    });
+
+    it('does not resurrect the draft when the venue form closes before the response arrives', async () => {
+        const pending = deferred();
+        mockReverseGeocode.mockReturnValueOnce(pending.promise);
+        render(<EventMap events={[]} />);
+
+        clickMap(35.1, 139.1);
+        act(() => {
+            useEventStore.setState({ isPickingVenueLocation: false, venueDraftLocation: null });
+        });
+        await act(async () => {
+            pending.resolve('Address A');
+            await pending.promise;
+        });
+
+        expect(useEventStore.getState().venueDraftLocation).toBeNull();
     });
 });

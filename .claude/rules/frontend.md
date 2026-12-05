@@ -15,5 +15,5 @@ paths:
 - Invalidate with `getGet*QueryKey()`; include `getGetUsersMeFollowingArtistsEventsQueryKey()` when events or artist follows change. Private keys stay under `/users/me*`.
 - Autocomplete: `useDebounce(..., 300)`, `!isComposing` IME guard, `staleTime: 5 * 60 * 1000`.
 - Reuse `src/components/ui/` (Radix) and merge classes with `cn()`.
-- Keep the Nominatim fallback when Google Places/Geocoder fails; keep URL filter params (`start`, `end`, `artistId`, `venueId`, `myAction`, `followingArtists`, `newEventsSince`) in sync.
+- Venue location data (name/address/coords) comes only from OpenStreetMap via `src/lib/placeSearch.ts` (Photon search, Nominatim reverse); never store Google Places content, and never use public Nominatim for autocomplete. Keep URL filter params (`start`, `end`, `artistId`, `venueId`, `myAction`, `followingArtists`, `newEventsSince`) in sync.
 - No hardcoded UI copy: update all 4 locales (`ko`, `ja`, `en`, `zh`) with identical keys, then run `node .claude/scripts/check-i18n.js`.

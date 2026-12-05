@@ -1213,6 +1213,58 @@ paths:
                 type: array
                 items:
                   $ref: "#/components/schemas/VenueSummary"
+  /venues/nearby:
+    get:
+      tags:
+        - Venues
+      summary: 좌표 주변 공연장 조회 (중복 등록 방지)
+      description: 주어진 좌표에서 반경 안에 있는 REJECTED가 아닌 공연장을 가까운 순으로 반환합니다. 이름이 다른 언어로 등록된 같은 공연장을 등록 전에 찾기 위해 사용합니다.
+      parameters:
+        - in: query
+          name: latitude
+          required: true
+          schema:
+            type: number
+            format: double
+            minimum: -90
+            maximum: 90
+        - in: query
+          name: longitude
+          required: true
+          schema:
+            type: number
+            format: double
+            minimum: -180
+            maximum: 180
+        - in: query
+          name: radiusMeters
+          required: false
+          schema:
+            type: integer
+            default: 100
+            minimum: 1
+            maximum: 1000
+          description: "검색 반경 (미터, 기본값 100, 최대 1000)"
+        - in: query
+          name: limit
+          required: false
+          schema:
+            type: integer
+            default: 5
+            minimum: 1
+            maximum: 20
+          description: "최대 반환 개수 (기본값 5, 최대 20)"
+      responses:
+        "200":
+          description: 조회 성공 (가까운 순)
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/NearbyVenue"
+        "400":
+          description: 좌표 또는 반경이 유효하지 않음
   /venues/{venueId}:
     get:
       tags:
@@ -2837,6 +2889,17 @@ components:
           format: date-time
           nullable: true
           description: 공연장 승인 상태
+    NearbyVenue:
+      allOf:
+        - $ref: "#/components/schemas/VenueSummary"
+        - type: object
+          required:
+            - distanceMeters
+          properties:
+            distanceMeters:
+              type: number
+              format: double
+              description: 요청 좌표로부터의 거리 (미터)
     Venue:
       type: object
       properties:

@@ -1,6 +1,7 @@
 import { useMemo, useState, useRef, useCallback } from 'react';
 import { GoogleMap, Marker } from '@react-google-maps/api';
 import { useTranslation } from 'react-i18next';
+import { reverseGeocode } from '../../lib/placeSearch';
 
 import { useTheme } from '../../context/ThemeContext';
 import SingleEventInfoWindow from './SingleEventInfoWindow';
@@ -319,19 +320,6 @@ const mapStyles = [
     },
 ];
 
-    async function reverseGeocodeWithNominatim(lat: number, lng: number): Promise<string | null> {
-        try {
-            const res = await fetch(
-                `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${lat}&lon=${lng}`
-            );
-            if (!res.ok) return null;
-            const data = await res.json();
-            return data && typeof data.display_name === 'string' ? data.display_name : null;
-        } catch {
-            return null;
-        }
-    }
-
     interface EventMapContentProps extends EventMapProps {
         groupInfoWindow: GroupInfoWindowState | null;
         setGroupInfoWindow: (state: GroupInfoWindowState | null) => void;
@@ -367,6 +355,7 @@ const mapStyles = [
         setGroupInfoWindow,
     }: EventMapContentProps) {
         const { theme } = useTheme();
+        const { i18n } = useTranslation();
 
         const selectedEvent = useEventStore((state) => state.selectedEvent);
         const selectEvent = useEventStore((state) => state.selectEvent);
@@ -434,33 +423,15 @@ const mapStyles = [
             const lat = Number(e.latLng.lat().toFixed(6));
             const lng = Number(e.latLng.lng().toFixed(6));
 
-            const fallbackReverseGeocode = async () => {
-                    const address = await reverseGeocodeWithNominatim(lat, lng);
-                    if (address) {
-                        setVenueDraftLocation({ lat, lng, address });
-                        return;
-                    }
-                    setVenueDraftLocation({ lat, lng });
-                };
-
-                if (window.google?.maps?.Geocoder) {
-                    const geocoder = new window.google.maps.Geocoder();
-                    geocoder.geocode({ location: { lat, lng } }, (results, status) => {
-                        if (status === 'OK' && results && results[0]) {
-                            setVenueDraftLocation({
-                                lat,
-                                lng,
-                                address: results[0].formatted_address,
-                                googleMapId: results[0].place_id,
-                            });
-                        } else {
-                            void fallbackReverseGeocode();
-                        }
-                    });
-                } else {
-                    void fallbackReverseGeocode();
+            setVenueDraftLocation({ lat, lng });
+            void reverseGeocode(lat, lng, i18n.language).then((address) => {
+                // Drop responses for an earlier click or a closed venue form.
+                const current = useEventStore.getState().venueDraftLocation;
+                if (address && current?.lat === lat && current.lng === lng) {
+                    setVenueDraftLocation({ lat, lng, address });
                 }
-            }, [isPickingVenueLocation, setVenueDraftLocation]);
+            });
+            }, [isPickingVenueLocation, setVenueDraftLocation, i18n.language]);
 
         useInitialUserLocation(lastAutoFitKeyRef, setCenter);
 

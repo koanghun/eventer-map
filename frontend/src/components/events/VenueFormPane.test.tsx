@@ -17,9 +17,16 @@ let mockExistingVenueSearchResponse: {
     isError: false,
 };
 
+let mockNearbyVenues: Array<{ id: string; officialName: string; address?: string; distanceMeters: number }> = [];
+const mockUseGetVenuesNearby = jest.fn();
+
 jest.mock('../../api/generated/venues/venues', () => ({
     ...jest.requireActual('../../api/generated/venues/venues'),
     useGetVenuesSearch: () => mockExistingVenueSearchResponse,
+    useGetVenuesNearby: (params: unknown, options: { query?: { enabled?: boolean } }) => {
+        mockUseGetVenuesNearby(params, options);
+        return { data: options?.query?.enabled ? mockNearbyVenues : undefined };
+    },
     usePostVenues: () => ({
         mutateAsync: mockCreateVenue,
         isPending: false,
@@ -42,12 +49,12 @@ describe('VenueFormPane', () => {
     beforeEach(async () => {
         jest.clearAllMocks();
         mockExistingVenueSearchResponse = { data: [], isFetching: false, isError: false };
+        mockNearbyVenues = [];
         await i18n.changeLanguage('ko');
         useEventStore.setState({
             isPickingVenueLocation: false,
             venueDraftLocation: null,
         });
-        delete (window as any).google;
     });
 
     afterEach(() => {
@@ -75,45 +82,85 @@ describe('VenueFormPane', () => {
         };
     };
 
-    it('falls back to OpenStreetMap Nominatim when Google Places fails and caches via TanStack Query', async () => {
-        (window as any).google = {
-            maps: {
-                places: {
-                    PlacesServiceStatus: { OK: 'OK', ZERO_RESULTS: 'ZERO_RESULTS' },
-                    PlacesService: class {
-                        textSearch(_req: any, cb: (results: any, status: string) => void) {
-                            cb(null, 'ZERO_RESULTS');
-                        }
-                    },
-                },
-                Geocoder: class {
-                    geocode(_req: any, cb: (results: any, status: string) => void) {
-                        cb(null, 'ZERO_RESULTS');
-                    }
-                },
-            },
-        };
-
+    it('searches places on OpenStreetMap (Photon) without Google Places and caches via TanStack Query', async () => {
         const fetchMock = jest.fn().mockResolvedValue({
             ok: true,
-            json: async () => [
-                {
-                    place_id: 999,
-                    name: 'Nippon Budokan',
-                    display_name: 'Nippon Budokan, Chiyoda, Tokyo',
-                    lat: '35.693318',
-                    lon: '139.749885',
-                },
-            ],
+            json: async () => ({
+                features: [
+                    {
+                        geometry: { coordinates: [139.749885, 35.693318] },
+                        properties: { osm_type: 'W', osm_id: 999, name: 'Nippon Budokan', city: 'Chiyoda', state: 'Tokyo' },
+                    },
+                ],
+            }),
         });
         global.fetch = fetchMock as unknown as typeof fetch;
 
         renderPane('Budokan');
 
         expect(await screen.findByText('Nippon Budokan')).toBeInTheDocument();
-        expect(screen.getByText('Nippon Budokan, Chiyoda, Tokyo')).toBeInTheDocument();
+        expect(screen.getByText('Tokyo Chiyoda')).toBeInTheDocument();
+        expect(screen.getByText('© OpenStreetMap contributors')).toBeInTheDocument();
         expect(fetchMock).toHaveBeenCalledTimes(1);
-        expect(String(fetchMock.mock.calls[0][0])).toContain('nominatim.openstreetmap.org/search');
+        expect(String(fetchMock.mock.calls[0][0])).toContain('photon.komoot.io/api/');
+    });
+
+    it('shows venues already registered near the picked location (e.g. under another-language name) and selects one', async () => {
+        mockNearbyVenues = [
+            { id: 'venue-budokan', officialName: '일본 무도관', address: '도쿄도 지요다구', distanceMeters: 3.2 },
+        ];
+        const { onCreated } = renderPane('');
+
+        expect(screen.queryByText('일본 무도관')).not.toBeInTheDocument();
+
+        act(() => {
+            useEventStore.getState().setVenueDraftLocation({
+                lat: 35.693318,
+                lng: 139.749885,
+                address: '東京都千代田区北の丸公園2-3',
+            });
+        });
+
+        expect(await screen.findByText('일본 무도관')).toBeInTheDocument();
+        expect(mockUseGetVenuesNearby).toHaveBeenLastCalledWith(
+            { latitude: 35.693318, longitude: 139.749885 },
+            expect.objectContaining({ query: expect.objectContaining({ enabled: true }) })
+        );
+
+        fireEvent.click(screen.getByRole('button', { name: /일본 무도관/ }));
+        expect(onCreated).toHaveBeenCalledWith(expect.objectContaining({ id: 'venue-budokan' }));
+    });
+
+    it('guides the user to drop a pin on the map when the search does not find the place', async () => {
+        global.fetch = jest.fn().mockResolvedValue({
+            ok: true,
+            json: async () => ({
+                features: [
+                    {
+                        geometry: { coordinates: [139.7, 35.6] },
+                        properties: { osm_type: 'N', osm_id: 5, name: 'Some Other Hall', city: 'Shibuya' },
+                    },
+                ],
+            }),
+        }) as unknown as typeof fetch;
+
+        renderPane('New Livehouse');
+
+        // Results exist but may not include the wanted (new) place: hint inside the dropdown
+        expect(await screen.findByText('Some Other Hall')).toBeInTheDocument();
+        expect(screen.getAllByText(/지도에서 위치를 클릭해 핀을 찍으면/)).toHaveLength(1);
+
+        // Clicking outside (e.g. toward the map) closes the dropdown; the hint stays under the input
+        fireEvent.mouseDown(document.body);
+        await waitFor(() => expect(screen.queryByText('Some Other Hall')).not.toBeInTheDocument());
+        expect(screen.getByText(/지도에서 위치를 클릭해 핀을 찍으면/)).toBeInTheDocument();
+        expect(screen.getByText(/하단 '지도' 탭/)).toBeInTheDocument();
+
+        // Once a pin is dropped the hint is no longer needed
+        act(() => {
+            useEventStore.getState().setVenueDraftLocation({ lat: 35.661, lng: 139.698, address: 'Shibuya' });
+        });
+        expect(screen.queryByText(/지도에서 위치를 클릭해 핀을 찍으면/)).not.toBeInTheDocument();
     });
 
     it('flushes debounce on Enter without firing duplicate competing requests', async () => {
@@ -121,21 +168,20 @@ describe('VenueFormPane', () => {
 
         const fetchMock = jest.fn().mockResolvedValue({
             ok: true,
-            json: async () => [
-                {
-                    place_id: 101,
-                    name: 'Tokyo Dome',
-                    display_name: 'Tokyo Dome, Bunkyo, Tokyo',
-                    lat: '35.70564',
-                    lon: '139.751891',
-                },
-            ],
+            json: async () => ({
+                features: [
+                    {
+                        geometry: { coordinates: [139.751891, 35.70564] },
+                        properties: { osm_type: 'W', osm_id: 101, name: 'Tokyo Dome', city: 'Bunkyo' },
+                    },
+                ],
+            }),
         });
         global.fetch = fetchMock as unknown as typeof fetch;
 
         renderPane('');
 
-        const searchInput = screen.getByLabelText(/Google 지도 장소 검색/);
+        const searchInput = screen.getByLabelText(/장소 검색/);
         fireEvent.change(searchInput, { target: { value: 'Tokyo Dome' } });
         fireEvent.keyDown(searchInput, { key: 'Enter' });
 
@@ -163,7 +209,6 @@ describe('VenueFormPane', () => {
                 lat: 35.658034,
                 lng: 139.701636,
                 address: 'Shibuya, Tokyo',
-                googleMapId: 'ChIJ_shibuya',
             });
         });
 
@@ -188,7 +233,6 @@ describe('VenueFormPane', () => {
                 lat: 35.693318,
                 lng: 139.749885,
                 address: 'Chiyoda, Tokyo',
-                googleMapId: 'ChIJ_budokan',
             });
         });
 
@@ -197,7 +241,7 @@ describe('VenueFormPane', () => {
         expect(addressInput.value).toBe('Chiyoda, Tokyo');
     });
 
-    it('clears stale googleMapId and address when switching from a Google place to a Nominatim or address-less map pin', async () => {
+    it('replaces the searched place address when switching to a map pin, including an address-less pin', async () => {
         mockCreateVenue.mockResolvedValue({
             id: 'venue-new',
             officialName: 'Shibuya Hall',
@@ -205,39 +249,26 @@ describe('VenueFormPane', () => {
             longitude: 139.749885,
         });
 
-        (window as any).google = {
-            maps: {
-                places: {
-                    PlacesServiceStatus: { OK: 'OK' },
-                    PlacesService: class {
-                        textSearch(_req: any, cb: (results: any, status: string) => void) {
-                            cb(
-                                [
-                                    {
-                                        place_id: 'ChIJ_A',
-                                        name: 'Shibuya Hall',
-                                        formatted_address: 'Shibuya, Tokyo',
-                                        geometry: {
-                                            location: { lat: () => 35.658034, lng: () => 139.701636 },
-                                        },
-                                    },
-                                ],
-                                'OK'
-                            );
-                        }
+        global.fetch = jest.fn().mockResolvedValue({
+            ok: true,
+            json: async () => ({
+                features: [
+                    {
+                        geometry: { coordinates: [139.701636, 35.658034] },
+                        properties: { osm_type: 'N', osm_id: 1, name: 'Shibuya Hall', city: 'Shibuya', state: 'Tokyo' },
                     },
-                },
-            },
-        };
+                ],
+            }),
+        }) as unknown as typeof fetch;
 
         renderPane('Shibuya Hall');
 
-        // 1. Select Google place A (sets googleMapId='ChIJ_A', address='Shibuya, Tokyo')
+        // 1. Select searched place A
         fireEvent.click(await screen.findByText('Shibuya Hall'));
         const addressInput = screen.getByLabelText('주소') as HTMLInputElement;
-        expect(addressInput.value).toBe('Shibuya, Tokyo');
+        expect(addressInput.value).toBe('Tokyo Shibuya');
 
-        // 2. Click Nominatim map pin B (googleMapId: undefined, new address)
+        // 2. Click map pin B (new reverse-geocoded address)
         act(() => {
             useEventStore.getState().setVenueDraftLocation({
                 lat: 35.693318,
@@ -257,11 +288,10 @@ describe('VenueFormPane', () => {
                 latitude: 35.693318,
                 longitude: 139.749885,
                 address: 'Chiyoda, Tokyo',
-                googleMapId: undefined,
             }),
         });
 
-        // 3. Click map pin C where reverse geocoding fails (address: undefined, googleMapId: undefined)
+        // 3. Click map pin C where reverse geocoding fails
         act(() => {
             useEventStore.getState().setVenueDraftLocation({
                 lat: 35.681236,
@@ -279,7 +309,6 @@ describe('VenueFormPane', () => {
                 latitude: 35.681236,
                 longitude: 139.767125,
                 address: undefined,
-                googleMapId: undefined,
             }),
         });
     });
@@ -291,36 +320,11 @@ describe('VenueFormPane', () => {
         expect(screen.getByTestId('scroll-area-viewport')).toHaveClass('[&>div]:!block');
         expect(screen.getByRole('heading', { level: 2 })).toHaveClass('min-w-0');
 
-        expect(screen.getByLabelText(/Google 지도 장소 검색/)).toHaveClass('min-w-0');
+        expect(screen.getByLabelText(/장소 검색/)).toHaveClass('min-w-0');
         expect(screen.getByLabelText(/공식 이름/)).toHaveClass('min-w-0');
         expect(screen.getByLabelText('주소')).toHaveClass('min-w-0');
         expect(screen.getByPlaceholderText(/위도/)).toHaveClass('min-w-0');
         expect(screen.getByPlaceholderText(/경도/)).toHaveClass('min-w-0');
-    });
-
-    it('falls back to NFKC query in searchPlaces when full-width query returns no results', async () => {
-        const fetchMock = jest
-            .fn()
-            .mockResolvedValueOnce({ ok: true, json: async () => [] })
-            .mockResolvedValueOnce({
-                ok: true,
-                json: async () => [
-                    {
-                        place_id: 777,
-                        name: 'Kアリーナ横浜',
-                        display_name: 'K-Arena Yokohama, Nishi, Yokohama',
-                        lat: '35.46421',
-                        lon: '139.63112',
-                    },
-                ],
-            });
-        global.fetch = fetchMock as unknown as typeof fetch;
-
-        renderPane('Ｋアリーナ横浜');
-
-        expect(await screen.findByText('Kアリーナ横浜')).toBeInTheDocument();
-        expect(fetchMock).toHaveBeenCalledTimes(2);
-        expect(decodeURIComponent(String(fetchMock.mock.calls[1][0]))).toContain('Kアリーナ横浜');
     });
 
     it('surfaces proactive duplicate match and 409 VENUE_ALREADY_EXISTS so user can select existing venue', async () => {

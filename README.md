@@ -66,7 +66,7 @@ eventer-map/
 ### 事前準備
 
 - Go、Node.js / npm、PostgreSQL
-- Google Maps API キー（Maps JavaScript API、Geocoding API）
+- Google Maps API キー（Maps JavaScript API）
 
 ### 1. 環境変数
 

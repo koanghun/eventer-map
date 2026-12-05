@@ -14,13 +14,25 @@ function isSupportedLanguage(value: string | null): value is Language {
     return value !== null && (SUPPORTED_LANGUAGES as readonly string[]).includes(value);
 }
 
-export function getInitialLanguage(): Language {
-    try {
-        const saved = typeof window !== 'undefined' ? window.localStorage.getItem(LANGUAGE_STORAGE_KEY) : null;
-        return isSupportedLanguage(saved) ? saved : DEFAULT_LANGUAGE;
-    } catch {
-        return DEFAULT_LANGUAGE;
+function getBrowserLanguage(): Language | null {
+    if (typeof navigator === 'undefined') return null;
+    const candidates = navigator.languages?.length ? navigator.languages : [navigator.language];
+    for (const tag of candidates) {
+        const primary = tag?.split('-')[0].toLowerCase() ?? null;
+        if (isSupportedLanguage(primary)) return primary;
     }
+    return null;
+}
+
+export function getInitialLanguage(): Language {
+    let saved: string | null = null;
+    try {
+        saved = typeof window !== 'undefined' ? window.localStorage.getItem(LANGUAGE_STORAGE_KEY) : null;
+    } catch {
+        // Storage blocked: fall through to the browser language
+    }
+    if (isSupportedLanguage(saved)) return saved;
+    return getBrowserLanguage() ?? DEFAULT_LANGUAGE;
 }
 
 export function saveLanguage(lang: Language): void {
