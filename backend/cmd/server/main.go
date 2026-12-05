@@ -12,11 +12,14 @@ import (
 	"github.com/joho/godotenv"
 	_ "github.com/lib/pq"
 
+	"eventer-map-backend/internal/auth"
 	"eventer-map-backend/internal/handler"
+	"eventer-map-backend/internal/mailer"
 	"eventer-map-backend/internal/middleware"
-	"eventer-map-backend/internal/repository"
 	"eventer-map-backend/internal/service"
 	"eventer-map-backend/internal/sharepreview"
+	"eventer-map-backend/internal/storage"
+	"eventer-map-backend/internal/store"
 
 	"github.com/aws/aws-lambda-go/events"
 	"github.com/aws/aws-lambda-go/lambda"
@@ -62,14 +65,14 @@ func main() {
 		}
 	}
 
-	// 2. Initialize Repository
-	repo := repository.New(db)
+	// 2. Initialize Store
+	st := store.New(db)
 
 	var h http.Handler
 	if os.Getenv("SERVER_MODE") == "share-preview" {
 		// Crawler-facing share preview pages only (CloudFront /e/* behavior); no API, auth, or CORS.
 		mux := http.NewServeMux()
-		sharepreview.Register(mux, service.NewEventService(repo, db))
+		sharepreview.Register(mux, service.NewEventService(st))
 		h = middleware.Logger(mux)
 	} else {
 		if err := service.CheckJWTSecret(); err != nil {
@@ -77,7 +80,7 @@ func main() {
 		}
 
 		// 3. Initialize Services
-		services := service.NewServices(repo, db)
+		services := service.NewServices(st, newServiceDeps(context.Background()))
 
 		// 4. Initialize Handler (implements ServerInterface)
 		apiHandler := handler.NewServer(services)
@@ -110,6 +113,29 @@ func main() {
 		// Start AWS Lambda Proxy
 		lambda.Start(lambdaHandler(h))
 	}
+}
+
+// newServiceDeps builds the external adapters from the environment; unavailable ones stay nil.
+func newServiceDeps(ctx context.Context) service.Deps {
+	// SMTP when configured, otherwise MockMailer (logs to console) for development
+	deps := service.Deps{Mailer: mailer.NewFromEnv()}
+
+	if s3Storage, err := storage.NewS3StorageFromEnv(ctx); err != nil {
+		log.Printf("WARNING: Failed to initialize S3 storage: %v", err)
+	} else if s3Storage != nil {
+		deps.Uploader = s3Storage
+	}
+
+	if xClient := auth.NewXOAuthClientFromEnv(); xClient != nil && xClient.IsConfigured() {
+		deps.XOAuth = xClient
+	}
+
+	if stateStore, err := auth.NewOAuthStateStoreFromEnv(ctx); err != nil {
+		log.Printf("WARNING: Failed to initialize OAuth state store: %v", err)
+	} else {
+		deps.StateStore = stateStore
+	}
+	return deps
 }
 
 // lambdaHandler serves payload format 2.0 events (API Gateway HTTP API and Lambda Function URLs).

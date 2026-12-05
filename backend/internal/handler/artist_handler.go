@@ -1,7 +1,6 @@
 package handler
 
 import (
-	"database/sql"
 	"errors"
 	"io"
 	"log"
@@ -289,7 +288,7 @@ func (s *Server) PutArtistsArtistId(w http.ResponseWriter, r *http.Request, arti
 		switch {
 		case errors.Is(err, service.ErrUserBanned), errors.Is(err, service.ErrForbidden):
 			RespondError(w, http.StatusForbidden, err.Error())
-		case errors.Is(err, sql.ErrNoRows):
+		case errors.Is(err, service.ErrNotFound):
 			RespondError(w, http.StatusNotFound, "Artist not found")
 		default:
 			log.Printf("[PutArtistsArtistId] UpdateArtist error (artistID=%s, actorID=%s): %v", artistId, myID, err)
@@ -312,7 +311,7 @@ func (s *Server) DeleteArtistsArtistId(w http.ResponseWriter, r *http.Request, a
 			RespondError(w, http.StatusForbidden, err.Error())
 		case errors.Is(err, service.ErrEntityInUse):
 			RespondError(w, http.StatusConflict, err.Error())
-		case errors.Is(err, sql.ErrNoRows):
+		case errors.Is(err, service.ErrNotFound):
 			RespondError(w, http.StatusNotFound, "Artist not found")
 		default:
 			RespondError(w, http.StatusInternalServerError, "Failed to delete artist")
@@ -333,7 +332,7 @@ func (s *Server) PostArtistsArtistIdApprove(w http.ResponseWriter, r *http.Reque
 		switch {
 		case errors.Is(err, service.ErrUserBanned), errors.Is(err, service.ErrForbidden):
 			RespondError(w, http.StatusForbidden, err.Error())
-		case errors.Is(err, sql.ErrNoRows):
+		case errors.Is(err, service.ErrNotFound):
 			RespondError(w, http.StatusNotFound, "Artist not found")
 		default:
 			RespondError(w, http.StatusInternalServerError, "Failed to approve artist")

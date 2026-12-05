@@ -2,14 +2,13 @@ package service
 
 import (
 	"context"
-	"eventer-map-backend/internal/repository"
 )
 
 type StatsService struct {
-	repo *repository.Queries
+	repo Store
 }
 
-func NewStatsService(repo *repository.Queries) *StatsService {
+func NewStatsService(repo Store) *StatsService {
 	return &StatsService{
 		repo: repo,
 	}

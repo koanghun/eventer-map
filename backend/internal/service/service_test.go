@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"database/sql/driver"
 	"errors"
+	"fmt"
 	"io"
 	"strings"
 	"testing"
@@ -12,6 +13,7 @@ import (
 
 	"eventer-map-backend/internal/mailer"
 	"eventer-map-backend/internal/repository"
+	"eventer-map-backend/internal/store"
 
 	"github.com/google/uuid"
 	"golang.org/x/crypto/bcrypt"
@@ -253,47 +255,7 @@ func TestGetActiveUserAndInitialEntityStatus(t *testing.T) {
 	}
 }
 
-func TestRunInTx(t *testing.T) {
-	ctx := context.Background()
-
-	t.Run("runs directly when db is nil", func(t *testing.T) {
-		called := false
-		if err := runInTx(ctx, nil, nil, func(_ *repository.Queries) error {
-			called = true
-			return nil
-		}); err != nil || !called {
-			t.Fatalf("expected direct call without error, called=%v err=%v", called, err)
-		}
-	})
-
-	t.Run("commits on success and rolls back on error when db is non-nil", func(t *testing.T) {
-		state := &stubTxState{}
-		db := sql.OpenDB(&stubConnector{state: state})
-		defer db.Close()
-		repo := repository.New(db)
-
-		if err := runInTx(ctx, db, repo, func(_ *repository.Queries) error {
-			return nil
-		}); err != nil {
-			t.Fatalf("unexpected commit error: %v", err)
-		}
-		if state.begun != 1 || state.committed != 1 || state.rolledBack != 0 {
-			t.Fatalf("unexpected tx state after commit: %+v", state)
-		}
-
-		boom := errors.New("boom")
-		if err := runInTx(ctx, db, repo, func(_ *repository.Queries) error {
-			return boom
-		}); !errors.Is(err, boom) {
-			t.Fatalf("expected boom error, got %v", err)
-		}
-		if state.begun != 2 || state.committed != 1 || state.rolledBack != 1 {
-			t.Fatalf("unexpected tx state after rollback: %+v", state)
-		}
-	})
-}
-
-func TestArtistAndVenueMissingEntityReturnsErrNoRowsNotForbidden(t *testing.T) {
+func TestArtistAndVenueMissingEntityReturnsErrNotFoundNotForbidden(t *testing.T) {
 	ctx := context.Background()
 	regularUser := repository.User{ID: uuid.New(), DisplayName: "alice", Role: "USER", IsBanned: false}
 	bannedUser := repository.User{ID: uuid.New(), DisplayName: "mallory", Role: "USER", IsBanned: true}
@@ -312,20 +274,19 @@ func TestArtistAndVenueMissingEntityReturnsErrNoRowsNotForbidden(t *testing.T) {
 	})
 	defer db.Close()
 
-	repo := repository.New(db)
-	artistSvc := NewArtistService(repo, nil, nil)
-	venueSvc := NewVenueService(repo, db)
+	artistSvc := NewArtistService(store.New(db), nil)
+	venueSvc := NewVenueService(store.New(db))
 
 	if _, err := artistSvc.UpdateArtist(ctx, uuid.New(), CreateArtistInput{
 		OfficialName: "Missing Artist",
 		Gender:       "FEMALE",
 		AuthorID:     regularUser.ID,
-	}); !errors.Is(err, sql.ErrNoRows) {
-		t.Fatalf("UpdateArtist missing entity: expected sql.ErrNoRows, got %v", err)
+	}); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("UpdateArtist missing entity: expected ErrNotFound, got %v", err)
 	}
 
-	if err := artistSvc.DeleteArtist(ctx, uuid.New(), regularUser.ID); !errors.Is(err, sql.ErrNoRows) {
-		t.Fatalf("DeleteArtist missing entity: expected sql.ErrNoRows, got %v", err)
+	if err := artistSvc.DeleteArtist(ctx, uuid.New(), regularUser.ID); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("DeleteArtist missing entity: expected ErrNotFound, got %v", err)
 	}
 
 	if _, err := venueSvc.UpdateVenue(ctx, uuid.New(), CreateVenueInput{
@@ -333,12 +294,12 @@ func TestArtistAndVenueMissingEntityReturnsErrNoRowsNotForbidden(t *testing.T) {
 		Latitude:     35.68,
 		Longitude:    139.76,
 		AuthorID:     regularUser.ID,
-	}); !errors.Is(err, sql.ErrNoRows) {
-		t.Fatalf("UpdateVenue missing entity: expected sql.ErrNoRows, got %v", err)
+	}); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("UpdateVenue missing entity: expected ErrNotFound, got %v", err)
 	}
 
-	if err := venueSvc.DeleteVenue(ctx, uuid.New(), regularUser.ID); !errors.Is(err, sql.ErrNoRows) {
-		t.Fatalf("DeleteVenue missing entity: expected sql.ErrNoRows, got %v", err)
+	if err := venueSvc.DeleteVenue(ctx, uuid.New(), regularUser.ID); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("DeleteVenue missing entity: expected ErrNotFound, got %v", err)
 	}
 
 	if _, err := artistSvc.CreateArtist(ctx, CreateArtistInput{
@@ -431,5 +392,40 @@ func TestSignupPasswordValidationWithPrecompiledRegex(t *testing.T) {
 		if err := svc.Signup(context.Background(), "a@example.com", "nick", weak, "ko"); !errors.Is(err, ErrInvalidPassword) {
 			t.Fatalf("password %q: expected ErrInvalidPassword, got %v", weak, err)
 		}
+	}
+}
+
+func TestTranslateNotFound(t *testing.T) {
+	other := errors.New("boom")
+	tests := []struct {
+		name     string
+		in       error
+		notFound bool
+	}{
+		{"nil stays nil", nil, false},
+		{"other error unchanged", other, false},
+		{"ErrNoRows wrapped", sql.ErrNoRows, true},
+		{"already wrapped kept", fmt.Errorf("%w: %w", ErrNotFound, sql.ErrNoRows), true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			err := tt.in
+			translateNotFound(&err)
+			if tt.in == nil && err != nil {
+				t.Fatalf("expected nil, got %v", err)
+			}
+			if got := errors.Is(err, ErrNotFound); got != tt.notFound {
+				t.Fatalf("errors.Is(err, ErrNotFound)=%v, want %v (err=%v)", got, tt.notFound, err)
+			}
+			if tt.notFound && !errors.Is(err, sql.ErrNoRows) {
+				t.Fatalf("wrapped error lost sql.ErrNoRows: %v", err)
+			}
+			if tt.in != nil && !tt.notFound && err != tt.in {
+				t.Fatalf("expected unchanged error, got %v", err)
+			}
+			if tt.notFound && strings.Count(err.Error(), ErrNotFound.Error()) != 1 {
+				t.Fatalf("expected single wrap, got %q", err.Error())
+			}
+		})
 	}
 }

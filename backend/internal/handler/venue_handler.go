@@ -1,7 +1,6 @@
 package handler
 
 import (
-	"database/sql"
 	"errors"
 	"log"
 	"net/http"
@@ -228,7 +227,7 @@ func (s *Server) PutVenuesVenueId(w http.ResponseWriter, r *http.Request, venueI
 			RespondError(w, http.StatusForbidden, err.Error())
 		case errors.As(err, &dupErr):
 			respondVenueConflict(w, dupErr.ExistingVenue)
-		case errors.Is(err, sql.ErrNoRows):
+		case errors.Is(err, service.ErrNotFound):
 			RespondError(w, http.StatusNotFound, "Venue not found")
 		default:
 			RespondError(w, http.StatusInternalServerError, "Failed to update venue")
@@ -250,7 +249,7 @@ func (s *Server) DeleteVenuesVenueId(w http.ResponseWriter, r *http.Request, ven
 			RespondError(w, http.StatusForbidden, err.Error())
 		case errors.Is(err, service.ErrEntityInUse):
 			RespondError(w, http.StatusConflict, err.Error())
-		case errors.Is(err, sql.ErrNoRows):
+		case errors.Is(err, service.ErrNotFound):
 			RespondError(w, http.StatusNotFound, "Venue not found")
 		default:
 			RespondError(w, http.StatusInternalServerError, "Failed to delete venue")
@@ -271,7 +270,7 @@ func (s *Server) PostVenuesVenueIdApprove(w http.ResponseWriter, r *http.Request
 		switch {
 		case errors.Is(err, service.ErrUserBanned), errors.Is(err, service.ErrForbidden):
 			RespondError(w, http.StatusForbidden, err.Error())
-		case errors.Is(err, sql.ErrNoRows):
+		case errors.Is(err, service.ErrNotFound):
 			RespondError(w, http.StatusNotFound, "Venue not found")
 		default:
 			RespondError(w, http.StatusInternalServerError, "Failed to approve venue")

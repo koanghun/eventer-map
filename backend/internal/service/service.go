@@ -3,7 +3,8 @@ package service
 import (
 	"context"
 	"database/sql"
-	"log"
+	"errors"
+	"fmt"
 
 	"eventer-map-backend/internal/auth"
 	"eventer-map-backend/internal/mailer"
@@ -25,61 +26,46 @@ type Services struct {
 	Credit *CreditService
 }
 
-// NewServices initializes all domain services with the database repository
-func NewServices(repo *repository.Queries, db *sql.DB) *Services {
-	// SMTP when configured, otherwise MockMailer (logs to console) for development
-	m := mailer.NewFromEnv()
+// Store is the persistence port the domain services depend on.
+type Store interface {
+	repository.Querier
+	InTx(ctx context.Context, fn func(q repository.Querier) error) error
+}
 
-	var uploader storage.Uploader
-	if s3Storage, err := storage.NewS3StorageFromEnv(context.Background()); err != nil {
-		log.Printf("WARNING: Failed to initialize S3 storage: %v", err)
-	} else if s3Storage != nil {
-		uploader = s3Storage
-	}
+// Deps holds the external adapters the services depend on; nil fields disable the feature.
+type Deps struct {
+	Mailer     mailer.Mailer
+	Uploader   storage.Uploader
+	XOAuth     XOAuthProvider
+	StateStore auth.OAuthStateStore
+}
 
-	xClient := auth.NewXOAuthClientFromEnv()
-	var xProvider xOAuthProvider
-	if xClient != nil && xClient.IsConfigured() {
-		xProvider = xClient
-	}
-
-	var stateStore auth.OAuthStateStore
-	store, err := auth.NewOAuthStateStoreFromEnv(context.Background())
-	if err != nil {
-		log.Printf("WARNING: Failed to initialize OAuth state store: %v", err)
-	} else {
-		stateStore = store
-	}
-
+// NewServices initializes all domain services with the given store and adapters.
+func NewServices(store Store, deps Deps) *Services {
 	return &Services{
-		Auth:   NewAuthServiceWithXOAuth(repo, m, xProvider, stateStore),
-		Event:  NewEventService(repo, db),
-		User:   NewUserService(repo),
-		Artist: NewArtistService(repo, db, uploader),
-		Venue:  NewVenueService(repo, db),
-		Stats:  NewStatsService(repo),
-		Thread: NewThreadService(repo, db),
-		Credit: NewCreditService(repo, db, uploader),
+		Auth:   NewAuthServiceWithXOAuth(store, deps.Mailer, deps.XOAuth, deps.StateStore),
+		Event:  NewEventService(store),
+		User:   NewUserService(store),
+		Artist: NewArtistService(store, deps.Uploader),
+		Venue:  NewVenueService(store),
+		Stats:  NewStatsService(store),
+		Thread: NewThreadService(store),
+		Credit: NewCreditService(store, deps.Uploader),
+	}
+}
+
+// ErrNotFound reports that the requested entity does not exist.
+var ErrNotFound = errors.New("not found")
+
+// translateNotFound keeps sql.ErrNoRows behind the service boundary by wrapping it in ErrNotFound.
+func translateNotFound(err *error) {
+	if errors.Is(*err, sql.ErrNoRows) && !errors.Is(*err, ErrNotFound) {
+		*err = fmt.Errorf("%w: %w", ErrNotFound, *err)
 	}
 }
 
 type userLookup interface {
 	GetUserByID(ctx context.Context, id uuid.UUID) (repository.User, error)
-}
-
-func runInTx(ctx context.Context, db *sql.DB, repo *repository.Queries, fn func(q *repository.Queries) error) error {
-	if db == nil {
-		return fn(repo)
-	}
-	tx, err := db.BeginTx(ctx, nil)
-	if err != nil {
-		return err
-	}
-	defer tx.Rollback()
-	if err := fn(repo.WithTx(tx)); err != nil {
-		return err
-	}
-	return tx.Commit()
 }
 
 func getActiveUser(ctx context.Context, repo userLookup, userID uuid.UUID) (repository.User, error) {

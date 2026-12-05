@@ -48,12 +48,11 @@ type ThreadView struct {
 }
 
 type ThreadService struct {
-	repo *repository.Queries
-	db   *sql.DB
+	repo Store
 }
 
-func NewThreadService(repo *repository.Queries, db *sql.DB) *ThreadService {
-	return &ThreadService{repo: repo, db: db}
+func NewThreadService(repo Store) *ThreadService {
+	return &ThreadService{repo: repo}
 }
 
 // threadCursor 는 (recommend_count, created_at, id) 복합 정렬 키입니다.
@@ -240,7 +239,7 @@ func (s *ThreadService) CreateThread(ctx context.Context, eventID, authorID uuid
 	}
 
 	var created repository.EventThread
-	if err := runInTx(ctx, s.db, s.repo, func(q *repository.Queries) error {
+	if err := s.repo.InTx(ctx, func(q repository.Querier) error {
 		var err error
 		created, err = q.CreateEventThread(ctx, repository.CreateEventThreadParams{
 			EventID:  eventID,
@@ -289,7 +288,7 @@ func (s *ThreadService) DeleteThread(ctx context.Context, threadID, userID uuid.
 		}
 	}
 
-	return runInTx(ctx, s.db, s.repo, func(q *repository.Queries) error {
+	return s.repo.InTx(ctx, func(q repository.Querier) error {
 		affected, err := q.DeleteEventThread(ctx, threadID)
 		if err != nil {
 			return err
@@ -311,7 +310,7 @@ func (s *ThreadService) SetRecommendation(ctx context.Context, threadID, userID 
 	}
 
 	var count int32
-	err := runInTx(ctx, s.db, s.repo, func(q *repository.Queries) error {
+	err := s.repo.InTx(ctx, func(q repository.Querier) error {
 		thread, err := q.GetEventThread(ctx, threadID)
 		if err != nil {
 			if errors.Is(err, sql.ErrNoRows) {

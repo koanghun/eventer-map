@@ -25,7 +25,7 @@ func (s *Server) PostVisits(w http.ResponseWriter, r *http.Request) {
 func (s *Server) GetVisits(w http.ResponseWriter, r *http.Request) {
 	count, err := s.services.Stats.GetDailyVisit(r.Context())
 	if err != nil {
-		// If not found (no visits yet today), it might return sql.ErrNoRows.
+		// No row yet today means no visits.
 		// In that case, count should be 0.
 		count = 0
 	}

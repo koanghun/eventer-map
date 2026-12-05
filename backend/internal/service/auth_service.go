@@ -75,7 +75,7 @@ type authRepository interface {
 	ResetFailedLogins(ctx context.Context, id uuid.UUID) (int64, error)
 }
 
-type xOAuthProvider interface {
+type XOAuthProvider interface {
 	IsConfigured() bool
 	BuildAuthorizeURL(state, codeChallenge string) (string, error)
 	ExchangeCode(ctx context.Context, code, codeVerifier string) (string, error)
@@ -86,12 +86,12 @@ type xOAuthProvider interface {
 type AuthService struct {
 	repo       authRepository
 	mailer     mailer.Mailer
-	xClient    xOAuthProvider
+	xClient    XOAuthProvider
 	stateStore auth.OAuthStateStore
 }
 
 // NewAuthServiceWithXOAuth initializes AuthService with X OAuth provider and PKCE/state store.
-func NewAuthServiceWithXOAuth(repo authRepository, mailer mailer.Mailer, xClient xOAuthProvider, stateStore auth.OAuthStateStore) *AuthService {
+func NewAuthServiceWithXOAuth(repo authRepository, mailer mailer.Mailer, xClient XOAuthProvider, stateStore auth.OAuthStateStore) *AuthService {
 	return &AuthService{
 		repo:       repo,
 		mailer:     mailer,

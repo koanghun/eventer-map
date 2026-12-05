@@ -39,7 +39,7 @@ var pointRewards = map[PointAction]int32{
 }
 
 // awardPoints 는 (user, action, target)당 한 번만 포인트를 지급합니다.
-func awardPoints(ctx context.Context, q *repository.Queries, userID uuid.UUID, action PointAction, targetID uuid.UUID) error {
+func awardPoints(ctx context.Context, q repository.Querier, userID uuid.UUID, action PointAction, targetID uuid.UUID) error {
 	amount := pointRewards[action]
 	_, err := q.AwardUserPoints(ctx, repository.AwardUserPointsParams{
 		UserID:     userID,
@@ -52,7 +52,7 @@ func awardPoints(ctx context.Context, q *repository.Queries, userID uuid.UUID, a
 }
 
 // revokeUserPoints 는 특정 유저가 대상에 대해 받은 포인트를 회수합니다 (액션 취소).
-func revokeUserPoints(ctx context.Context, q *repository.Queries, userID uuid.UUID, action PointAction, targetID uuid.UUID) error {
+func revokeUserPoints(ctx context.Context, q repository.Querier, userID uuid.UUID, action PointAction, targetID uuid.UUID) error {
 	_, err := q.RevokeUserPoints(ctx, repository.RevokeUserPointsParams{
 		Action:    string(action),
 		TargetIds: []uuid.UUID{targetID},
@@ -62,7 +62,7 @@ func revokeUserPoints(ctx context.Context, q *repository.Queries, userID uuid.UU
 }
 
 // revokeTargetPoints 는 대상(콘텐츠) 삭제 시 해당 대상으로 지급된 포인트를 모두 회수합니다.
-func revokeTargetPoints(ctx context.Context, q *repository.Queries, action PointAction, targetIDs ...uuid.UUID) error {
+func revokeTargetPoints(ctx context.Context, q repository.Querier, action PointAction, targetIDs ...uuid.UUID) error {
 	if len(targetIDs) == 0 {
 		return nil
 	}

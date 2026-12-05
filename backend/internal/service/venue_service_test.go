@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"eventer-map-backend/internal/repository"
+	"eventer-map-backend/internal/store"
 	"github.com/google/uuid"
 )
 
@@ -126,7 +127,7 @@ func TestVenueServiceSearchVenuesNormalizationAndEscaping(t *testing.T) {
 	})
 	defer db.Close()
 
-	svc := NewVenueService(repository.New(db), db)
+	svc := NewVenueService(store.New(db))
 
 	// Whitespace-only query (including full-width space) skips DB entirely
 	emptyRows, err := svc.SearchVenues(ctx, " 　 ", 10)
@@ -198,7 +199,7 @@ func TestVenueServiceDuplicatePrevention(t *testing.T) {
 		})
 		defer db.Close()
 
-		svc := NewVenueService(repository.New(db), db)
+		svc := NewVenueService(store.New(db))
 		_, err := svc.CreateVenue(ctx, CreateVenueInput{
 			OfficialName: "K アリーナ横浜",
 			GoogleMapID:  "ChIJ_k_arena",
@@ -254,7 +255,7 @@ func TestVenueServiceDuplicatePrevention(t *testing.T) {
 		})
 		defer db.Close()
 
-		svc := NewVenueService(repository.New(db), db)
+		svc := NewVenueService(store.New(db))
 		_, err := svc.UpdateVenue(ctx, targetVenue.ID, CreateVenueInput{
 			OfficialName: "Kアリーナ横浜",
 			Latitude:     35.464,
@@ -303,7 +304,7 @@ func TestVenueServiceUpdateCollisionScope(t *testing.T) {
 		defer db.Close()
 		input.AuthorID = user.ID
 		input.Latitude, input.Longitude = 35.4, 139.6
-		_, err = NewVenueService(repository.New(db), db).UpdateVenue(ctx, target.ID, input)
+		_, err = NewVenueService(store.New(db)).UpdateVenue(ctx, target.ID, input)
 		return
 	}
 
@@ -345,7 +346,7 @@ func TestVenueServiceCreateRejectsEmptyNormalizedName(t *testing.T) {
 		},
 	})
 	defer db.Close()
-	_, err := NewVenueService(repository.New(db), db).CreateVenue(context.Background(), CreateVenueInput{OfficialName: " 　 ", AuthorID: user.ID})
+	_, err := NewVenueService(store.New(db)).CreateVenue(context.Background(), CreateVenueInput{OfficialName: " 　 ", AuthorID: user.ID})
 	if !errors.Is(err, ErrVenueNameRequired) {
 		t.Fatalf("expected ErrVenueNameRequired, got %v", err)
 	}
@@ -474,7 +475,7 @@ func TestVenueModificationCollisionAtApplyDropsRequest(t *testing.T) {
 		c, state := &calls{}, &stubTxState{}
 		db := newDB(c, state, false)
 		defer db.Close()
-		svc := NewCreditService(repository.New(db), db, nil)
+		svc := NewCreditService(store.New(db), nil)
 		svc.lastLifecycleRun.Store(time.Now().UnixNano()) // isolate the vote path from the lifecycle sweep
 
 		if _, err := svc.VoteModificationRequestTrust(ctx, req.ID, voter.ID, 1); err != nil {
@@ -495,7 +496,7 @@ func TestVenueModificationCollisionAtApplyDropsRequest(t *testing.T) {
 		c := &calls{}
 		db := newDB(c, &stubTxState{}, true)
 		defer db.Close()
-		svc := NewCreditService(repository.New(db), db, nil)
+		svc := NewCreditService(store.New(db), nil)
 
 		if err := svc.ProcessSustainedLifecycle(ctx); err != nil {
 			t.Fatalf("ProcessSustainedLifecycle failed: %v", err)

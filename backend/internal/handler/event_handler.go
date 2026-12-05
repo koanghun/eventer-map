@@ -558,7 +558,7 @@ func (s *Server) PutEventsEventId(w http.ResponseWriter, r *http.Request, eventI
 			RespondError(w, http.StatusForbidden, "Only admins can update approved events, or authors can update their own pending events")
 		case errors.Is(err, service.ErrEventTypeImmutable):
 			RespondError(w, http.StatusBadRequest, err.Error())
-		case errors.Is(err, sql.ErrNoRows):
+		case errors.Is(err, service.ErrNotFound):
 			RespondError(w, http.StatusNotFound, "Event not found")
 		default:
 			log.Printf("[PutEventsEventId] UpdateEvent error (eventID=%s, authorID=%s): %v", eventId, input.AuthorID, err)
@@ -581,7 +581,7 @@ func (s *Server) DeleteEventsEventId(w http.ResponseWriter, r *http.Request, eve
 			RespondError(w, http.StatusForbidden, err.Error())
 			return
 		}
-		if errors.Is(err, sql.ErrNoRows) {
+		if errors.Is(err, service.ErrNotFound) {
 			RespondError(w, http.StatusNotFound, "Event not found")
 			return
 		}
@@ -604,7 +604,7 @@ func (s *Server) PostEventsEventIdApprove(w http.ResponseWriter, r *http.Request
 			RespondError(w, http.StatusForbidden, err.Error())
 			return
 		}
-		if errors.Is(err, sql.ErrNoRows) {
+		if errors.Is(err, service.ErrNotFound) {
 			RespondError(w, http.StatusNotFound, "Event not found")
 			return
 		}
@@ -725,7 +725,7 @@ func (s *Server) PostEventsEventIdUltraOrange(w http.ResponseWriter, r *http.Req
 			RespondError(w, http.StatusBadRequest, err.Error())
 		case errors.Is(err, service.ErrUserBanned):
 			RespondError(w, http.StatusForbidden, "User is banned")
-		case errors.Is(err, sql.ErrNoRows):
+		case errors.Is(err, service.ErrNotFound):
 			RespondError(w, http.StatusNotFound, "Event not found")
 		case errors.Is(err, service.ErrInsufficientUltraOrange):
 			RespondErrorCode(w, http.StatusConflict, "INSUFFICIENT_ULTRA_ORANGE", err.Error())
