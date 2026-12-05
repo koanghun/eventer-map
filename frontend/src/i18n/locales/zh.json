@@ -71,7 +71,8 @@
     "nav": {
         "map": "地图",
         "list": "列表",
-        "detail": "详情"
+        "detail": "详情",
+        "resizeSidebar": "调整侧边栏宽度"
     },
     "language": {
         "ko": "한국어",

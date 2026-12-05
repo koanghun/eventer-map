@@ -937,7 +937,7 @@ function EventFormPaneContent({
                                         role="radio"
                                         aria-checked={eventType === type}
                                         variant={eventType === type ? 'default' : 'outline'}
-                                        className="h-8 text-xs"
+                                        className="h-auto min-h-8 min-w-0 whitespace-normal break-keep px-2 py-1 text-xs leading-tight"
                                         onClick={() => setEventType(type)}
                                         disabled={isPending || isEditMode}
                                     >

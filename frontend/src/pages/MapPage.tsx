@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react';
+import { useState, type CSSProperties, type ReactNode, type RefObject } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useSearchParams } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
@@ -10,6 +10,7 @@ import { toast } from '../store/useToastStore';
 import { cn } from '../lib/utils';
 import { compareEventPriority } from '../lib/ultraOrange';
 import { useViewportSupersetSync } from '../hooks/useViewportSupersetSync';
+import { useResizableSidebarWidth } from '../hooks/useResizableSidebarWidth';
 import { useSanitizePersonalFilterParams } from '../hooks/useSanitizePersonalFilterParams';
 import { SHARED_EVENT_PARAM, useSharedEventDeepLink } from '../hooks/useSharedEventDeepLink';
 import {
@@ -51,6 +52,8 @@ interface MapSidebarProps {
     dismissSeq: number;
     selectedEvent: EventSummary | null;
     isHiddenOnMobile: boolean;
+    containerRef: RefObject<HTMLDivElement>;
+    desktopWidth: number | null;
     startDate: string | undefined;
     today: string;
     isDeleting: boolean;
@@ -77,6 +80,8 @@ function MapSidebar({
     dismissSeq,
     selectedEvent,
     isHiddenOnMobile,
+    containerRef,
+    desktopWidth,
     startDate,
     today,
     isDeleting,
@@ -135,8 +140,11 @@ function MapSidebar({
 
     return (
         <div
+            ref={containerRef}
+            style={desktopWidth === null ? undefined : ({ '--sidebar-width': `${desktopWidth}px` } as CSSProperties)}
             className={cn(
-                'w-full flex flex-col shrink-0 md:w-[20%] md:min-w-[280px] md:min-h-0',
+                // md 이상: 사용자가 조절한 너비(없으면 20%)를 280px ~ 컨테이너 60% 범위로 제한한다.
+                'w-full flex flex-col shrink-0 md:w-[clamp(280px,var(--sidebar-width,20%),60%)] md:min-h-0',
                 // 모바일: 지도 위를 덮는 패널. display:none 대신 invisible로 스크롤 위치와 폼 상태를 유지한다.
                 'max-md:absolute max-md:inset-0 max-md:z-10 max-md:bg-background max-md:pt-2',
                 isHiddenOnMobile && 'max-md:invisible'
@@ -229,6 +237,7 @@ export default function MapPage() {
     const endDate = isOpenEndedDateMode ? (rawEnd || undefined) : (rawEnd ?? today);
 
     const [dismissSeq, setDismissSeq] = useState(0);
+    const { width: sidebarWidth, sidebarRef, handleProps: sidebarResizeHandleProps } = useResizableSidebarWidth();
     const [mobileView, setMobileView] = useState<'map' | 'panel'>(() =>
         searchParams.has(SHARED_EVENT_PARAM) ? 'panel' : 'map'
     );
@@ -478,7 +487,7 @@ export default function MapPage() {
     };
 
     return (
-        <div className="flex-1 min-h-0 flex flex-col md:flex-row md:gap-4 md:p-6 w-full max-w-[2400px] mx-auto overflow-hidden">
+        <div className="flex-1 min-h-0 flex flex-col md:flex-row md:p-6 w-full max-w-[2400px] mx-auto overflow-hidden">
             {/* 모바일에서는 지도와 패널을 겹치고, md 이상에서는 좌우로 배치 */}
             <div className="relative flex-1 min-h-0 md:contents">
             {/* 좌측 사이드바 영역 (기본 목록 / 이벤트 상세 / 이벤트 생성 폼 전환) */}
@@ -489,6 +498,8 @@ export default function MapPage() {
                         dismissSeq={dismissSeq}
                         selectedEvent={selectedEvent}
                         isHiddenOnMobile={mobileView === 'map'}
+                        containerRef={sidebarRef}
+                        desktopWidth={sidebarWidth}
                         startDate={startDate}
                         today={today}
                         isDeleting={deleteEventMutation.isPending}
@@ -750,8 +761,16 @@ export default function MapPage() {
                 )}
             />
 
+                        <div
+                            aria-label={t('nav.resizeSidebar', 'Resize sidebar')}
+                            {...sidebarResizeHandleProps}
+                            className="hidden md:flex w-4 shrink-0 cursor-col-resize touch-none select-none items-center justify-center group focus-visible:outline-none"
+                        >
+                            <div className="h-12 w-1 rounded-full bg-border transition-colors group-hover:bg-primary/60 group-focus-visible:bg-primary group-active:bg-primary" />
+                        </div>
+
                         {/* 중앙 지도 영역 */}
-                        <main className="h-full md:h-auto md:flex-1 md:min-w-0 md:min-h-0 bg-card md:rounded-xl md:border md:border-border overflow-hidden md:shadow-md relative z-0 transition-all duration-500 w-full md:w-[80%]">
+                        <main className="h-full md:h-auto md:flex-1 md:min-w-0 md:min-h-0 bg-card md:rounded-xl md:border md:border-border overflow-hidden md:shadow-md relative z-0 transition-all duration-500 w-full">
                             <EventMap
                                 events={isPersonalFilterMode && isEventsPlaceholderData ? [] : filteredEvents}
                                 activeFilterKey={

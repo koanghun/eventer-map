@@ -71,7 +71,8 @@
     "nav": {
         "map": "地図",
         "list": "一覧",
-        "detail": "詳細"
+        "detail": "詳細",
+        "resizeSidebar": "サイドバーの幅を調整"
     },
     "language": {
         "ko": "한국어",
