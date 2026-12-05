@@ -77,6 +77,7 @@ elif [[ -n "$LOCAL_DB_URL" ]] && ! is_private_or_local_db "$LOCAL_DB_URL"; then
 fi
 
 JWT_SECRET_VAL="$(read_dotenv_var "$BACKEND_ENV" "JWT_SECRET")"
+ORIGIN_VERIFY_SECRET_VAL="$(read_dotenv_var "$BACKEND_ENV" "ORIGIN_VERIFY_SECRET")"
 CORS_ORIGINS_VAL="$(read_dotenv_var "$BACKEND_ENV" "CORS_ORIGINS")"
 COOKIE_DOMAIN_VAL="$(read_dotenv_var "$BACKEND_ENV" "COOKIE_DOMAIN")"
 COOKIE_SAMESITE_VAL="$(read_dotenv_var "$BACKEND_ENV" "COOKIE_SAMESITE")"
@@ -105,6 +106,7 @@ declare -a REQUIRED_KEYS=(
   "AWS_ROLE_ARN"
   "DATABASE_URL"
   "JWT_SECRET"
+  "ORIGIN_VERIFY_SECRET"
   "REACT_APP_GOOGLE_MAPS_API_KEY"
   "REACT_APP_GOOGLE_CLIENT_ID"
 )
@@ -136,6 +138,7 @@ get_secret_value() {
       fi
       ;;
     JWT_SECRET) printf "%s" "$JWT_SECRET_VAL" ;;
+    ORIGIN_VERIFY_SECRET) printf "%s" "$ORIGIN_VERIFY_SECRET_VAL" ;;
     CORS_ORIGINS) printf "%s" "$CORS_ORIGINS_VAL" ;;
     COOKIE_DOMAIN) printf "%s" "$COOKIE_DOMAIN_VAL" ;;
     COOKIE_SAMESITE) printf "%s" "$COOKIE_SAMESITE_VAL" ;;

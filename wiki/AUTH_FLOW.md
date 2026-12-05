@@ -36,7 +36,7 @@ sequenceDiagram
     alt 신규 사용자일 경우
         Lambda->>DB: 새 사용자 레코드 생성 (is_email_verified = true)
     end
-    Lambda->>Lambda: 자체 AccessToken(1h) & RefreshToken(7d) 생성 (HS256 JWT)
+    Lambda->>Lambda: 자체 AccessToken(15m) & RefreshToken(7d) 생성 (HS256 JWT)
     Lambda-->>React: AccessToken (JSON) + RefreshToken (HttpOnly Cookie) 반환
 
     Note over User, DB: 3단계: API 통신
@@ -53,9 +53,11 @@ sequenceDiagram
 현재 `POST /auth/google` 핸들러와 구글 계정 연동·재인증은 프론트엔드 `useGoogleLogin`이 발급하는 `access_token`을 `VerifyGoogleAccessToken`(Google `/oauth2/v3/userinfo`)으로 검증하며, 필요 시 `google.golang.org/api/idtoken`을 사용하는 `VerifyGoogleIDToken` 경로도 `AuthService`에 준비되어 있습니다.
 
 **2. 자체 JWT 토큰 설계 (`auth_service.go`)**
-- `Access Token`: 유효기간 **1시간 (`TokenExp`)**. JSON 바디로 전달되어 프론트엔드 메모리(`src/lib/axios.ts`)에만 보관되며 매 보호된 API 요청의 `Authorization: Bearer` 헤더로 검증됩니다.
-- `Refresh Token`: 유효기간 **7일 (`RefreshExp`)**. HS256 JWT(`type="refresh"`, `tv` = `users.token_version`)를 **`HttpOnly` 쿠키**에 저장하며, `POST /auth/refresh` 시 재발급되고 `POST /auth/logout` 및 `DELETE /users/me` 시 쿠키를 즉시 만료(`MaxAge = -1`)시킵니다. (로그아웃/탈퇴 시 프론트엔드 `AuthContext`에서도 `/users/me*` 및 개인화 `GET /events` 캐시를 함께 비웁니다.)
+- `Access Token`: 유효기간 **15분 (`TokenExp`)**. JSON 바디로 전달되어 프론트엔드 메모리(`src/lib/axios.ts`)에만 보관되며 매 보호된 API 요청의 `Authorization: Bearer` 헤더로 검증됩니다.
+- `Refresh Token`: 유효기간 **7일 (`RefreshExp`)**. HS256 JWT(`type="refresh"`, `tv` = `users.token_version`, `jti` = `refresh_tokens.id`)를 **`HttpOnly` 쿠키**에 저장하며, `POST /auth/refresh` 시 새 토큰으로 교체(회전)되고 `POST /auth/logout` 및 `DELETE /users/me` 시 쿠키를 즉시 만료(`MaxAge = -1`)시킵니다. (로그아웃/탈퇴 시 프론트엔드 `AuthContext`에서도 `/users/me*` 및 개인화 `GET /events` 캐시를 함께 비웁니다.)
 - **서버측 무효화**: 갱신 시 유저 존재 여부와 `tv == users.token_version`을 확인합니다. 로그아웃·비밀번호 변경은 `token_version`을 올려 해당 계정의 모든 기기 Refresh Token을 무효화합니다(비밀번호 변경 시 현재 기기에는 새 쿠키 발급). 탈퇴한 유저의 토큰은 유저 조회 실패로 거부됩니다. `tv`가 없는 기존 토큰은 `0`으로 간주합니다.
+- **Refresh Token 회전·재사용 탐지 (`000032`)**: 발급할 때마다 `refresh_tokens`에 `jti`를 기록하고, 갱신 시 1회용으로 소비합니다(`UseRefreshToken`). 이미 쓰인 토큰이 30초(`refreshReuseGraceSeconds`, 여러 탭의 동시 갱신 허용) 뒤에 다시 오면 탈취로 보고 `token_version`을 올려 그 유저의 모든 세션을 끊습니다. 기록에 없는 `jti`는 `401`. `jti`가 없는 배포 이전 토큰은 버전만 확인하고 한 번 갱신되면 회전 체계로 넘어갑니다. 만료된 행은 같은 유저의 다음 발급 때 지워집니다.
+- **JWT 검증 (`service.ParseJWT`)**: Access·Refresh·X 재인증 토큰 모두 HS256만 허용하고 `exp`가 없으면 거부합니다. 형식이 잘못된 `Authorization` 헤더 값은 로그에 남기지 않습니다.
 - **프론트엔드 자동 갱신 (`src/lib/axios.ts`)**: `Authorization`을 실은 요청이 `401`이면 `POST /auth/refresh`를 단일 비행(single-flight)으로 한 번 호출하고 새 토큰으로 원 요청을 재시도합니다. 갱신이 `401`이면 `AuthContext.clearPrivateClientState()` 후 세션 만료 안내를 띄우고, `5xx`·네트워크 오류면 세션을 유지합니다. `/auth/*` 요청은 대상에서 제외됩니다.
 
 **3. 표준 라이브러리(`net/http`) 기반 미들웨어**

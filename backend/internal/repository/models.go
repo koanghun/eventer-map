@@ -121,6 +121,14 @@ type ModificationRequestVote struct {
 	UpdatedAt time.Time
 }
 
+type RefreshToken struct {
+	ID        uuid.UUID
+	UserID    uuid.UUID
+	ExpiresAt time.Time
+	UsedAt    sql.NullTime
+	CreatedAt time.Time
+}
+
 type ThreadRecommendation struct {
 	UserID    uuid.UUID
 	ThreadID  uuid.UUID

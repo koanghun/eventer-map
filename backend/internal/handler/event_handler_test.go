@@ -10,7 +10,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/golang-jwt/jwt/v5"
 	"github.com/google/uuid"
 
 	"eventer-map-backend/internal/middleware"
@@ -59,14 +58,7 @@ func TestGetEventsMyActionAuthAndValidation(t *testing.T) {
 	})
 
 	t.Run("rejects conflicting filter combinations with 400", func(t *testing.T) {
-		t.Setenv("JWT_SECRET", "test-handler-secret")
-		tokenObj := jwt.NewWithClaims(jwt.SigningMethodHS256, jwt.MapClaims{
-			"user_id": uuid.NewString(),
-		})
-		token, err := tokenObj.SignedString(service.GetJWTSecret())
-		if err != nil {
-			t.Fatalf("failed to sign test JWT: %v", err)
-		}
+		token := signTestAccessToken(t, uuid.New())
 
 		cases := []string{
 			"/events?followingArtists=true&myAction=bookmarked",
@@ -113,14 +105,7 @@ func TestFollowingArtistNotificationAuthAndInputValidation(t *testing.T) {
 	})
 
 	t.Run("rejects malformed JSON body on read endpoint with 400", func(t *testing.T) {
-		t.Setenv("JWT_SECRET", "test-handler-secret")
-		tokenObj := jwt.NewWithClaims(jwt.SigningMethodHS256, jwt.MapClaims{
-			"user_id": uuid.NewString(),
-		})
-		token, err := tokenObj.SignedString(service.GetJWTSecret())
-		if err != nil {
-			t.Fatalf("failed to sign test JWT: %v", err)
-		}
+		token := signTestAccessToken(t, uuid.New())
 
 		req := httptest.NewRequest(http.MethodPost, "/users/me/following-artists/events/read", strings.NewReader("{invalid"))
 		req.Header.Set("Authorization", "Bearer "+token)

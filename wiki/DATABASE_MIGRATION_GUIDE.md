@@ -73,6 +73,8 @@ DB의 스키마 변경 사항은 `backend/db/migration/` 폴더 안의 `.sql` �
 | `000029` | `000029_backfill_google_email_nicknames` | 이메일이 그대로 닉네임이던 Google 가입 계정의 `display_name`을 `user_xxxxxxxx`로 일괄 변경(이메일 공개 방지). 롤백(down)은 의도적으로 no-op (이메일 재노출 방지) |
 | `000030` | `000030_add_auth_rate_limits` | 무차별 대입 방어: `users.failed_login_attempts`·`users.login_locked_until`(로그인 10회 실패 시 15분 잠금), `verification_tokens.send_count`·`send_window_started_at`(이메일당 시간당 코드 5회). 롤백(down) 시 컬럼 제거 |
 | `000031` | `000031_normalize_emails` | `users.email`을 공백 제거·소문자로 정규화하고 `CHECK` 제약 추가(`verification_tokens.email` 동일, 비정규 인증 코드는 삭제). **대소문자만 다른 중복 계정이 있으면 전체가 중단**(`users_email_key`, `dirty`)되므로 적용 직전 `SELECT lower(trim(email)), count(*) FROM users WHERE email IS NOT NULL GROUP BY 1 HAVING count(*) > 1;`로 0건을 확인. **반드시 migrate 직후 배포**: 코드를 먼저 배포하면 소문자 조회가 기존 대소문자 혼합 계정을 찾지 못해 같은 이메일의 새 계정이 생기고 이 마이그레이션이 중단됨(migrate 먼저면 구 코드의 대소문자 혼합 가입만 `CHECK` 위반 500으로 안전하게 실패). 롤백(down)은 제약만 제거(이메일은 소문자 유지) |
+| `000032` | `000032_add_refresh_tokens` | Refresh Token 회전·재사용 탐지용 `refresh_tokens` 테이블(`jti`, `user_id` FK `ON DELETE CASCADE`, `expires_at`, `used_at`) 추가. **반드시 migrate 후 배포**: 새 코드는 로그인·갱신마다 이 테이블에 기록하므로 테이블이 없으면 로그인이 `500`. 롤백(down)은 테이블 삭제(이후 구 코드는 `jti`를 무시하고 동작) |
+| `000033` | `000033_move_profile_images_behind_cloudfront` | 미디어 버킷 비공개화에 맞춰 `artists.profile_image_url`과 `modification_requests.proposed_data.profileImageUrl`의 S3 직접 URL(`https://<bucket>.s3.<region>.amazonaws.com/artists/profiles/<key>`)을 같은 출처 경로 `/artists/profiles/<key>`로 백필(쿼리스트링 제거, 외부 URL은 유지, 재실행해도 결과 동일). **migrate 후 배포 권장**: 배포가 먼저면 백필 전까지 기존 이미지가 403으로 깨짐. 롤백(down)은 no-op(원래 버킷 호스트를 기록하지 않음; 되돌리려면 pre-migrate 스냅샷에서 복원) |
 
 ### 새 마이그레이션 파일 생성 명령어
 ```bash

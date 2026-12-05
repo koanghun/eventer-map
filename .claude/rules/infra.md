@@ -13,7 +13,7 @@ paths:
 - Never commit `.env` or secrets; never echo secrets in scripts or Actions logs. Sensitive CFN params use `NoEcho: true`.
 - Lambda settings live only in `backend/template.yaml` `Globals.Function`; keep `BuildMethod: makefile`.
 - API Gateway is an HTTP API (payload 2.0) with a `$default` route; CORS is handled by the Go middleware, not the gateway.
-- `MediaBucket` public read only on `artists/profiles/*`. `OAuthStatesTable`: PAY_PER_REQUEST, key `state_hash`, TTL `expires_at`, SSE; Lambda gets only `PutItem`/`DeleteItem`. `FrontendBucket` fully private behind CloudFront OAC; 403/404 → `200 /index.html`.
+- `MediaBucket` fully private; CloudFront OAC reads only `artists/profiles/*` (served at `/artists/profiles/*`, `S3_PUBLIC_BASE_URL` = site origin). Never re-enable public S3 reads: uncached direct GETs are an unbounded cost. `OAuthStatesTable`: PAY_PER_REQUEST, key `state_hash`, TTL `expires_at`, SSE; Lambda gets only `PutItem`/`DeleteItem`. `FrontendBucket` fully private behind CloudFront OAC; 403/404 → `200 /index.html`.
 - Least-privilege IAM scoped to stack resources.
 - Adding/renaming/removing a backend env var: update all 6 together — `backend/template.yaml` (Parameters + Environment), `backend/.env.example`, `backend/Makefile` deploy overrides (sam and cfn fallback), `.github/workflows/deploy.yml`, `scripts/check_aws_env.sh`, `scripts/setup_github_secrets.sh` (+ `wiki/AWS_DEPLOYMENT_GUIDE.md` if user-facing).
 - Never deploy a private/loopback DB URL to Lambda (`PROD_DATABASE_URL` overrides `DATABASE_URL`).

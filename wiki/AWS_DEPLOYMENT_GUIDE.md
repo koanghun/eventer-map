@@ -93,7 +93,7 @@ db.SetConnMaxIdleTime(1 * time.Minute) // 4) 1분 이상 놀고 있는 유휴 �
    - **자동 URL 연동**: `CORS_ORIGINS` 및 `X_REDIRECT_URI`가 비어 있더라도 생성된 `FrontendDistribution.DomainName` (`https://<cloudfront>`)을 자동으로 포함합니다. 커스텀 도메인(`HasCustomDomain`)이 설정되면 `CORS_ORIGINS`에 `https://<커스텀 도메인>`이 추가되고, `X_REDIRECT_URI` 기본값이 `https://<커스텀 도메인>/auth/x/callback`으로 바뀝니다(명시한 `XRedirectUri`가 항상 우선).
    - **최소 권한 IAM**: `MediaBucket` CRUD 권한(`S3CrudPolicy`)과 `OAuthStatesTable`에 대한 `dynamodb:PutItem`, `dynamodb:DeleteItem` 권한만 부여합니다.
 2. **`MediaBucket` (`AWS::S3::Bucket`) + `MediaBucketPolicy`**:
-   - 출연자 프로필 이미지 등 업로드 미디어 저장용 버킷이며, `MediaBucketPolicy`로 `/artists/profiles/*` 경로의 공개 읽기(`s3:GetObject`)만 허용합니다.
+   - 출연자 프로필 이미지 등 업로드 미디어 저장용 버킷이며, 모든 퍼블릭 액세스를 차단하고 `MediaBucketPolicy`로 CloudFront(OAC)의 `/artists/profiles/*` 읽기(`s3:GetObject`)만 허용합니다. 이미지는 CloudFront `/artists/profiles/*` 경로로 캐시되어 서빙되며(S3 직접 호출로 인한 무제한 전송 요금 차단), 새 업로드 URL은 `S3_PUBLIC_BASE_URL`(커스텀 도메인 또는 CloudFront 도메인, 템플릿이 자동 주입) 기준으로 저장됩니다. 그 이전의 S3 직접 URL은 `000033`에서 같은 출처 경로(`/artists/profiles/<key>`)로 바뀌었습니다.
 3. **`OAuthStatesTable` (`AWS::DynamoDB::Table`)**:
    - On-Demand(`PAY_PER_REQUEST`) 요금제, `state_hash` 파티션 키, `expires_at` TTL 자동 삭제 및 서버 측 암호화(`SSESpecification`)가 적용된 단기 OAuth PKCE/CSRF 상태 저장소입니다.
 4. **`FrontendBucket` (`AWS::S3::Bucket`) + `FrontendBucketPolicy`**:
@@ -174,7 +174,7 @@ make deploy-all
 1. **`verify-backend` & `verify-frontend` (사전 품질 게이트)**:
    - 코드 생성 정합성, 타입체크, 단위 테스트, 빌드 검증을 모두 통과해야만 실제 AWS 배포 Job이 시작됩니다.
 2. **`deploy-backend`**:
-   - 필수 GitHub Secrets(`AWS_ROLE_ARN`, `DATABASE_URL`/`PROD_DATABASE_URL`, `JWT_SECRET`) 존재 여부를 먼저 확인합니다.
+   - 필수 GitHub Secrets(`AWS_ROLE_ARN`, `DATABASE_URL`/`PROD_DATABASE_URL`, `JWT_SECRET`, `ORIGIN_VERIFY_SECRET`) 존재 여부를 먼저 확인합니다.
    - AWS IAM OIDC(`aws-actions/configure-aws-credentials@v6`)와 `aws-actions/setup-sam@v3`로 임시 권한·도구를 구성하고 `make deploy`를 실행하여 Lambda 및 인프라를 갱신합니다. 이때 `backend/Makefile`은 값이 있는 선택 파라미터만 `--parameter-overrides`로 동적 전달해 빈 값 포맷 오류를 방지합니다(`template.yaml`의 `Default: ""` 폴백).
    - CloudFormation Stack Output에서 `api_url`, `s3_bucket`, `cf_dist_id`, `frontend_url`, `media_bucket`을 추출해 다음 Job으로 전달합니다.
 3. **`deploy-frontend`**:
@@ -188,6 +188,7 @@ make deploy-all
 | **Secrets** | `DATABASE_URL` | 외부 접속 가능한 PostgreSQL URL (`?sslmode=require&connect_timeout=5` 권장) | 필수 (로컬에서는 `PROD_DATABASE_URL` 우선) |
 | **Secrets** | `PROD_DATABASE_URL` | Lambda 배포 전용 DB URL (설정 시 `DATABASE_URL`보다 우선) | 선택 |
 | **Secrets** | `JWT_SECRET` | 프로덕션 JWT 서명 시크릿 키 | 필수 |
+| **Secrets** | `ORIGIN_VERIFY_SECRET` | CloudFront가 `/api/*` 오리진 요청에 붙이는 `X-Origin-Verify` 공유 비밀(32자 이상, `openssl rand -hex 32`). 이 헤더가 없는 요청(execute-api URL 직접 호출)은 API가 403으로 거부 | 필수 |
 | **Secrets** | `CORS_ORIGINS` | 추가 허용 프론트엔드 Origin. CloudFront URL과 커스텀 도메인은 자동 추가되며, 여기에 넣어도 `make deploy`가 중복을 제거함 | 선택 |
 | **Secrets** | `COOKIE_DOMAIN` | 커스텀 도메인 공유 시 예: `.eventermap.com` | 선택 |
 | **Secrets** | `COOKIE_SAMESITE` | 기본값 `Lax` (CloudFront `/api` 동일 오리진 프록시 사용) | 선택 |

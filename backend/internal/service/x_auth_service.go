@@ -149,7 +149,7 @@ func (s *AuthService) CompleteXLogin(ctx context.Context, code, state string) (*
 	switch {
 	case err == nil:
 		s.syncXUsername(ctx, user, xUsername)
-		return s.generateTokens(user)
+		return s.generateTokens(ctx, user)
 	case !errors.Is(err, sql.ErrNoRows):
 		return nil, err
 	}
@@ -170,7 +170,7 @@ func (s *AuthService) CompleteXLogin(ctx context.Context, code, state string) (*
 			if err != nil {
 				return nil, err
 			}
-			return s.generateTokens(claimed)
+			return s.generateTokens(ctx, claimed)
 		}
 		if !errors.Is(err, sql.ErrNoRows) {
 			return nil, err
@@ -181,7 +181,7 @@ func (s *AuthService) CompleteXLogin(ctx context.Context, code, state string) (*
 	if err != nil {
 		return nil, err
 	}
-	return s.generateTokens(newUser)
+	return s.generateTokens(ctx, newUser)
 }
 
 // LinkXAccount links an authenticated Eventer Map user to an X account.
@@ -265,20 +265,8 @@ func (s *AuthService) CompleteXReauth(ctx context.Context, userID uuid.UUID, cod
 
 // VerifyXReauthToken validates a short-lived X re-authentication token and returns the verified X ID.
 func (s *AuthService) VerifyXReauthToken(_ context.Context, expectedUserID uuid.UUID, tokenStr string) (string, error) {
-	token, err := jwt.Parse(
-		tokenStr,
-		func(_ *jwt.Token) (interface{}, error) {
-			return GetJWTSecret(), nil
-		},
-		jwt.WithValidMethods([]string{jwt.SigningMethodHS256.Alg()}),
-		jwt.WithExpirationRequired(),
-	)
-	if err != nil || !token.Valid {
-		return "", ErrInvalidXReauthToken
-	}
-
-	claims, ok := token.Claims.(jwt.MapClaims)
-	if !ok {
+	claims, err := ParseJWT(tokenStr)
+	if err != nil {
 		return "", ErrInvalidXReauthToken
 	}
 	tokenType, _ := claims["type"].(string)

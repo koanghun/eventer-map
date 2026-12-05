@@ -23,6 +23,12 @@ Parameters:
     NoEcho: true
     Description: Secret key used to sign JWT access and refresh tokens
 
+  OriginVerifySecret:
+    Type: String
+    NoEcho: true
+    MinLength: 32
+    Description: Shared secret CloudFront sends to the API as X-Origin-Verify; the API rejects requests without it (blocks direct execute-api calls). Generate with openssl rand -hex 32
+
   CorsOrigins:
     Type: String
     Default: ""
@@ -156,6 +162,7 @@ Resources:
           ENV: !Ref Stage
           DATABASE_URL: !Ref DatabaseUrl
           JWT_SECRET: !Ref JwtSecret
+          ORIGIN_VERIFY_SECRET: !Ref OriginVerifySecret
           # Do not reference FrontendDistribution here: the distribution proxies /api/* to this
           # function's HTTP API, so a reference back would be circular. The CloudFront domain
           # comes in as a parameter (make deploy reads it from the existing stack outputs).
@@ -167,6 +174,14 @@ Resources:
           COOKIE_DOMAIN: !Ref CookieDomain
           COOKIE_SAMESITE: !Ref CookieSameSite
           S3_MEDIA_BUCKET: !Ref MediaBucket
+          # Media is served only through CloudFront (/artists/profiles/* -> MediaBucket via OAC)
+          S3_PUBLIC_BASE_URL: !If
+            - HasCustomDomain
+            - !Sub "https://${CustomDomainName}"
+            - !If
+              - HasCloudFrontDomainParam
+              - !Sub "https://${CloudFrontDomain}"
+              - ""
           DYNAMODB_OAUTH_STATE_TABLE: !Ref OAuthStatesTable
           GOOGLE_CLIENT_ID: !Ref GoogleClientId
           X_CLIENT_ID: !Ref XClientId
@@ -211,6 +226,14 @@ Resources:
           ENV: !Ref Stage
           SERVER_MODE: share-preview
           DATABASE_URL: !Ref DatabaseUrl
+          # Resolves same-origin profile image paths into absolute og:image URLs
+          S3_PUBLIC_BASE_URL: !If
+            - HasCustomDomain
+            - !Sub "https://${CustomDomainName}"
+            - !If
+              - HasCloudFrontDomainParam
+              - !Sub "https://${CloudFrontDomain}"
+              - ""
       FunctionUrlConfig:
         AuthType: AWS_IAM
     Metadata:
@@ -243,7 +266,8 @@ Resources:
       SourceArn: !Sub "arn:aws:cloudfront::${AWS::AccountId}:distribution/${FrontendDistribution}"
 
   # ============================================================================
-  # 1-1. Media Storage: S3 Bucket for Uploaded Images (Artist Profiles, Posters)
+  # 1-1. Media Storage: private S3 bucket for uploaded images, read only by CloudFront
+  #      (/artists/profiles/*), so traffic is cached and never hits S3 directly
   # ============================================================================
   MediaBucket:
     Type: AWS::S3::Bucket
@@ -254,9 +278,9 @@ Resources:
               SSEAlgorithm: AES256
       PublicAccessBlockConfiguration:
         BlockPublicAcls: true
-        BlockPublicPolicy: false
+        BlockPublicPolicy: true
         IgnorePublicAcls: true
-        RestrictPublicBuckets: false
+        RestrictPublicBuckets: true
 
   MediaBucketPolicy:
     Type: AWS::S3::BucketPolicy
@@ -265,11 +289,15 @@ Resources:
       PolicyDocument:
         Version: "2012-10-17"
         Statement:
-          - Sid: AllowPublicReadArtistProfiles
+          - Sid: AllowCloudFrontReadArtistProfiles
             Effect: Allow
-            Principal: "*"
+            Principal:
+              Service: cloudfront.amazonaws.com
             Action: s3:GetObject
             Resource: !Sub "${MediaBucket.Arn}/artists/profiles/*"
+            Condition:
+              StringEquals:
+                AWS:SourceArn: !Sub "arn:aws:cloudfront::${AWS::AccountId}:distribution/${FrontendDistribution}"
 
   # ============================================================================
   # 1-2. OAuth State Store: DynamoDB Table for Short-Lived PKCE & CSRF States
@@ -379,6 +407,11 @@ Resources:
             OriginAccessControlId: !GetAtt FrontendOriginAccessControl.Id
             S3OriginConfig:
               OriginAccessIdentity: ""
+          - Id: MediaOrigin
+            DomainName: !GetAtt MediaBucket.RegionalDomainName
+            OriginAccessControlId: !GetAtt FrontendOriginAccessControl.Id
+            S3OriginConfig:
+              OriginAccessIdentity: ""
           - Id: SharePreviewOrigin
             DomainName: !Select [2, !Split ["/", !GetAtt SharePreviewFunctionUrl.FunctionUrl]]
             OriginAccessControlId: !GetAtt SharePreviewOriginAccessControl.Id
@@ -388,6 +421,10 @@ Resources:
                 - TLSv1.2
           - Id: ApiOrigin
             DomainName: !Sub "${ServerlessHttpApi}.execute-api.${AWS::Region}.amazonaws.com"
+            # Overrides any viewer-sent value; the API rejects requests without it
+            OriginCustomHeaders:
+              - HeaderName: X-Origin-Verify
+                HeaderValue: !Ref OriginVerifySecret
             CustomOriginConfig:
               OriginProtocolPolicy: https-only
               OriginSSLProtocols:
@@ -411,9 +448,26 @@ Resources:
             CachePolicyId: 4135ea2d-6df8-44a3-9df3-4b5a84be39ad
             # Managed-AllViewerExceptHostHeader (forwards Authorization, cookies, query strings)
             OriginRequestPolicyId: b689b0a8-53d0-40ab-baf2-68738e2966ac
+            # Managed-SecurityHeadersPolicy (HSTS, X-Frame-Options, nosniff, Referrer-Policy)
+            ResponseHeadersPolicyId: 67f7725c-6f97-4210-82d7-5512b31e9d03
             FunctionAssociations:
               - EventType: viewer-request
                 FunctionARN: !GetAtt ApiPathRewriteFunction.FunctionMetadata.FunctionARN
+          # Uploaded artist profile images (object keys match the path)
+          - PathPattern: /artists/profiles/*
+            TargetOriginId: MediaOrigin
+            ViewerProtocolPolicy: redirect-to-https
+            AllowedMethods:
+              - GET
+              - HEAD
+            CachedMethods:
+              - GET
+              - HEAD
+            Compress: true
+            # Managed-CachingOptimized
+            CachePolicyId: 658327ea-f89d-4fab-a63d-7e88639e58f6
+            # Managed-SecurityHeadersPolicy (HSTS, X-Frame-Options, nosniff, Referrer-Policy)
+            ResponseHeadersPolicyId: 67f7725c-6f97-4210-82d7-5512b31e9d03
           # Shared event links: per-event Open Graph / X Card HTML, then redirect to the SPA
           - PathPattern: /e/*
             TargetOriginId: SharePreviewOrigin
@@ -427,6 +481,8 @@ Resources:
             Compress: true
             # Managed-CachingOptimized: honors the origin's Cache-Control (max-age=300)
             CachePolicyId: 658327ea-f89d-4fab-a63d-7e88639e58f6
+            # Managed-SecurityHeadersPolicy (HSTS, X-Frame-Options, nosniff, Referrer-Policy)
+            ResponseHeadersPolicyId: 67f7725c-6f97-4210-82d7-5512b31e9d03
         DefaultCacheBehavior:
           TargetOriginId: S3Origin
           ViewerProtocolPolicy: redirect-to-https
@@ -440,6 +496,8 @@ Resources:
           Compress: true
           # Managed-CachingOptimized policy ID
           CachePolicyId: 658327ea-f89d-4fab-a63d-7e88639e58f6
+          # Managed-SecurityHeadersPolicy (HSTS, X-Frame-Options, nosniff, Referrer-Policy)
+          ResponseHeadersPolicyId: 67f7725c-6f97-4210-82d7-5512b31e9d03
           # SPA Routing (CustomErrorResponses would also rewrite /api/* errors)
           FunctionAssociations:
             - EventType: viewer-request

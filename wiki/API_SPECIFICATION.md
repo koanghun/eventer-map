@@ -20,8 +20,8 @@
 | `POST` | `/auth/google` | **구글 로그인/가입**: Google 토큰을 검증하여 로그인 또는 자동 가입을 처리합니다. | ❌ |
 | `POST` | `/auth/x/authorize` | **X 로그인 인가 URL 발급**: X OAuth 2.0 PKCE 흐름용 `state`/`code_verifier`를 생성해 저장하고 `{ authorizeUrl }`을 반환합니다. | ❌ |
 | `POST` | `/auth/x/login` | **X 로그인/회원가입 완료**: 콜백 `code`와 `state`를 1회 소비 검증 후 로그인(또는 이메일 없는/있는 신규 가입)을 처리하고 JWT를 발급합니다. | ❌ |
-| `POST` | `/auth/refresh` | **토큰 갱신**: `HttpOnly` 쿠키의 Refresh Token으로 새 Access Token을 발급받습니다. 토큰 버전(`users.token_version`)이 맞지 않거나 탈퇴한 유저면 `401`, 일시적 서버 오류는 `500`. 프론트엔드는 API가 `401`을 받으면 한 번 갱신 후 재시도하고, 갱신이 `401`이면 로그아웃 상태로 전환합니다. | ❌ |
-| `POST` | `/auth/logout` | **로그아웃**: 유효한 Refresh Token이면 `users.token_version`을 올려 해당 계정의 모든 기기의 Refresh Token을 무효화하고 쿠키를 만료시킵니다 (이미 발급된 Access Token은 만료(1시간)까지 유효). | ❌ |
+| `POST` | `/auth/refresh` | **토큰 갱신**: `HttpOnly` 쿠키의 Refresh Token으로 새 Access Token과 새 Refresh Token 쿠키를 발급받습니다(회전). 토큰 버전(`users.token_version`)이 맞지 않거나, 탈퇴한 유저이거나, 이미 쓰인 Refresh Token이 30초 뒤 재사용되면(이때 해당 계정의 모든 세션 무효화) `401`, 일시적 서버 오류는 `500`. 프론트엔드는 API가 `401`을 받으면 한 번 갱신 후 재시도하고, 갱신이 `401`이면 로그아웃 상태로 전환합니다. | ❌ |
+| `POST` | `/auth/logout` | **로그아웃**: 유효한 Refresh Token이면 `users.token_version`을 올려 해당 계정의 모든 기기의 Refresh Token을 무효화하고 쿠키를 만료시킵니다 (이미 발급된 Access Token은 만료(15분)까지 유효). | ❌ |
 | `GET` | `/users/me` | **내 프로필 조회**: `id`, `email`(이메일 없는 X 계정은 생략/null), `displayName`, `isGoogleLinked`, `isXLinked`, `xUsername`, `hasPassword`, `role`과 포인트 정보(`level`, `experience`, `currentLevelExperience`, `nextLevelExperience`, `tokens`)를 조회합니다. `tokens`는 UI에서 "UO"로 표기되는 보유량이며, 이미 소모한 양이 회수되면 음수(빚)로 응답합니다. 스레드 작성자(`author.level`, `author.isAdmin`)와 수정 리퀘스트(`authorLevel`, `authorIsAdmin`)에도 레벨/관리자 여부가 포함되며, 관리자는 레벨 대신 관리자 배지로 표시됩니다. | 🟢 |
 | `PATCH` | `/users/me` | **프로필 수정**: 표시 이름(닉네임)을 변경하고 갱신된 `UserProfile`을 반환합니다. | 🟢 |
 | `DELETE` | `/users/me` | **회원 탈퇴**: 비밀번호 확인 또는 Google(`googleAccessToken`) / X(`xReauthToken`) 재인증 후 계정을 삭제합니다. | 🟢 |

@@ -20,7 +20,7 @@ import { useTranslation } from 'react-i18next';
 import { useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { useAuth } from '../../context/AuthContext';
 import { toast } from '../../store/useToastStore';
-import { cn, getSafeExternalUrl } from '../../lib/utils';
+import { cn, getSafeExternalUrl, getSafeImageUrl } from '../../lib/utils';
 import { useObjectUrl } from '../../hooks/useObjectUrl';
 import { Button } from '../ui/button';
 import { Input } from '../ui/input';
@@ -306,7 +306,7 @@ interface ArtistDirectEditFormProps {
         );
         const [profileImage, setProfileImage] = useState<File | undefined>(undefined);
         const previewUrl = useObjectUrl(profileImage);
-        const safeCurrentImageUrl = getSafeExternalUrl(artist.profileImageUrl);
+        const safeCurrentImageUrl = getSafeImageUrl(artist.profileImageUrl);
 
         const { mutateAsync: updateArtist, isPending } = usePutArtistsArtistId();
 
@@ -581,7 +581,7 @@ interface ArtistDirectEditFormProps {
     const {t} = useTranslation();
                 const {isAuthenticated, user} = useAuth();
                 const queryClient = useQueryClient();
-                const safeProfileImageUrl = getSafeExternalUrl(artist?.profileImageUrl);
+                const safeProfileImageUrl = getSafeImageUrl(artist?.profileImageUrl);
                 const [isCollapsed, setIsCollapsed] = useState(defaultCollapsed);
                 const [isEditing, setIsEditing] = useState(false);
 
@@ -1069,7 +1069,7 @@ interface ArtistDirectEditFormProps {
                     ) : (
                         <ul className="max-h-56 overflow-y-auto space-y-1.5 pr-0.5">
                             {artists.map((artist) => {
-                                const safeProfileUrl = getSafeExternalUrl(artist.profileImageUrl);
+                                const safeProfileUrl = getSafeImageUrl(artist.profileImageUrl);
                                 const isPendingThis = unfollowingId === artist.id && unfollowMutation.isPending;
 
                                 return (

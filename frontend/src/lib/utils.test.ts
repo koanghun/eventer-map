@@ -4,6 +4,7 @@ import {
     formatEventTimeRange,
     getDateFnsLocale,
     getSafeExternalUrl,
+    getSafeImageUrl,
     isValidEventTime,
 } from './utils';
 
@@ -146,6 +147,16 @@ describe('utils', () => {
             expect(getSafeExternalUrl(['javascript', 'alert(1)'].join(':'))).toBeNull();
             expect(getSafeExternalUrl('data:text/html,hi')).toBeNull();
             expect(getSafeExternalUrl('   ')).toBeNull();
+        });
+    });
+
+    describe('getSafeImageUrl', () => {
+        it('resolves same-origin paths and keeps absolute URL validation', () => {
+            expect(getSafeImageUrl('/artists/profiles/a.jpg')).toBe(`${window.location.origin}/artists/profiles/a.jpg`);
+            expect(getSafeImageUrl('https://cdn.example.com/a.jpg')).toBe('https://cdn.example.com/a.jpg');
+            expect(getSafeImageUrl(['javascript', 'alert(1)'].join(':'))).toBeNull();
+            expect(getSafeImageUrl('artists/profiles/a.jpg')).toBeNull();
+            expect(getSafeImageUrl(null)).toBeNull();
         });
     });
 });

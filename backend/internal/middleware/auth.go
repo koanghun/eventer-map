@@ -2,13 +2,11 @@ package middleware
 
 import (
 	"context"
-	"fmt"
 	"log"
 	"net/http"
 	"strings"
 
 	"eventer-map-backend/internal/service"
-	"github.com/golang-jwt/jwt/v5"
 	"github.com/google/uuid"
 )
 
@@ -27,31 +25,18 @@ func AuthMiddleware(next http.Handler) http.Handler {
 			return
 		}
 
-		parts := strings.Split(authHeader, " ")
-		if len(parts) != 2 || parts[0] != "Bearer" {
-			log.Printf("AuthMiddleware: invalid header format: %s", authHeader)
+		// Never log the header itself: it may carry a valid credential.
+		tokenString, ok := strings.CutPrefix(authHeader, "Bearer ")
+		if !ok || tokenString == "" || strings.Contains(tokenString, " ") {
+			log.Printf("AuthMiddleware: invalid authorization header format")
 			http.Error(w, "invalid authorization header format", http.StatusUnauthorized)
 			return
 		}
 
-		tokenString := parts[1]
-		token, err := jwt.Parse(tokenString, func(token *jwt.Token) (interface{}, error) {
-			if _, ok := token.Method.(*jwt.SigningMethodHMAC); !ok {
-				return nil, fmt.Errorf("unexpected signing method: %v", token.Header["alg"])
-			}
-			return service.GetJWTSecret(), nil
-		})
-
-		if err != nil || !token.Valid {
+		claims, err := service.ParseJWT(tokenString)
+		if err != nil {
 			log.Printf("AuthMiddleware: invalid token: %v", err)
 			http.Error(w, "invalid token", http.StatusUnauthorized)
-			return
-		}
-
-		claims, ok := token.Claims.(jwt.MapClaims)
-		if !ok {
-			log.Printf("AuthMiddleware: invalid token claims")
-			http.Error(w, "invalid token claims", http.StatusUnauthorized)
 			return
 		}
 

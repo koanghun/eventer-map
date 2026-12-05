@@ -146,6 +146,13 @@ else
     ok "JWT_SECRET configured (length: ${#JWT_SEC})"
   fi
 
+  ORIGIN_SEC="$(read_dotenv_var "$BACKEND_ENV" "ORIGIN_VERIFY_SECRET")"
+  if [[ ${#ORIGIN_SEC} -lt 32 ]]; then
+    fail "ORIGIN_VERIFY_SECRET is missing or shorter than 32 characters in backend/.env (openssl rand -hex 32)"
+  else
+    ok "ORIGIN_VERIFY_SECRET configured (length: ${#ORIGIN_SEC})"
+  fi
+
   COOKIE_SS="$(read_dotenv_var "$BACKEND_ENV" "COOKIE_SAMESITE")"
   if [[ -n "$COOKIE_SS" ]]; then
     ok "COOKIE_SAMESITE=${COOKIE_SS}"

@@ -13,6 +13,7 @@ func TestCORSAllowedOrigins(t *testing.T) {
 		{"configured origin in prod", "prod", "fn", "https://eventermap.com", "https://eventermap.com", "https://eventermap.com"},
 		{"localhost rejected in prod", "prod", "fn", "https://eventermap.com", "http://localhost:3000", ""},
 		{"unknown origin rejected", "prod", "fn", "https://eventermap.com", "https://evil.example", ""},
+		{"wildcard is not honored with credentials", "prod", "fn", "*", "https://evil.example", ""},
 		{"localhost allowed in local", "local", "", "", "http://localhost:3000", "http://localhost:3000"},
 		{"localhost rejected when ENV unset on Lambda", "", "fn", "", "http://localhost:3000", ""},
 	}

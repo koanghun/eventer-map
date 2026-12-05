@@ -12,6 +12,18 @@ export function normalizeVenueName(value: string): string {
 }
 
 /**
+ * Profile images are stored either as absolute URLs or as same-origin paths
+ * (/artists/profiles/...) served through CloudFront; resolve the latter against this origin.
+ */
+export function getSafeImageUrl(rawUrl?: string | null): string | null {
+  const trimmed = rawUrl?.trim();
+  if (trimmed?.startsWith('/') && !trimmed.startsWith('//')) {
+    return getSafeExternalUrl(new URL(trimmed, window.location.origin).toString());
+  }
+  return getSafeExternalUrl(rawUrl);
+}
+
+/**
  * Validate external URLs to allow only http/https protocols and block XSS schemes (e.g. javascript:, data:).
  */
 export function getSafeExternalUrl(rawUrl?: string | null): string | null {

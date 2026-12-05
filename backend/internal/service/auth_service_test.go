@@ -34,6 +34,12 @@ type fakeAuthRepo struct {
 	failNextCreate  bool
 	deletedTokens   []string
 	tokens          map[string]repository.VerificationToken
+	refreshTokens   map[uuid.UUID]fakeRefreshToken
+}
+
+type fakeRefreshToken struct {
+	userID uuid.UUID
+	usedAt time.Time
 }
 
 func newFakeAuthRepo() *fakeAuthRepo {
@@ -175,6 +181,27 @@ func (r lockOnRead) GetUserByEmail(ctx context.Context, email sql.NullString) (r
 		r.seed(locked)
 	}
 	return u, err
+}
+
+func (f *fakeAuthRepo) CreateRefreshToken(_ context.Context, arg repository.CreateRefreshTokenParams) error {
+	if f.refreshTokens == nil {
+		f.refreshTokens = make(map[uuid.UUID]fakeRefreshToken)
+	}
+	f.refreshTokens[arg.ID] = fakeRefreshToken{userID: arg.UserID}
+	return nil
+}
+
+// UseRefreshToken mirrors the SQL: the first use is recorded and kept.
+func (f *fakeAuthRepo) UseRefreshToken(_ context.Context, arg repository.UseRefreshTokenParams) (bool, error) {
+	rt, ok := f.refreshTokens[arg.ID]
+	if !ok || rt.userID != arg.UserID {
+		return false, sql.ErrNoRows
+	}
+	if rt.usedAt.IsZero() {
+		rt.usedAt = time.Now()
+		f.refreshTokens[arg.ID] = rt
+	}
+	return !rt.usedAt.Before(time.Now().Add(-time.Duration(arg.GraceSeconds) * time.Second)), nil
 }
 
 func (f *fakeAuthRepo) IncrementUserTokenVersion(_ context.Context, id uuid.UUID) error {
@@ -899,6 +926,104 @@ func TestRefreshTokenRevocation(t *testing.T) {
 			t.Fatalf("Refresh for deleted user = %v, want ErrInvalidRefreshToken", err)
 		}
 	})
+}
+
+func TestRefreshTokenRotation(t *testing.T) {
+	ctx := context.Background()
+	repo := newFakeAuthRepo()
+	user := repository.User{ID: uuid.New(), DisplayName: "rotation_user"}
+	repo.seed(user)
+	svc := NewAuthServiceWithXOAuth(repo, mailer.NewMockMailer(), nil, nil)
+
+	jtiOf := func(t *testing.T, token string) uuid.UUID {
+		t.Helper()
+		claims, err := ParseJWT(token)
+		if err != nil {
+			t.Fatal(err)
+		}
+		jti, err := uuid.Parse(claims["jti"].(string))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return jti
+	}
+
+	first, err := svc.IssueTokens(ctx, user.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rotated, err := svc.Refresh(ctx, first.RefreshToken)
+	if err != nil {
+		t.Fatalf("Refresh failed: %v", err)
+	}
+	if rotated.RefreshToken == first.RefreshToken || jtiOf(t, rotated.RefreshToken) == jtiOf(t, first.RefreshToken) {
+		t.Fatal("Refresh must issue a new refresh token")
+	}
+
+	t.Run("concurrent reuse within the grace window is accepted", func(t *testing.T) {
+		if _, err := svc.Refresh(ctx, first.RefreshToken); err != nil {
+			t.Fatalf("second Refresh within grace = %v, want nil", err)
+		}
+	})
+
+	t.Run("unknown jti is rejected", func(t *testing.T) {
+		delete(repo.refreshTokens, jtiOf(t, rotated.RefreshToken))
+		if _, err := svc.Refresh(ctx, rotated.RefreshToken); !errors.Is(err, ErrInvalidRefreshToken) {
+			t.Fatalf("Refresh with unknown jti = %v, want ErrInvalidRefreshToken", err)
+		}
+	})
+
+	t.Run("reuse after the grace window revokes every session", func(t *testing.T) {
+		current, err := svc.IssueTokens(ctx, user.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		other, err := svc.IssueTokens(ctx, user.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := svc.Refresh(ctx, current.RefreshToken); err != nil {
+			t.Fatal(err)
+		}
+		jti := jtiOf(t, current.RefreshToken)
+		rt := repo.refreshTokens[jti]
+		rt.usedAt = time.Now().Add(-time.Minute)
+		repo.refreshTokens[jti] = rt
+
+		before := repo.usersByID[user.ID].TokenVersion
+		if _, err := svc.Refresh(ctx, current.RefreshToken); !errors.Is(err, ErrInvalidRefreshToken) {
+			t.Fatalf("replayed Refresh = %v, want ErrInvalidRefreshToken", err)
+		}
+		if got := repo.usersByID[user.ID].TokenVersion; got != before+1 {
+			t.Fatalf("token version = %d, want %d", got, before+1)
+		}
+		if _, err := svc.Refresh(ctx, other.RefreshToken); !errors.Is(err, ErrInvalidRefreshToken) {
+			t.Fatalf("other session Refresh after reuse = %v, want ErrInvalidRefreshToken", err)
+		}
+	})
+}
+
+func TestParseJWTRejectsUnsafeTokens(t *testing.T) {
+	t.Setenv("JWT_SECRET", "parse-jwt-secret")
+	sign := func(method jwt.SigningMethod, claims jwt.MapClaims) string {
+		s, err := jwt.NewWithClaims(method, claims).SignedString(GetJWTSecret())
+		if err != nil {
+			t.Fatal(err)
+		}
+		return s
+	}
+	if _, err := ParseJWT(sign(jwt.SigningMethodHS256, jwt.MapClaims{"user_id": "u", "exp": time.Now().Add(time.Minute).Unix()})); err != nil {
+		t.Fatalf("valid token rejected: %v", err)
+	}
+	if _, err := ParseJWT(sign(jwt.SigningMethodHS256, jwt.MapClaims{"user_id": "u"})); err == nil {
+		t.Fatal("token without exp must be rejected")
+	}
+	if _, err := ParseJWT(sign(jwt.SigningMethodHS512, jwt.MapClaims{"user_id": "u", "exp": time.Now().Add(time.Minute).Unix()})); err == nil {
+		t.Fatal("non-HS256 token must be rejected")
+	}
+	if _, err := ParseJWT(sign(jwt.SigningMethodHS256, jwt.MapClaims{"user_id": "u", "exp": time.Now().Add(-time.Minute).Unix()})); err == nil {
+		t.Fatal("expired token must be rejected")
+	}
 }
 
 func TestCheckJWTSecret(t *testing.T) {

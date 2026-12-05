@@ -28,6 +28,17 @@ func TestExtractArtistProfileObjectKey(t *testing.T) {
 			wantOK:  true,
 		},
 		{
+			name:    "same-origin path from migration 000033",
+			url:     "/artists/profiles/abc-123.jpg",
+			wantKey: "artists/profiles/abc-123.jpg",
+			wantOK:  true,
+		},
+		{
+			name:   "protocol-relative URL ignored",
+			url:    "//other.example.com/artists/profiles/abc-123.png",
+			wantOK: false,
+		},
+		{
 			name:   "external URL ignored",
 			url:    "https://other.example.com/artists/profiles/abc-123.png",
 			wantOK: false,

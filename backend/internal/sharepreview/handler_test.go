@@ -113,3 +113,24 @@ func TestServeRedirects(t *testing.T) {
 		})
 	}
 }
+
+func TestAbsoluteImageURL(t *testing.T) {
+	t.Setenv("S3_PUBLIC_BASE_URL", "https://eventermap.com/")
+	cases := map[string]string{
+		"/artists/profiles/a.jpg":         "https://eventermap.com/artists/profiles/a.jpg",
+		"https://cdn.example.com/b.jpg":   "https://cdn.example.com/b.jpg",
+		"//evil.example/a.jpg":            "",
+		"javascript:alert(1)":             "",
+		"artists/profiles/no-leading.jpg": "",
+	}
+	for raw, want := range cases {
+		if got := absoluteImageURL(raw); got != want {
+			t.Errorf("absoluteImageURL(%q) = %q, want %q", raw, got, want)
+		}
+	}
+
+	t.Setenv("S3_PUBLIC_BASE_URL", "")
+	if got := absoluteImageURL("/artists/profiles/a.jpg"); got != "" {
+		t.Errorf("without a base URL, a path must not become og:image, got %q", got)
+	}
+}
