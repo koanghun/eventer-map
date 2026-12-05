@@ -207,6 +207,94 @@ func (q *Queries) GetVenue(ctx context.Context, id uuid.UUID) (Venue, error) {
 	return i, err
 }
 
+const listNearbyVenues = `-- name: ListNearbyVenues :many
+SELECT
+    n.id,
+    n.official_name,
+    n.address,
+    n.latitude,
+    n.longitude,
+    n.rating_sum,
+    n.rating_count,
+    n.status,
+    n.distance_meters::float8 AS distance_meters
+FROM (
+    SELECT
+        v.id, v.official_name, v.google_map_id, v.address, v.latitude, v.longitude, v.related_links, v.capacity, v.rating_sum, v.rating_count, v.status, v.author_id, v.created_at, v.updated_at, v.credit_score, v.credit_count, v.high_credit_since, v.low_credit_since, v.normalized_name,
+        2 * 6371008.8 * asin(sqrt(LEAST(1.0,
+            power(sin(radians(v.latitude - $1::float8) / 2), 2)
+            + cos(radians($1::float8)) * cos(radians(v.latitude))
+              * power(sin(radians(v.longitude - $2::float8) / 2), 2)
+        ))) AS distance_meters
+    FROM venues v
+    WHERE
+        v.status != 'REJECTED'
+        AND v.latitude BETWEEN $1::float8 - $3::float8 / 111000.0
+                           AND $1::float8 + $3::float8 / 111000.0
+) n
+WHERE n.distance_meters <= $3::float8
+ORDER BY n.distance_meters ASC, n.id ASC
+LIMIT $4
+`
+
+type ListNearbyVenuesParams struct {
+	Latitude     float64
+	Longitude    float64
+	RadiusMeters float64
+	Limit        int32
+}
+
+type ListNearbyVenuesRow struct {
+	ID             uuid.UUID
+	OfficialName   string
+	Address        string
+	Latitude       float64
+	Longitude      float64
+	RatingSum      float64
+	RatingCount    int32
+	Status         string
+	DistanceMeters float64
+}
+
+// Haversine distance; the latitude band prefilter keeps the scan cheap without an extension.
+func (q *Queries) ListNearbyVenues(ctx context.Context, arg ListNearbyVenuesParams) ([]ListNearbyVenuesRow, error) {
+	rows, err := q.db.QueryContext(ctx, listNearbyVenues,
+		arg.Latitude,
+		arg.Longitude,
+		arg.RadiusMeters,
+		arg.Limit,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListNearbyVenuesRow
+	for rows.Next() {
+		var i ListNearbyVenuesRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.OfficialName,
+			&i.Address,
+			&i.Latitude,
+			&i.Longitude,
+			&i.RatingSum,
+			&i.RatingCount,
+			&i.Status,
+			&i.DistanceMeters,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const lockVenueRegistration = `-- name: LockVenueRegistration :exec
 SELECT pg_advisory_xact_lock(hashtext($1::text))
 `

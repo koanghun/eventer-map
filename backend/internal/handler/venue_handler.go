@@ -3,6 +3,7 @@ package handler
 import (
 	"errors"
 	"log"
+	"math"
 	"net/http"
 	"strings"
 
@@ -161,6 +162,52 @@ func (s *Server) GetVenuesSearch(w http.ResponseWriter, r *http.Request, params 
 	}
 
 	RespondJSON(w, http.StatusOK, summaries)
+}
+
+// GetVenuesNearby implements the GET /venues/nearby endpoint
+func (s *Server) GetVenuesNearby(w http.ResponseWriter, r *http.Request, params GetVenuesNearbyParams) {
+	lat, lng := params.Latitude, params.Longitude
+	if math.IsNaN(lat) || math.IsNaN(lng) || lat < -90 || lat > 90 || lng < -180 || lng > 180 {
+		RespondError(w, http.StatusBadRequest, "latitude must be within [-90, 90] and longitude within [-180, 180]")
+		return
+	}
+	radius := service.DefaultNearbyVenueRadiusMeters
+	if params.RadiusMeters != nil {
+		radius = *params.RadiusMeters
+		if radius < 1 || radius > service.MaxNearbyVenueRadiusMeters {
+			RespondError(w, http.StatusBadRequest, "radiusMeters must be within [1, 1000]")
+			return
+		}
+	}
+	limit, _ := parseLimitOffset(params.Limit, nil, service.DefaultNearbyVenueLimit)
+
+	rows, err := s.services.Venue.ListNearbyVenues(r.Context(), lat, lng, radius, limit)
+	if err != nil {
+		log.Printf("[GetVenuesNearby] ListNearbyVenues error: %v", err)
+		RespondError(w, http.StatusInternalServerError, "Failed to list nearby venues")
+		return
+	}
+
+	venues := make([]NearbyVenue, 0, len(rows))
+	for _, row := range rows {
+		summary := mapVenueSummary(
+			row.ID, row.OfficialName, row.Address, row.Latitude, row.Longitude,
+			row.RatingSum, row.RatingCount, row.Status,
+		)
+		st := NearbyVenueStatus(*summary.Status)
+		venues = append(venues, NearbyVenue{
+			Id:             summary.Id,
+			OfficialName:   summary.OfficialName,
+			Address:        summary.Address,
+			Latitude:       summary.Latitude,
+			Longitude:      summary.Longitude,
+			Rating:         summary.Rating,
+			Status:         &st,
+			DistanceMeters: row.DistanceMeters,
+		})
+	}
+
+	RespondJSON(w, http.StatusOK, venues)
 }
 
 // GetVenuesVenueId implements the GET /venues/{venueId} endpoint

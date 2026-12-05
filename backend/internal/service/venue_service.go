@@ -15,6 +15,11 @@ import (
 const (
 	DefaultVenueSearchLimit int32 = 10
 	MaxVenueSearchLimit     int32 = 20
+
+	DefaultNearbyVenueRadiusMeters       = 100
+	MaxNearbyVenueRadiusMeters           = 1000
+	DefaultNearbyVenueLimit        int32 = 5
+	MaxNearbyVenueLimit            int32 = 20
 )
 
 var (
@@ -82,6 +87,23 @@ func (s *VenueService) SearchVenues(ctx context.Context, query string, limit int
 	return s.repo.SearchVenues(ctx, repository.SearchVenuesParams{
 		Query: strings.TrimSpace(query),
 		Limit: limit,
+	})
+}
+
+// ListNearbyVenues returns non-rejected venues within radiusMeters of the point, nearest first.
+// Callers validate the coordinates and radius; limit <= 0 means the default and is capped.
+func (s *VenueService) ListNearbyVenues(ctx context.Context, lat, lng float64, radiusMeters int, limit int32) ([]repository.ListNearbyVenuesRow, error) {
+	if limit <= 0 {
+		limit = DefaultNearbyVenueLimit
+	} else if limit > MaxNearbyVenueLimit {
+		limit = MaxNearbyVenueLimit
+	}
+
+	return s.repo.ListNearbyVenues(ctx, repository.ListNearbyVenuesParams{
+		Latitude:     lat,
+		Longitude:    lng,
+		RadiusMeters: float64(radiusMeters),
+		Limit:        limit,
 	})
 }
 

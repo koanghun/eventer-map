@@ -90,3 +90,33 @@ RETURNING *;
 -- name: DeleteVenue :exec
 DELETE FROM venues
 WHERE id = $1;
+
+-- name: ListNearbyVenues :many
+-- Haversine distance; the latitude band prefilter keeps the scan cheap without an extension.
+SELECT
+    n.id,
+    n.official_name,
+    n.address,
+    n.latitude,
+    n.longitude,
+    n.rating_sum,
+    n.rating_count,
+    n.status,
+    n.distance_meters::float8 AS distance_meters
+FROM (
+    SELECT
+        v.*,
+        2 * 6371008.8 * asin(sqrt(LEAST(1.0,
+            power(sin(radians(v.latitude - sqlc.arg('latitude')::float8) / 2), 2)
+            + cos(radians(sqlc.arg('latitude')::float8)) * cos(radians(v.latitude))
+              * power(sin(radians(v.longitude - sqlc.arg('longitude')::float8) / 2), 2)
+        ))) AS distance_meters
+    FROM venues v
+    WHERE
+        v.status != 'REJECTED'
+        AND v.latitude BETWEEN sqlc.arg('latitude')::float8 - sqlc.arg('radius_meters')::float8 / 111000.0
+                           AND sqlc.arg('latitude')::float8 + sqlc.arg('radius_meters')::float8 / 111000.0
+) n
+WHERE n.distance_meters <= sqlc.arg('radius_meters')::float8
+ORDER BY n.distance_meters ASC, n.id ASC
+LIMIT sqlc.arg('limit');
