@@ -59,13 +59,13 @@ func TestPostEventsEventIdUltraOrange(t *testing.T) {
 						"related_links", "rating_sum", "rating_count", "status", "author_id",
 						"created_at", "updated_at", "credit_score", "credit_count",
 						"high_credit_since", "low_credit_since", "ultra_orange_count", "ultra_orange_expires_at",
-						"event_type",
+						"event_type", "category",
 					},
 					data: [][]driver.Value{{
 						args[0].Value, "Show", nil, nil, end.Add(-2 * time.Hour), end,
 						"{}", float64(0), int64(0), status, nil,
 						now, now, int64(0), int64(0), nil, nil, int64(0), nil,
-						"SINGLE",
+						"SINGLE", "OTHER",
 					}},
 				}, nil
 			case strings.Contains(query, "UPDATE events"):

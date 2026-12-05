@@ -1,4 +1,5 @@
 import { useTranslation } from 'react-i18next';
+import EventCategoryBadge from './EventCategoryBadge';
 import { useAuth } from '../../context/AuthContext';
 import { useEventStore } from '../../store/useEventStore';
 import { Button } from '../ui/button';
@@ -76,6 +77,7 @@ function EventList({ events, loading, emptyTitle, emptyDescription, onEventEdit,
                             >
                                 <div className="flex justify-between items-start gap-4 mb-2 min-w-0">
                                     <h4 className={`font-bold leading-tight min-w-0 flex-1 break-words ${isSelected ? 'text-primary' : 'text-foreground group-hover:text-primary transition-colors'}`}>
+                                        <EventCategoryBadge category={event.category} className="mr-1.5 align-middle" />
                                         {event.title}
                                     </h4>
 

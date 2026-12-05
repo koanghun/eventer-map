@@ -117,6 +117,9 @@ if(eventInput.date !== undefined) {
 if(eventInput.eventType !== undefined) {
  formData.append('eventType', eventInput.eventType)
  }
+if(eventInput.category !== undefined) {
+ formData.append('category', eventInput.category)
+ }
 if(eventInput.endDate !== undefined) {
  formData.append('endDate', eventInput.endDate)
  }
@@ -263,6 +266,9 @@ if(eventInput.date !== undefined) {
  }
 if(eventInput.eventType !== undefined) {
  formData.append('eventType', eventInput.eventType)
+ }
+if(eventInput.category !== undefined) {
+ formData.append('category', eventInput.category)
  }
 if(eventInput.endDate !== undefined) {
  formData.append('endDate', eventInput.endDate)

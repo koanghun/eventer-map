@@ -540,3 +540,53 @@ func TestUpdateEventRejectsEventTypeChange(t *testing.T) {
 		t.Fatal("event must not be updated when eventType changes")
 	}
 }
+
+func TestListEventsPassesCategoriesToEveryQuery(t *testing.T) {
+	ctx := context.Background()
+	categories := []string{"LIVE", "EXHIBITION"}
+	userID := uuid.New()
+	artistID := uuid.New()
+	venueID := uuid.New()
+	attending := int32(2)
+
+	repo := &fakeEventListRepo{}
+	svc := newEventServiceWithListRepo(repo)
+	filters := []ListEventsFilter{
+		{Categories: categories},
+		{Categories: categories, ArtistID: &artistID},
+		{Categories: categories, VenueID: &venueID},
+		{Categories: categories, UserID: &userID, ActionStatus: &attending},
+		{Categories: categories, UserID: &userID, FollowingArtists: true},
+	}
+	for _, f := range filters {
+		if _, _, err := svc.ListEvents(ctx, f); err != nil {
+			t.Fatalf("ListEvents(%+v): %v", f, err)
+		}
+	}
+
+	got := [][]string{
+		repo.listEventsCalls[0].Categories,
+		repo.listEventsByArtistCalls[0].Categories,
+		repo.listEventsByVenueCalls[0].Categories,
+		repo.listMyActionEventsCalls[0].Categories,
+		repo.listFollowingArtistEventCalls[0].Categories,
+	}
+	for i, c := range got {
+		if len(c) != 2 || c[0] != "LIVE" || c[1] != "EXHIBITION" {
+			t.Fatalf("query %d: categories = %v", i, c)
+		}
+	}
+}
+
+func TestIsValidEventCategory(t *testing.T) {
+	for _, c := range []string{"LIVE", "EXHIBITION", "POPUP_STORE", "FAN_MEETING", "TALK_SHOW", "FESTIVAL", "READING", "MUSICAL", "PLAY", "OTHER"} {
+		if !IsValidEventCategory(c) {
+			t.Fatalf("%s should be valid", c)
+		}
+	}
+	for _, c := range []string{"", "live", "GAME"} {
+		if IsValidEventCategory(c) {
+			t.Fatalf("%q should be invalid", c)
+		}
+	}
+}

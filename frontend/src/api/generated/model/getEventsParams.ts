@@ -4,6 +4,7 @@
  * Eventer Map API
  * OpenAPI spec version: 1.0.0
  */
+import type { EventCategory } from './eventCategory';
 import type { GetEventsTimeRange } from './getEventsTimeRange';
 import type { GetEventsStatus } from './getEventsStatus';
 import type { GetEventsMyAction } from './getEventsMyAction';
@@ -33,6 +34,10 @@ startDate?: string;
  * 조회 종료일 (YYYY-MM-DD)
  */
 endDate?: string;
+/**
+ * 카테고리 필터 (여러 개 지정 시 OR, 예: category=LIVE&category=EXHIBITION)
+ */
+category?: EventCategory[];
 artistId?: string;
 venueId?: string;
 timeRange?: GetEventsTimeRange;

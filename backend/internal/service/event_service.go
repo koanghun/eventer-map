@@ -53,6 +53,7 @@ type ListEventsFilter struct {
 	VenueID          *uuid.UUID
 	ArtistID         *uuid.UUID
 	Status           *string
+	Categories       []string
 	UserID           *uuid.UUID
 	ActionStatus     *int32
 	FollowingArtists bool
@@ -78,6 +79,8 @@ type CreateEventInput struct {
 	RelatedLinks []string
 	AuthorID     uuid.UUID
 	EventType    string
+	// Category 가 비어 있으면 등록 시 OTHER, 수정 시 기존 값을 유지합니다.
+	Category string
 }
 
 const (
@@ -86,6 +89,18 @@ const (
 )
 
 var ErrEventTypeImmutable = errors.New("eventType cannot be changed after creation")
+
+const EventCategoryOther = "OTHER"
+
+var eventCategories = map[string]struct{}{
+	"LIVE": {}, "EXHIBITION": {}, "POPUP_STORE": {}, "FAN_MEETING": {}, "TALK_SHOW": {},
+	"FESTIVAL": {}, "READING": {}, "MUSICAL": {}, "PLAY": {}, EventCategoryOther: {},
+}
+
+func IsValidEventCategory(c string) bool {
+	_, ok := eventCategories[c]
+	return ok
+}
 
 func normalizeEventType(t string) string {
 	if t == EventTypePeriod {
@@ -125,6 +140,7 @@ type commonEventListFilter struct {
 	VenueID       uuid.NullUUID
 	ArtistID      uuid.NullUUID
 	Status        sql.NullString
+	Categories    []string
 	QueryLimit    int32
 }
 
@@ -178,6 +194,7 @@ func buildCommonEventListFilter(filter ListEventsFilter, queryLimit int32) commo
 		MaxLat:     maxLat,
 		MinLng:     minLng,
 		MaxLng:     maxLng,
+		Categories: filter.Categories,
 		QueryLimit: queryLimit,
 	}
 	if filter.StartTimeFrom != nil {
@@ -248,6 +265,7 @@ func (s *EventService) ListEvents(ctx context.Context, filter ListEventsFilter) 
 			StartTimeTo:   common.StartTimeTo,
 			VenueID:       common.VenueID,
 			Status:        common.Status,
+			Categories:    common.Categories,
 			Limit:         common.QueryLimit,
 		})
 		if err != nil {
@@ -278,6 +296,7 @@ func (s *EventService) ListEvents(ctx context.Context, filter ListEventsFilter) 
 			VenueID:       common.VenueID,
 			ArtistID:      common.ArtistID,
 			Status:        common.Status,
+			Categories:    common.Categories,
 			Limit:         common.QueryLimit,
 		})
 		if err != nil {
@@ -300,6 +319,7 @@ func (s *EventService) ListEvents(ctx context.Context, filter ListEventsFilter) 
 			StartTimeTo:   common.StartTimeTo,
 			VenueID:       common.VenueID,
 			Status:        common.Status,
+			Categories:    common.Categories,
 			Limit:         common.QueryLimit,
 		})
 		if err != nil {
@@ -321,6 +341,7 @@ func (s *EventService) ListEvents(ctx context.Context, filter ListEventsFilter) 
 			StartTimeFrom: common.StartTimeFrom,
 			StartTimeTo:   common.StartTimeTo,
 			Status:        common.Status,
+			Categories:    common.Categories,
 			Limit:         common.QueryLimit,
 		})
 		if err != nil {
@@ -343,6 +364,7 @@ func (s *EventService) ListEvents(ctx context.Context, filter ListEventsFilter) 
 			VenueID:       common.VenueID,
 			ArtistID:      common.ArtistID,
 			Status:        common.Status,
+			Categories:    common.Categories,
 			Limit:         common.QueryLimit,
 		})
 		if err != nil {
@@ -474,6 +496,10 @@ func (s *EventService) CreateEvent(ctx context.Context, input CreateEventInput) 
 		Status:       status,
 		AuthorID:     uuid.NullUUID{UUID: input.AuthorID, Valid: input.AuthorID != uuid.Nil},
 		EventType:    normalizeEventType(input.EventType),
+		Category:     EventCategoryOther,
+	}
+	if IsValidEventCategory(input.Category) {
+		params.Category = input.Category
 	}
 
 	if input.OpeningTime != nil {
@@ -539,6 +565,7 @@ func (s *EventService) UpdateEvent(ctx context.Context, eventID uuid.UUID, input
 		StartTime:        sql.NullTime{Time: input.StartTime, Valid: true},
 		EndTime:          sql.NullTime{Time: input.EndTime, Valid: true},
 		RelatedLinks:     relatedLinks,
+		Category:         sql.NullString{String: input.Category, Valid: IsValidEventCategory(input.Category)},
 	}
 
 	if input.OpeningTime != nil {

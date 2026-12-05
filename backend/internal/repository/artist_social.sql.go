@@ -150,6 +150,7 @@ SELECT
     e.start_time,
     e.end_time,
     e.event_type,
+    e.category,
     e.created_at,
     e.rating_sum,
     e.rating_count,
@@ -196,6 +197,7 @@ type ListFollowingArtistEventsRow struct {
 	StartTime                time.Time
 	EndTime                  time.Time
 	EventType                string
+	Category                 string
 	CreatedAt                time.Time
 	RatingSum                float64
 	RatingCount              int32
@@ -230,6 +232,7 @@ func (q *Queries) ListFollowingArtistEvents(ctx context.Context, arg ListFollowi
 			&i.StartTime,
 			&i.EndTime,
 			&i.EventType,
+			&i.Category,
 			&i.CreatedAt,
 			&i.RatingSum,
 			&i.RatingCount,

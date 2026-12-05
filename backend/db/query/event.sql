@@ -1,6 +1,6 @@
 -- name: CreateEvent :one
-INSERT INTO events (title, venue_id, opening_time, start_time, end_time, related_links, status, author_id, event_type)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+INSERT INTO events (title, venue_id, opening_time, start_time, end_time, related_links, status, author_id, event_type, category)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
 RETURNING *;
 
 -- name: GetEvent :one
@@ -81,6 +81,7 @@ WITH ranked_events AS (
         e.start_time,
         e.end_time,
         e.event_type,
+        e.category,
         e.rating_sum,
         e.rating_count,
         (SELECT COUNT(*)::int FROM event_user_actions eua WHERE eua.event_id = e.id AND eua.status = 2)::int AS attendee_count,
@@ -108,6 +109,11 @@ WITH ranked_events AS (
             WHERE ea.event_id = e.id AND ea.artist_id = sqlc.narg('artist_id')
         ))
         AND (sqlc.narg('status')::varchar IS NULL OR e.status = sqlc.narg('status'))
+        AND (
+            sqlc.narg('categories')::varchar[] IS NULL
+            OR cardinality(sqlc.narg('categories')::varchar[]) = 0
+            OR e.category = ANY(sqlc.narg('categories')::varchar[])
+        )
     ORDER BY active_ultra_orange_count DESC, attendee_count DESC, e.start_time ASC, e.id ASC
     LIMIT sqlc.arg('limit')
 )
@@ -121,6 +127,7 @@ SELECT
     re.start_time,
     re.end_time,
     re.event_type,
+    re.category,
     re.rating_sum,
     re.rating_count,
     re.attendee_count,
@@ -149,7 +156,7 @@ ORDER BY re.active_ultra_orange_count DESC, re.attendee_count DESC, re.start_tim
 -- name: ListEventsByArtist :many
 -- MATERIALIZED: 인라인되면 플래너가 idx_events_start_time 순서로 과거 이벤트 전체를 훑는 계획을 고를 수 있다
 WITH artist_events AS MATERIALIZED (
-    SELECT e.id, e.title, e.venue_id, e.start_time, e.end_time, e.event_type, e.rating_sum, e.rating_count, e.status, e.ultra_orange_count, e.ultra_orange_expires_at
+    SELECT e.id, e.title, e.venue_id, e.start_time, e.end_time, e.event_type, e.category, e.rating_sum, e.rating_count, e.status, e.ultra_orange_count, e.ultra_orange_expires_at
     FROM event_artists fa
     JOIN events e ON e.id = fa.event_id
     WHERE
@@ -164,6 +171,11 @@ WITH artist_events AS MATERIALIZED (
         )
         AND (sqlc.narg('venue_id')::uuid IS NULL OR e.venue_id = sqlc.narg('venue_id'))
         AND (sqlc.narg('status')::varchar IS NULL OR e.status = sqlc.narg('status'))
+        AND (
+            sqlc.narg('categories')::varchar[] IS NULL
+            OR cardinality(sqlc.narg('categories')::varchar[]) = 0
+            OR e.category = ANY(sqlc.narg('categories')::varchar[])
+        )
 ),
 ranked_events AS (
     SELECT
@@ -176,6 +188,7 @@ ranked_events AS (
         ae.start_time,
         ae.end_time,
         ae.event_type,
+        ae.category,
         ae.rating_sum,
         ae.rating_count,
         (SELECT COUNT(*)::int FROM event_user_actions eua WHERE eua.event_id = ae.id AND eua.status = 2)::int AS attendee_count,
@@ -202,6 +215,7 @@ SELECT
     re.start_time,
     re.end_time,
     re.event_type,
+    re.category,
     re.rating_sum,
     re.rating_count,
     re.attendee_count,
@@ -239,6 +253,7 @@ WITH ranked_events AS (
         e.start_time,
         e.end_time,
         e.event_type,
+        e.category,
         e.rating_sum,
         e.rating_count,
         (SELECT COUNT(*)::int FROM event_user_actions eua WHERE eua.event_id = e.id AND eua.status = 2)::int AS attendee_count,
@@ -262,6 +277,11 @@ WITH ranked_events AS (
             OR (e.ultra_orange_expires_at > NOW() AND e.end_time >= NOW())
         )
         AND (sqlc.narg('status')::varchar IS NULL OR e.status = sqlc.narg('status'))
+        AND (
+            sqlc.narg('categories')::varchar[] IS NULL
+            OR cardinality(sqlc.narg('categories')::varchar[]) = 0
+            OR e.category = ANY(sqlc.narg('categories')::varchar[])
+        )
     ORDER BY active_ultra_orange_count DESC, e.start_time ASC, e.id ASC
     LIMIT sqlc.arg('limit')
 )
@@ -275,6 +295,7 @@ SELECT
     re.start_time,
     re.end_time,
     re.event_type,
+    re.category,
     re.rating_sum,
     re.rating_count,
     re.attendee_count,
@@ -312,6 +333,7 @@ WITH ranked_events AS (
         e.start_time,
         e.end_time,
         e.event_type,
+        e.category,
         e.rating_sum,
         e.rating_count,
         (SELECT COUNT(*)::int FROM event_user_actions eua2 WHERE eua2.event_id = e.id AND eua2.status = 2)::int AS attendee_count,
@@ -336,6 +358,11 @@ WITH ranked_events AS (
             WHERE ea.event_id = e.id AND ea.artist_id = sqlc.narg('artist_id')
         ))
         AND (sqlc.narg('status')::varchar IS NULL OR e.status = sqlc.narg('status'))
+        AND (
+            sqlc.narg('categories')::varchar[] IS NULL
+            OR cardinality(sqlc.narg('categories')::varchar[]) = 0
+            OR e.category = ANY(sqlc.narg('categories')::varchar[])
+        )
     ORDER BY e.start_time DESC, e.id ASC
     LIMIT sqlc.arg('limit')
 )
@@ -349,6 +376,7 @@ SELECT
     re.start_time,
     re.end_time,
     re.event_type,
+    re.category,
     re.rating_sum,
     re.rating_count,
     re.attendee_count,
@@ -402,6 +430,7 @@ ranked_events AS (
         e.start_time,
         e.end_time,
         e.event_type,
+        e.category,
         e.rating_sum,
         e.rating_count,
         (SELECT COUNT(*)::int FROM event_user_actions eua WHERE eua.event_id = e.id AND eua.status = 2)::int AS attendee_count,
@@ -420,6 +449,11 @@ ranked_events AS (
         AND (sqlc.narg('start_time_to')::timestamptz IS NULL OR e.start_time <= sqlc.narg('start_time_to'))
         AND (sqlc.narg('venue_id')::uuid IS NULL OR e.venue_id = sqlc.narg('venue_id'))
         AND (sqlc.narg('status')::varchar IS NULL OR e.status = sqlc.narg('status'))
+        AND (
+            sqlc.narg('categories')::varchar[] IS NULL
+            OR cardinality(sqlc.narg('categories')::varchar[]) = 0
+            OR e.category = ANY(sqlc.narg('categories')::varchar[])
+        )
     ORDER BY e.start_time ASC, e.id ASC
     LIMIT sqlc.arg('limit')
 )
@@ -433,6 +467,7 @@ SELECT
     re.start_time,
     re.end_time,
     re.event_type,
+    re.category,
     re.rating_sum,
     re.rating_count,
     re.attendee_count,
@@ -466,6 +501,7 @@ SET title = COALESCE(sqlc.narg('title'), title),
     start_time = COALESCE(sqlc.narg('start_time'), start_time),
     end_time = COALESCE(sqlc.narg('end_time'), end_time),
     related_links = COALESCE(sqlc.narg('related_links'), related_links),
+    category = COALESCE(sqlc.narg('category'), category),
     status = COALESCE(sqlc.narg('status'), status),
     updated_at = NOW()
 WHERE id = sqlc.arg('id')

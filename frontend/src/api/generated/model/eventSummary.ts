@@ -4,6 +4,7 @@
  * Eventer Map API
  * OpenAPI spec version: 1.0.0
  */
+import type { EventCategory } from './eventCategory';
 import type { EventType } from './eventType';
 import type { EventSummaryMyCreditScore } from './eventSummaryMyCreditScore';
 import type { EventSummaryStatus } from './eventSummaryStatus';
@@ -13,6 +14,7 @@ export interface EventSummary {
   attendeeCount?: number;
   /** @nullable */
   authorId?: string | null;
+  category?: EventCategory;
   creditCount?: number;
   creditScore?: number;
   /** 개최일 (YYYY-MM-DD) */

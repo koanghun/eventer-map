@@ -5,6 +5,7 @@
  * OpenAPI spec version: 1.0.0
  */
 import type { ArtistSummary } from './artistSummary';
+import type { EventCategory } from './eventCategory';
 import type { EventType } from './eventType';
 import type { EventMyCreditScore } from './eventMyCreditScore';
 import type { EventStatus } from './eventStatus';
@@ -16,6 +17,7 @@ export interface Event {
   attendeeCount?: number;
   /** @nullable */
   authorId?: string | null;
+  category?: EventCategory;
   creditCount?: number;
   creditScore?: number;
   /** 개최일 (YYYY-MM-DD) */

@@ -12,14 +12,17 @@ jest.mock('../ui/calendar', () => ({
     Calendar: () => <div data-testid="mock-calendar" />,
 }));
 
+let mockUser: { id: string; role: 'ADMIN' | 'USER' } = { id: 'admin-1', role: 'ADMIN' };
+
 jest.mock('../../context/AuthContext', () => ({
     useAuth: () => ({
         isAuthenticated: true,
-        user: { id: 'admin-1', role: 'ADMIN' },
+        user: mockUser,
     }),
 }));
 
 const mockCreateEvent = jest.fn();
+const mockCreateModRequest = jest.fn();
 
 let mockEventDetailResponse: { data: Event | undefined; isFetching: boolean } = {
     data: undefined,
@@ -35,7 +38,7 @@ jest.mock('../../api/generated/events/events', () => ({
 
 jest.mock('../../api/generated/modification-requests/modification-requests', () => ({
     ...jest.requireActual('../../api/generated/modification-requests/modification-requests'),
-    useCreateModificationRequest: () => ({ mutateAsync: jest.fn(), isPending: false }),
+    useCreateModificationRequest: () => ({ mutateAsync: mockCreateModRequest, isPending: false }),
 }));
 
 let mockVenueSearchResponse: {
@@ -79,6 +82,7 @@ describe('EventFormPane', () => {
     beforeEach(async () => {
         jest.clearAllMocks();
         sessionStorage.clear();
+        mockUser = { id: 'admin-1', role: 'ADMIN' };
         mockEventDetailResponse = { data: undefined, isFetching: false };
         mockVenueSearchResponse = {
             data: [],
@@ -222,6 +226,87 @@ describe('EventFormPane', () => {
         expect(payload.openingTime).toBeUndefined();
         expect(payload.startTime).toBe(new Date('2026-12-01T11:00:00').toISOString());
         expect(payload.endTime).toBe(new Date('2026-12-25T20:00:00').toISOString());
+    });
+
+    it('submits the selected category and restores it from the draft', async () => {
+        mockCreateEvent.mockResolvedValue({});
+        sessionStorage.setItem(
+            EVENT_FORM_DRAFT_KEY,
+            JSON.stringify({
+                title: 'Live',
+                eventType: 'SINGLE',
+                category: 'FAN_MEETING',
+                date: '2026-12-01',
+                venueId: 'v-1',
+                venueQuery: 'Shibuya',
+                selectedVenue: { id: 'v-1', officialName: 'Shibuya' },
+                selectedArtists: [],
+                links: [''],
+            })
+        );
+
+        renderPane({ editingEvent: null });
+        expect(screen.getByRole('radio', { name: '팬미팅' })).toHaveAttribute('aria-checked', 'true');
+
+        fireEvent.click(screen.getByRole('radio', { name: '뮤지컬' }));
+        fireEvent.click(screen.getByRole('button', { name: i18n.t('buttons.register') }));
+
+        await waitFor(() => expect(mockCreateEvent).toHaveBeenCalledTimes(1));
+        expect(mockCreateEvent.mock.calls[0][0].data).toMatchObject({ category: 'MUSICAL' });
+    });
+
+    it('defaults to OTHER for new events and loads the category in edit mode', () => {
+        const { unmount } = renderPane({ editingEvent: null });
+        expect(screen.getByRole('radio', { name: '기타' })).toHaveAttribute('aria-checked', 'true');
+        unmount();
+
+        renderPane({
+            editingEvent: { id: 'e-1', title: 'Show', category: 'PLAY', date: '2026-12-01', status: 'PENDING' } as EventSummary,
+        });
+        expect(screen.getByRole('radio', { name: '연극' })).toHaveAttribute('aria-checked', 'true');
+    });
+
+    describe('modification request for an approved event', () => {
+        const approvedEvent: Event = {
+            id: 'evt-approved',
+            title: 'Official Show',
+            category: 'MUSICAL',
+            date: '2026-12-01',
+            venue: { id: 'v-1', officialName: 'Tokyo Dome' },
+            artists: [],
+            relatedLinks: [],
+            status: 'APPROVED',
+        };
+
+        beforeEach(() => {
+            mockUser = { id: 'user-1', role: 'USER' };
+            mockCreateModRequest.mockResolvedValue({});
+            mockEventDetailResponse = { data: approvedEvent, isFetching: false };
+        });
+
+        it('proposes only the category when just the category changes', async () => {
+            renderPane({ editingEvent: { id: approvedEvent.id, title: approvedEvent.title, status: 'APPROVED' } as EventSummary });
+
+            fireEvent.click(screen.getByRole('radio', { name: '라이브' }));
+            fireEvent.click(screen.getByRole('button', { name: i18n.t('modRequest.submitButton') }));
+
+            await waitFor(() => expect(mockCreateModRequest).toHaveBeenCalledTimes(1));
+            expect(mockCreateModRequest.mock.calls[0][0].data).toEqual({
+                entityType: 'EVENT',
+                entityId: approvedEvent.id,
+                proposedData: { category: 'LIVE' },
+            });
+        });
+
+        it('omits the category when it is unchanged', async () => {
+            renderPane({ editingEvent: { id: approvedEvent.id, title: approvedEvent.title, status: 'APPROVED' } as EventSummary });
+
+            fireEvent.change(screen.getByDisplayValue('Official Show'), { target: { value: 'Renamed Show' } });
+            fireEvent.click(screen.getByRole('button', { name: i18n.t('modRequest.submitButton') }));
+
+            await waitFor(() => expect(mockCreateModRequest).toHaveBeenCalledTimes(1));
+            expect(mockCreateModRequest.mock.calls[0][0].data.proposedData).toEqual({ title: 'Renamed Show' });
+        });
     });
 
     it('disables the event type toggle in edit mode', () => {

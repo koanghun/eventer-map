@@ -55,6 +55,7 @@ SELECT
     e.start_time,
     e.end_time,
     e.event_type,
+    e.category,
     e.created_at,
     e.rating_sum,
     e.rating_count,

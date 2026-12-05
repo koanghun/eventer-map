@@ -321,6 +321,10 @@
         },
         "entitySearch": {
             "hasMoreHint": "가까운 일정 {{count}}건까지 표시됩니다. 날짜 필터로 기간을 좁히면 이후 일정도 볼 수 있습니다."
+        },
+        "category": {
+            "label": "카테고리",
+            "all": "전체"
         }
     },
     "footer": {
@@ -403,6 +407,7 @@
             "eventType": "이벤트 종류",
             "eventTypeSingle": "단일 (라이브 등)",
             "eventTypePeriod": "기간 (전시회·팝업 스토어 등)",
+            "category": "카테고리",
             "startDate": "시작일",
             "endDate": "종료일",
             "openTime": "개점 시간",
@@ -424,7 +429,19 @@
             "disabledDescription": "이벤트를 등록한 후에 스레드를 작성할 수 있습니다."
         },
         "periodInvalidRange": "종료일은 시작일 이후여야 합니다.",
-        "periodInvalidHours": "폐점 시간은 개점 시간보다 늦어야 합니다."
+        "periodInvalidHours": "폐점 시간은 개점 시간보다 늦어야 합니다.",
+        "categories": {
+            "LIVE": "라이브",
+            "EXHIBITION": "전시회",
+            "POPUP_STORE": "팝업 스토어",
+            "FAN_MEETING": "팬미팅",
+            "TALK_SHOW": "토크쇼",
+            "FESTIVAL": "페스티벌",
+            "READING": "낭독회",
+            "MUSICAL": "뮤지컬",
+            "PLAY": "연극",
+            "OTHER": "기타"
+        }
     },
     "artistForm": {
         "title": "신규 출연자 등록",

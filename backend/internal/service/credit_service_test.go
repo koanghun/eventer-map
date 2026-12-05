@@ -688,3 +688,38 @@ func TestCreditServiceAdminMovesPeriodEventSchedule(t *testing.T) {
 		t.Fatalf("end = %v", gotEnd)
 	}
 }
+
+func TestSplitProposedDataFieldsEventCategory(t *testing.T) {
+	items := splitProposedDataFields("EVENT", map[string]interface{}{"category": "MUSICAL"})
+	if len(items) != 1 || items[0]["category"] != "MUSICAL" {
+		t.Fatalf("expected category item, got %v", items)
+	}
+	if items := splitProposedDataFields("EVENT", map[string]interface{}{"category": "GAME"}); len(items) != 0 {
+		t.Fatalf("expected unknown category to be dropped, got %v", items)
+	}
+}
+
+func TestApplyEventModificationCategory(t *testing.T) {
+	eventID := uuid.New()
+	start := time.Date(2026, 12, 1, 10, 0, 0, 0, time.UTC)
+	var category interface{}
+	db := sql.OpenDB(&stubConnector{
+		queryFn: func(query string, args []driver.NamedValue) (driver.Rows, error) {
+			if strings.Contains(query, "UPDATE events") {
+				category = args[7].Value
+			}
+			if strings.Contains(query, "FROM events") || strings.Contains(query, "UPDATE events") {
+				return typedEventStubRows(eventID, EventTypeSingle, start, start.Add(2*time.Hour), "APPROVED"), nil
+			}
+			return &stubRows{}, nil
+		},
+	})
+	defer db.Close()
+
+	if err := applyEventModification(context.Background(), repository.New(db), eventID, map[string]interface{}{"category": "LIVE"}); err != nil {
+		t.Fatalf("applyEventModification: %v", err)
+	}
+	if category != "LIVE" {
+		t.Fatalf("category arg = %#v, want LIVE", category)
+	}
+}

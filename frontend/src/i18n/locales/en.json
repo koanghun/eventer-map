@@ -322,6 +322,10 @@
         },
         "entitySearch": {
             "hasMoreHint": "Showing the {{count}} nearest upcoming events. Narrow the range with the date picker to see later ones."
+        },
+        "category": {
+            "label": "Category",
+            "all": "All"
         }
     },
     "footer": {
@@ -404,6 +408,7 @@
             "eventType": "Event Type",
             "eventTypeSingle": "Single (Live, etc.)",
             "eventTypePeriod": "Period (Exhibition, Pop-up, etc.)",
+            "category": "Category",
             "startDate": "Start Date",
             "endDate": "End Date",
             "openTime": "Opening Time",
@@ -425,7 +430,19 @@
             "disabledDescription": "You can write threads after registering the event."
         },
         "periodInvalidRange": "End date must be on or after the start date.",
-        "periodInvalidHours": "Closing time must be after opening time."
+        "periodInvalidHours": "Closing time must be after opening time.",
+        "categories": {
+            "LIVE": "Live",
+            "EXHIBITION": "Exhibition",
+            "POPUP_STORE": "Pop-up Store",
+            "FAN_MEETING": "Fan Meeting",
+            "TALK_SHOW": "Talk Show",
+            "FESTIVAL": "Festival",
+            "READING": "Reading",
+            "MUSICAL": "Musical",
+            "PLAY": "Play",
+            "OTHER": "Other"
+        }
     },
     "artistForm": {
         "title": "Register New Performer",
