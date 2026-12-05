@@ -17,7 +17,8 @@ export function normalizeVenueName(value: string): string {
  */
 export function getSafeImageUrl(rawUrl?: string | null): string | null {
   const trimmed = rawUrl?.trim();
-  if (trimmed?.startsWith('/') && !trimmed.startsWith('//')) {
+  // "//host" and "/\host" are protocol-relative to browsers, not same-origin paths.
+  if (trimmed?.startsWith('/') && !/^\/[/\\]/.test(trimmed)) {
     return getSafeExternalUrl(new URL(trimmed, window.location.origin).toString());
   }
   return getSafeExternalUrl(rawUrl);

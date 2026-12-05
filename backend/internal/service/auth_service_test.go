@@ -35,6 +35,34 @@ type fakeAuthRepo struct {
 	deletedTokens   []string
 	tokens          map[string]repository.VerificationToken
 	refreshTokens   map[uuid.UUID]fakeRefreshToken
+	createRTErr     error
+}
+
+// fakeTxQuerier routes the refresh-token queries Refresh runs inside InTx to the fake repo.
+type fakeTxQuerier struct {
+	repository.Querier
+	f *fakeAuthRepo
+}
+
+func (q fakeTxQuerier) UseRefreshToken(ctx context.Context, arg repository.UseRefreshTokenParams) (bool, error) {
+	return q.f.UseRefreshToken(ctx, arg)
+}
+
+func (q fakeTxQuerier) CreateRefreshToken(ctx context.Context, arg repository.CreateRefreshTokenParams) error {
+	return q.f.CreateRefreshToken(ctx, arg)
+}
+
+// InTx restores the refresh tokens on error, like a rolled-back transaction.
+func (f *fakeAuthRepo) InTx(_ context.Context, fn func(q repository.Querier) error) error {
+	snapshot := make(map[uuid.UUID]fakeRefreshToken, len(f.refreshTokens))
+	for k, v := range f.refreshTokens {
+		snapshot[k] = v
+	}
+	if err := fn(fakeTxQuerier{f: f}); err != nil {
+		f.refreshTokens = snapshot
+		return err
+	}
+	return nil
 }
 
 type fakeRefreshToken struct {
@@ -184,6 +212,9 @@ func (r lockOnRead) GetUserByEmail(ctx context.Context, email sql.NullString) (r
 }
 
 func (f *fakeAuthRepo) CreateRefreshToken(_ context.Context, arg repository.CreateRefreshTokenParams) error {
+	if f.createRTErr != nil {
+		return f.createRTErr
+	}
 	if f.refreshTokens == nil {
 		f.refreshTokens = make(map[uuid.UUID]fakeRefreshToken)
 	}
@@ -970,6 +1001,30 @@ func TestRefreshTokenRotation(t *testing.T) {
 		delete(repo.refreshTokens, jtiOf(t, rotated.RefreshToken))
 		if _, err := svc.Refresh(ctx, rotated.RefreshToken); !errors.Is(err, ErrInvalidRefreshToken) {
 			t.Fatalf("Refresh with unknown jti = %v, want ErrInvalidRefreshToken", err)
+		}
+	})
+
+	t.Run("a failed refresh leaves the old token unused", func(t *testing.T) {
+		current, err := svc.IssueTokens(ctx, user.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		repo.createRTErr = errors.New("db down")
+		if _, err := svc.Refresh(ctx, current.RefreshToken); err == nil || errors.Is(err, ErrInvalidRefreshToken) {
+			t.Fatalf("Refresh with failing insert = %v, want a transient error", err)
+		}
+		repo.createRTErr = nil
+		if used := repo.refreshTokens[jtiOf(t, current.RefreshToken)].usedAt; !used.IsZero() {
+			t.Fatalf("old token marked used at %v despite the failed refresh", used)
+		}
+
+		// Well past the grace window, the retry must still succeed rather than look replayed.
+		before := repo.usersByID[user.ID].TokenVersion
+		if _, err := svc.Refresh(ctx, current.RefreshToken); err != nil {
+			t.Fatalf("retry after failed refresh = %v, want nil", err)
+		}
+		if got := repo.usersByID[user.ID].TokenVersion; got != before {
+			t.Fatalf("token version = %d, want %d (no revocation)", got, before)
 		}
 	})
 

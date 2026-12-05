@@ -92,6 +92,11 @@ type authRepository interface {
 	ResetFailedLogins(ctx context.Context, id uuid.UUID) (int64, error)
 	CreateRefreshToken(ctx context.Context, arg repository.CreateRefreshTokenParams) error
 	UseRefreshToken(ctx context.Context, arg repository.UseRefreshTokenParams) (bool, error)
+	InTx(ctx context.Context, fn func(q repository.Querier) error) error
+}
+
+type refreshTokenWriter interface {
+	CreateRefreshToken(ctx context.Context, arg repository.CreateRefreshTokenParams) error
 }
 
 type XOAuthProvider interface {
@@ -177,6 +182,11 @@ type TokenResponse struct {
 }
 
 func (s *AuthService) generateTokens(ctx context.Context, user repository.User) (*TokenResponse, error) {
+	return issueTokens(ctx, s.repo, user)
+}
+
+// issueTokens signs an access/refresh pair and records the refresh token's jti through w.
+func issueTokens(ctx context.Context, w refreshTokenWriter, user repository.User) (*TokenResponse, error) {
 	userID := user.ID.String()
 	// Access Token
 	token := jwt.NewWithClaims(jwt.SigningMethodHS256, jwt.MapClaims{
@@ -203,7 +213,7 @@ func (s *AuthService) generateTokens(ctx context.Context, user repository.User) 
 	if err != nil {
 		return nil, err
 	}
-	if err := s.repo.CreateRefreshToken(ctx, repository.CreateRefreshTokenParams{
+	if err := w.CreateRefreshToken(ctx, repository.CreateRefreshTokenParams{
 		ID:        jti,
 		UserID:    user.ID,
 		ExpiresAt: refreshExpiresAt,
@@ -488,34 +498,50 @@ func (s *AuthService) validateRefreshToken(ctx context.Context, refreshToken str
 	return user, jti, nil
 }
 
-// Refresh rotates the refresh token. Presenting an already used token after the grace window
-// means it was replayed by someone else, so every session of the user is revoked.
+var errRefreshTokenReused = errors.New("refresh token reused")
+
+// Refresh rotates the refresh token. Marking the old token used and recording the new one
+// commit together, so a failed refresh leaves the old token usable instead of looking replayed.
+// Presenting an already used token after the grace window means it was replayed by someone
+// else, so every session of the user is revoked.
 func (s *AuthService) Refresh(ctx context.Context, refreshToken string) (*TokenResponse, error) {
 	user, jti, err := s.validateRefreshToken(ctx, refreshToken)
 	if err != nil {
 		return nil, err
 	}
-	if jti != uuid.Nil {
-		withinGrace, err := s.repo.UseRefreshToken(ctx, repository.UseRefreshTokenParams{
-			ID:           jti,
-			UserID:       user.ID,
-			GraceSeconds: refreshReuseGraceSeconds,
-		})
-		if errors.Is(err, sql.ErrNoRows) {
-			return nil, ErrInvalidRefreshToken
+
+	var tokens *TokenResponse
+	err = s.repo.InTx(ctx, func(q repository.Querier) error {
+		if jti != uuid.Nil {
+			withinGrace, err := q.UseRefreshToken(ctx, repository.UseRefreshTokenParams{
+				ID:           jti,
+				UserID:       user.ID,
+				GraceSeconds: refreshReuseGraceSeconds,
+			})
+			if errors.Is(err, sql.ErrNoRows) {
+				return ErrInvalidRefreshToken
+			}
+			if err != nil {
+				return err
+			}
+			if !withinGrace {
+				return errRefreshTokenReused
+			}
 		}
-		if err != nil {
+		tokens, err = issueTokens(ctx, q, user)
+		return err
+	})
+	if errors.Is(err, errRefreshTokenReused) {
+		log.Printf("[Refresh] refresh token reuse detected (userID=%s); revoking all sessions", user.ID)
+		if err := s.repo.IncrementUserTokenVersion(ctx, user.ID); err != nil {
 			return nil, err
 		}
-		if !withinGrace {
-			log.Printf("[Refresh] refresh token reuse detected (userID=%s); revoking all sessions", user.ID)
-			if err := s.repo.IncrementUserTokenVersion(ctx, user.ID); err != nil {
-				return nil, err
-			}
-			return nil, ErrInvalidRefreshToken
-		}
+		return nil, ErrInvalidRefreshToken
 	}
-	return s.generateTokens(ctx, user)
+	if err != nil {
+		return nil, err
+	}
+	return tokens, nil
 }
 
 // Logout revokes every refresh token of the user when the given one is still valid.

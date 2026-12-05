@@ -156,6 +156,7 @@ describe('utils', () => {
             expect(getSafeImageUrl('https://cdn.example.com/a.jpg')).toBe('https://cdn.example.com/a.jpg');
             expect(getSafeImageUrl(['javascript', 'alert(1)'].join(':'))).toBeNull();
             expect(getSafeImageUrl('artists/profiles/a.jpg')).toBeNull();
+            expect(getSafeImageUrl('/\\evil.example/a.jpg')).toBeNull();
             expect(getSafeImageUrl(null)).toBeNull();
         });
     });
