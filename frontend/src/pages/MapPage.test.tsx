@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import '@testing-library/jest-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { I18nextProvider } from 'react-i18next';
@@ -145,6 +145,23 @@ describe('MapPage form visibility invariants', () => {
         expect(mockLastGetEventsParams).toEqual(
             expect.objectContaining({ ...expected, startDate: '2026-11-30', endDate: undefined, limit: 200 }),
         );
+    });
+
+    it('reads the category filter from the URL and toggles it via the chips', () => {
+        renderMapPage('category=MUSICAL,GAME,LIVE&artistId=artist-1&start=2026-11-30');
+
+        expect(mockLastGetEventsParams).toEqual(expect.objectContaining({ category: ['LIVE', 'MUSICAL'], artistId: 'artist-1' }));
+
+        const group = screen.getByRole('group', { name: '카테고리' });
+        expect(within(group).getByRole('button', { name: '라이브' })).toHaveAttribute('aria-pressed', 'true');
+
+        fireEvent.click(within(group).getByRole('button', { name: '연극' }));
+        expect(new URLSearchParams(mockSearchString).get('category')).toBe('LIVE,MUSICAL,PLAY');
+        expect(mockLastGetEventsParams).toEqual(expect.objectContaining({ category: ['LIVE', 'MUSICAL', 'PLAY'] }));
+
+        fireEvent.click(within(group).getByRole('button', { name: '전체' }));
+        expect(new URLSearchParams(mockSearchString).has('category')).toBe(false);
+        expect(mockLastGetEventsParams).toEqual(expect.objectContaining({ category: undefined }));
     });
 
     it('sorts the entity search sidebar list by attendees while keeping server date order for the map', () => {

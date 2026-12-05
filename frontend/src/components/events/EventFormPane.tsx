@@ -33,7 +33,8 @@ import VenueFormPane from './VenueFormPane';
 import { RelatedLinksInput } from '../common/RelatedLinksInput';
 import { useSessionStorageSync } from '../../hooks/useSessionStorageSync';
 import { useClickOutside } from '../../hooks/useClickOutside';
-import type { Artist, ArtistSummary, Event, EventInput, EventSummary, EventType, Venue, VenueSummary } from '../../api/generated/model';
+import type { Artist, ArtistSummary, Event, EventCategory, EventInput, EventSummary, EventType, Venue, VenueSummary } from '../../api/generated/model';
+import { EVENT_CATEGORIES, toEventCategory } from '../../lib/eventCategory';
 
 const EVENT_FORM_DRAFT_KEY = 'eventer_map_event_form_draft';
 
@@ -54,6 +55,7 @@ function toLocalTimeStr(iso?: string): string {
 interface EventFormDraft {
     title: string;
     eventType: EventType;
+    category: EventCategory;
     date: string;
     endDate: string;
     doorsOpen: string;
@@ -98,6 +100,7 @@ function buildInitialFormState(
         return {
             title: draft?.title ?? '',
             eventType: draft?.eventType === 'PERIOD' ? 'PERIOD' : 'SINGLE',
+            category: toEventCategory(draft?.category),
             date: draft?.date || initialDate || '',
             endDate: draft?.endDate ?? '',
             doorsOpen: draft?.doorsOpen ?? '',
@@ -151,6 +154,7 @@ function buildInitialFormState(
     return {
         title: eventDetail?.title ?? editingEvent?.title ?? '',
         eventType: (eventDetail?.eventType ?? editingEvent?.eventType) === 'PERIOD' ? 'PERIOD' : 'SINGLE',
+        category: toEventCategory(eventDetail?.category ?? editingEvent?.category),
         date: detailDate || summaryDate || initialDate || '',
         endDate: eventDetail?.endDate ?? editingEvent?.endDate ?? '',
         doorsOpen: toLocalTimeStr(timeSource?.openingTime),
@@ -168,6 +172,7 @@ function buildEventModificationProposedData(params: {
     editingEvent: EventSummary & Partial<Event>;
     eventDetail?: Event;
     title: string;
+    category: EventCategory;
     isPeriod: boolean;
     date: string;
     endDate: string;
@@ -185,6 +190,7 @@ function buildEventModificationProposedData(params: {
         editingEvent,
         eventDetail,
         title,
+        category,
         isPeriod,
         date,
         endDate,
@@ -204,6 +210,10 @@ function buildEventModificationProposedData(params: {
     const origTitle = (orig?.title ?? '').trim();
     if (title.trim() !== origTitle) {
         proposedData.title = title.trim();
+    }
+
+    if (category !== toEventCategory(orig?.category)) {
+        proposedData.category = category;
     }
 
     const origDate = toLocalDateStr(
@@ -349,6 +359,7 @@ function EventFormPaneContent({
     // Form fields (initialized from editingEvent/eventDetail in edit mode, or browser sessionStorage draft in create mode)
     const [title, setTitle] = useState(initialState.title);
     const [eventType, setEventType] = useState<EventType>(initialState.eventType);
+    const [category, setCategory] = useState<EventCategory>(initialState.category);
     const [date, setDate] = useState(initialState.date);
     const [endDate, setEndDate] = useState(initialState.endDate);
     const isPeriod = eventType === 'PERIOD';
@@ -393,6 +404,7 @@ function EventFormPaneContent({
         : JSON.stringify({
             title,
             eventType,
+            category,
             date,
             endDate,
             doorsOpen,
@@ -725,6 +737,7 @@ function EventFormPaneContent({
             title: title.trim(),
             venueId,
             eventType,
+            category,
             date,
             endDate: isPeriod ? endDate : undefined,
             artistIds: artistIds.length > 0 ? artistIds : undefined,
@@ -748,6 +761,7 @@ function EventFormPaneContent({
                 editingEvent,
                 eventDetail,
                 title,
+                category,
                 isPeriod,
                 date,
                 endDate,
@@ -944,6 +958,26 @@ function EventFormPaneContent({
                                         {type === 'SINGLE'
                                             ? t('event.fields.eventTypeSingle', 'Single (Live, etc.)')
                                             : t('event.fields.eventTypePeriod', 'Period (Exhibition, Pop-up, etc.)')}
+                                    </Button>
+                                ))}
+                            </div>
+                        </div>
+
+                        <div className="space-y-1">
+                            <Label className="text-xs font-bold text-muted-foreground">{t('event.fields.category', 'Category')}</Label>
+                            <div role="radiogroup" aria-label={t('event.fields.category', 'Category')} className="flex flex-wrap gap-1.5">
+                                {EVENT_CATEGORIES.map((c) => (
+                                    <Button
+                                        key={c}
+                                        type="button"
+                                        role="radio"
+                                        aria-checked={category === c}
+                                        variant={category === c ? 'default' : 'outline'}
+                                        className="h-7 px-2.5 text-xs"
+                                        onClick={() => setCategory(c)}
+                                        disabled={isPending}
+                                    >
+                                        {t(`event.categories.${c}`, c)}
                                     </Button>
                                 ))}
                             </div>

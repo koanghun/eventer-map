@@ -25,6 +25,7 @@ export * from './creditVoteResponseStatus';
 export * from './deleteAccountRequest';
 export * from './deleteUsersMe200';
 export * from './event';
+export * from './eventCategory';
 export * from './eventInput';
 export * from './eventListResponse';
 export * from './eventMyCreditScore';

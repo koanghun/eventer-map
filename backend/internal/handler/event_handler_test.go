@@ -349,3 +349,50 @@ func TestEventTypeAndEndDate(t *testing.T) {
 		t.Fatalf("SINGLE: got %v %v", *typ, endDate)
 	}
 }
+
+func TestParseEventMultipartInputCategory(t *testing.T) {
+	authorID := uuid.New()
+	fields := func(category string) map[string]string {
+		f := map[string]string{"title": "Live", "venueId": uuid.NewString(), "date": "2026-12-01"}
+		if category != "" {
+			f["category"] = category
+		}
+		return f
+	}
+
+	input, errMsg := parseEventMultipartInput(newMultipartEventRequest(t, fields("FAN_MEETING")), authorID)
+	if errMsg != "" || input.Category != "FAN_MEETING" {
+		t.Fatalf("errMsg=%q Category=%q", errMsg, input.Category)
+	}
+
+	input, errMsg = parseEventMultipartInput(newMultipartEventRequest(t, fields("")), authorID)
+	if errMsg != "" || input.Category != "" {
+		t.Fatalf("omitted category: errMsg=%q Category=%q", errMsg, input.Category)
+	}
+
+	if _, errMsg := parseEventMultipartInput(newMultipartEventRequest(t, fields("GAME")), authorID); errMsg == "" {
+		t.Fatal("expected validation error for unknown category")
+	}
+}
+
+func TestGetEventsRejectsInvalidCategory(t *testing.T) {
+	srv := NewServer(&service.Services{Event: service.NewEventService(nil)})
+	mux := http.NewServeMux()
+	HandlerFromMux(srv, mux)
+
+	req := httptest.NewRequest(http.MethodGet, "/events?category=LIVE&category=GAME", nil)
+	rec := httptest.NewRecorder()
+	mux.ServeHTTP(rec, req)
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("expected 400, got %d (%s)", rec.Code, rec.Body.String())
+	}
+}
+
+func TestEventCategoryPtrFallsBackToOther(t *testing.T) {
+	if c := eventCategoryPtr("LIVE"); *c != LIVE {
+		t.Fatalf("got %v", *c)
+	}
+	if c := eventCategoryPtr(""); *c != OTHER {
+		t.Fatalf("got %v", *c)
+	}
+}

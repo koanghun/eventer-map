@@ -6,6 +6,8 @@ import { getLocalizedApiError } from './apiError';
 const AXIOS_INSTANCE = Axios.create({
   baseURL: process.env.REACT_APP_API_URL || 'http://localhost:8080',
   withCredentials: true, // Send HttpOnly cookies (refreshToken)
+  // OpenAPI form/explode 배열 쿼리 (category=LIVE&category=EXHIBITION). axios 기본값은 category[]=... 이라 서버가 읽지 못한다.
+  paramsSerializer: { indexes: null },
 });
 
 // In-memory storage for access token

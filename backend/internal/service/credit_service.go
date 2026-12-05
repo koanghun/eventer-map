@@ -545,6 +545,9 @@ func splitProposedDataFields(entityType string, data map[string]interface{}) []m
 				items = append(items, map[string]interface{}{"relatedLinks": links})
 			}
 		}
+		if v, ok := data["category"].(string); ok && IsValidEventCategory(v) {
+			items = append(items, map[string]interface{}{"category": v})
+		}
 	case "ARTIST":
 		if v, ok := data["officialName"].(string); ok && strings.TrimSpace(v) != "" {
 			items = append(items, map[string]interface{}{"officialName": strings.TrimSpace(v)})
@@ -1410,6 +1413,9 @@ func updateEventWithModification(ctx context.Context, q repository.Querier, ev r
 
 	if links, ok := toStringSlice(data["relatedLinks"]); ok {
 		params.RelatedLinks = links
+	}
+	if v, ok := data["category"].(string); ok && IsValidEventCategory(v) {
+		params.Category = sql.NullString{String: v, Valid: true}
 	}
 
 	var oldArtists []repository.Artist

@@ -4,10 +4,13 @@
  * Eventer Map API
  * OpenAPI spec version: 1.0.0
  */
+import type { EventCategory } from './eventCategory';
 import type { EventType } from './eventType';
 
 export interface EventInput {
   artistIds?: string[];
+  /** 이벤트 카테고리. 등록 시 생략하면 OTHER, 수정 시 생략하면 기존 값을 유지합니다 */
+  category?: EventCategory;
   /** 개최일 (YYYY-MM-DD) */
   date?: string;
   /** 기간 이벤트(PERIOD)의 종료일 (YYYY-MM-DD, PERIOD일 때 필수). PERIOD에서 startTime/endTime은 매일 개점/폐점 시각이며 openingTime은 무시됩니다 */

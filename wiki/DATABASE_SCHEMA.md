@@ -123,6 +123,7 @@ erDiagram
         INTEGER ultra_orange_count
         TIMESTAMPTZ ultra_orange_expires_at
         VARCHAR event_type
+        VARCHAR category
         TIMESTAMPTZ created_at
         TIMESTAMPTZ updated_at
     }
@@ -238,7 +239,7 @@ erDiagram
 - `idx_venues_pending_credit_lifecycle` (`000021`): `ON venues (high_credit_since, low_credit_since) WHERE status = 'PENDING'`
 
 #### 5) `events` — 이벤트(공연/행사) 정보
-> `000015`에서 미사용 `poster_image_url` 컬럼이 제거되었으며, `000021`에서 지속 시간 기반 신용 점수 컬럼이, `000026`에서 UO(울트라 오렌지) 효과 컬럼이, `000027`에서 `event_type`(단일/기간 이벤트) 컬럼이 추가되었습니다.
+> `000015`에서 미사용 `poster_image_url` 컬럼이 제거되었으며, `000021`에서 지속 시간 기반 신용 점수 컬럼이, `000026`에서 UO(울트라 오렌지) 효과 컬럼이, `000027`에서 `event_type`(단일/기간 이벤트) 컬럼이, `000034`에서 `category`(이벤트 카테고리) 컬럼이 추가되었습니다.
 
 | 컬럼명 | 데이터 타입 | 제약 조건 | 기본값 | 설명 |
 | :--- | :--- | :--- | :--- | :--- |
@@ -260,6 +261,7 @@ erDiagram
 | `ultra_orange_count` | `INTEGER` | `NOT NULL`, `CHECK (>= 0)` (`000026`) | `0` | UO 누적 개수 (`ultra_orange_expires_at > NOW()`일 때만 유효) |
 | `ultra_orange_expires_at` | `TIMESTAMPTZ` | `NULL` (`000026`) | - | UO 효과 만료 시각 (1개당 10분 연장) |
 | `event_type` | `VARCHAR` | `NOT NULL`, `CHECK IN ('SINGLE','PERIOD')` (`000027`) | `'SINGLE'` | 이벤트 종류. `PERIOD`(전시회·팝업 스토어 등)는 `start_time` = 시작일+개점 시각, `end_time` = 종료일+폐점 시각(JST)이며 `opening_time`은 사용하지 않음. 등록 후 변경 불가 |
+| `category` | `VARCHAR` | `NOT NULL`, `CHECK IN ('LIVE','EXHIBITION','POPUP_STORE','FAN_MEETING','TALK_SHOW','FESTIVAL','READING','MUSICAL','PLAY','OTHER')` (`000034`) | `'OTHER'` | 이벤트 카테고리(라이브·전시회·팝업 스토어·팬미팅·토크쇼·페스티벌·낭독회·뮤지컬·연극·기타). 이벤트당 하나 |
 | `created_at` | `TIMESTAMPTZ` | `NOT NULL` | `NOW()` | 생성 시각 |
 | `updated_at` | `TIMESTAMPTZ` | `NOT NULL` | `NOW()` | 수정 시각 |
 
@@ -267,6 +269,7 @@ erDiagram
 - `idx_events_start_time`: `ON events (start_time)`
 - `idx_events_ultra_orange_expires_at` (`000026`): `ON events (ultra_orange_expires_at) WHERE ultra_orange_expires_at IS NOT NULL`
 - `idx_events_time_venue`: `ON events (venue_id, start_time, end_time)`
+- `idx_events_category_end_time` (`000034`): `ON events (category, end_time)` (카테고리 필터 + 기간 조회용)
 - `idx_events_active_created_at` (`000020`): `ON events (created_at DESC, id) WHERE status <> 'REJECTED'` (신규 이벤트 알림/필터 조회용 부분 인덱스)
 - `idx_events_pending_credit_lifecycle` (`000021`): `ON events (high_credit_since, low_credit_since) WHERE status = 'PENDING'`
 

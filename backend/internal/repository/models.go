@@ -65,6 +65,7 @@ type Event struct {
 	UltraOrangeCount     int32
 	UltraOrangeExpiresAt sql.NullTime
 	EventType            string
+	Category             string
 }
 
 type EventArtist struct {

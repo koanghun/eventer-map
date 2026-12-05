@@ -321,6 +321,10 @@
         },
         "entitySearch": {
             "hasMoreHint": "近い日程から{{count}}件まで表示されます。日付フィルターで期間を絞ると、それ以降の日程も確認できます。"
+        },
+        "category": {
+            "label": "カテゴリー",
+            "all": "すべて"
         }
     },
     "footer": {
@@ -403,6 +407,7 @@
             "eventType": "イベント種別",
             "eventTypeSingle": "単発（ライブなど）",
             "eventTypePeriod": "期間（展示会・ポップアップストアなど）",
+            "category": "カテゴリー",
             "startDate": "開始日",
             "endDate": "終了日",
             "openTime": "開店時間",
@@ -424,7 +429,19 @@
             "disabledDescription": "イベントを登録した後にスレッドを作成できます。"
         },
         "periodInvalidRange": "終了日は開始日以降にしてください。",
-        "periodInvalidHours": "閉店時間は開店時間より後にしてください。"
+        "periodInvalidHours": "閉店時間は開店時間より後にしてください。",
+        "categories": {
+            "LIVE": "ライブ",
+            "EXHIBITION": "展示会",
+            "POPUP_STORE": "ポップアップストア",
+            "FAN_MEETING": "ファンミーティング",
+            "TALK_SHOW": "トークショー",
+            "FESTIVAL": "フェス",
+            "READING": "朗読会",
+            "MUSICAL": "ミュージカル",
+            "PLAY": "演劇",
+            "OTHER": "その他"
+        }
     },
     "artistForm": {
         "title": "新規出演者登録",

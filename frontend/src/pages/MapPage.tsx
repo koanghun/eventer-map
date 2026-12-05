@@ -9,6 +9,7 @@ import { useEventStore } from '../store/useEventStore';
 import { toast } from '../store/useToastStore';
 import { cn } from '../lib/utils';
 import { compareEventPriority } from '../lib/ultraOrange';
+import { parseCategoryParam, serializeCategoryParam } from '../lib/eventCategory';
 import { useViewportSupersetSync } from '../hooks/useViewportSupersetSync';
 import { useResizableSidebarWidth } from '../hooks/useResizableSidebarWidth';
 import { useSanitizePersonalFilterParams } from '../hooks/useSanitizePersonalFilterParams';
@@ -25,10 +26,11 @@ import {
 } from '../api/generated/user/user';
 import { useGetArtistsArtistId } from '../api/generated/artists/artists';
 import { useGetVenuesVenueId } from '../api/generated/venues/venues';
-import { GetEventsMyAction, type EventSummary } from '../api/generated/model';
+import { GetEventsMyAction, type EventCategory, type EventSummary } from '../api/generated/model';
 import { Button } from '../components/ui/button';
 import DatePicker from '../components/common/DatePicker';
 import ArtistSearch from '../components/events/ArtistSearch';
+import CategoryFilter from '../components/events/CategoryFilter';
 import { ArtistInfoCard, FollowingArtistsInfoCard, VenueInfoCard } from '../components/events/EntityInfoCard';
 import EventList from '../components/events/EventList';
 import PersonalFilterTabs from '../components/events/PersonalFilterTabs';
@@ -222,6 +224,7 @@ export default function MapPage() {
     const venueId = isPersonalFilterMode ? undefined : (searchParams.get('venueId') || undefined);
     const venueName = isPersonalFilterMode ? undefined : (searchParams.get('venueName') || undefined);
     const isFilteredByEntity = Boolean(artistId || venueId);
+    const categories = parseCategoryParam(searchParams.get('category'));
     const shouldBypassBounds = isFilteredByEntity || isPersonalFilterMode;
 
     const rawStart = searchParams.get('start');
@@ -253,7 +256,7 @@ export default function MapPage() {
     const selectedEvent = useEventStore((state) => state.selectedEvent);
     const selectionSeq = useEventStore((state) => state.selectionSeq);
 
-    const viewportFilterKey = `${startDate ?? ''}|${endDate ?? ''}`;
+    const viewportFilterKey = `${startDate ?? ''}|${endDate ?? ''}|${categories.join(',')}`;
 
     // 비로그인, 잘못된 값 또는 상호 충돌하는 개인화 필터 쿼리 파라미터 정리
     useSanitizePersonalFilterParams({
@@ -290,6 +293,7 @@ export default function MapPage() {
             endDate,
             artistId,
             venueId,
+            category: categories.length > 0 ? categories : undefined,
             myAction: myActionEnabled ? myAction : undefined,
             followingArtists: followingArtistsEnabled ? true : undefined,
             createdAfter: newEventsSince,
@@ -411,6 +415,11 @@ export default function MapPage() {
 
     const handleDateChange = (start: string, end: string) => {
         updateQueryParams({ start, end });
+        clearSelection();
+    };
+
+    const handleCategoryChange = (next: EventCategory[]) => {
+        updateQueryParams({ category: serializeCategoryParam(next) });
         clearSelection();
     };
 
@@ -550,6 +559,7 @@ export default function MapPage() {
                                         onSelectVenue={handleSearchByVenue}
                                         onClearFilter={handleClearEntityFilter}
                                     />
+                                    <CategoryFilter selected={categories} onChange={handleCategoryChange} />
                                     {isAuthenticated && (
                                 <Button className="w-full bg-gradient-to-r from-primary to-orange-500 hover:from-primary/90 hover:to-orange-500/90 text-white shadow-md transition-all hover:-translate-y-0.5" onClick={onOpenForm}>
                                     <Plus className="w-4 h-4 mr-2" /> {t('buttons.newEvent')}

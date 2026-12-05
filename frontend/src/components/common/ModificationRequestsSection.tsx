@@ -147,6 +147,10 @@ function formatProposedEntries(
                     label = t('event.fields.relatedLinks', 'Related Links');
                     value = Array.isArray(v) ? (v.length > 0 ? v.map(String).join(', ') : '-') : String(v ?? '');
                     break;
+                case 'category':
+                    label = t('event.fields.category', 'Category');
+                    value = t(`event.categories.${String(v)}`, String(v));
+                    break;
                 default:
                     break;
             }

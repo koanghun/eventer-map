@@ -1443,6 +1443,16 @@ paths:
             format: date
           description: "조회 종료일 (YYYY-MM-DD)"
         - in: query
+          name: category
+          required: false
+          schema:
+            type: array
+            items:
+              $ref: "#/components/schemas/EventCategory"
+          style: form
+          explode: true
+          description: "카테고리 필터 (여러 개 지정 시 OR, 예: category=LIVE&category=EXHIBITION)"
+        - in: query
           name: artistId
           required: false
           schema:
@@ -2159,6 +2169,8 @@ components:
           description: 개최일 (YYYY-MM-DD)
         eventType:
           $ref: "#/components/schemas/EventType"
+        category:
+          $ref: "#/components/schemas/EventCategory"
         endDate:
           type: string
           description: 기간 이벤트(PERIOD)의 종료일 (YYYY-MM-DD). 단일 이벤트는 date와 같음
@@ -2259,6 +2271,8 @@ components:
           description: 개최일 (YYYY-MM-DD)
         eventType:
           $ref: "#/components/schemas/EventType"
+        category:
+          $ref: "#/components/schemas/EventCategory"
         endDate:
           type: string
           description: 기간 이벤트(PERIOD)의 종료일 (YYYY-MM-DD). 단일 이벤트는 date와 같음
@@ -2326,6 +2340,10 @@ components:
       enum: [SINGLE, PERIOD]
       default: SINGLE
       description: "SINGLE: 라이브 등 단일 이벤트, PERIOD: 전시회·팝업 스토어 등 기간 이벤트 (등록 후 변경 불가. 입력에서 생략하면 SINGLE로 간주하므로 PERIOD 이벤트 수정 시 반드시 PERIOD를 보내야 함)"
+    EventCategory:
+      type: string
+      enum: [LIVE, EXHIBITION, POPUP_STORE, FAN_MEETING, TALK_SHOW, FESTIVAL, READING, MUSICAL, PLAY, OTHER]
+      description: "이벤트 카테고리 (라이브, 전시회, 팝업 스토어, 팬미팅, 토크쇼, 페스티벌, 낭독회, 뮤지컬, 연극, 기타)"
     EventInput:
       type: object
       required:
@@ -2342,6 +2360,10 @@ components:
           description: 개최일 (YYYY-MM-DD)
         eventType:
           $ref: "#/components/schemas/EventType"
+        category:
+          allOf:
+            - $ref: "#/components/schemas/EventCategory"
+          description: "이벤트 카테고리. 등록 시 생략하면 OTHER, 수정 시 생략하면 기존 값을 유지합니다"
         endDate:
           type: string
           description: "기간 이벤트(PERIOD)의 종료일 (YYYY-MM-DD, PERIOD일 때 필수). PERIOD에서 startTime/endTime은 매일 개점/폐점 시각이며 openingTime은 무시됩니다"

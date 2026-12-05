@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import EventCategoryBadge from './EventCategoryBadge';
 import { ArrowLeft, Calendar, Clock, MapPin, Users, Mic2, Edit2, Trash2, Bookmark, UserCheck, RotateCcw, Loader2, Star, Link2 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { useQueryClient } from '@tanstack/react-query';
@@ -485,6 +486,7 @@ export default function EventDetailPane({
 
                 {/* Title & Metadata */}
                 <div>
+                    <EventCategoryBadge category={displayEvent.category} className="mb-1" />
                     <h1 className="text-lg font-bold tracking-tight text-primary mb-2 line-clamp-2 break-words">
                         {displayEvent.title || 'Untitled Event'}
                     </h1>

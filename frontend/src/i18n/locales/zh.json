@@ -363,6 +363,10 @@
         },
         "entitySearch": {
             "hasMoreHint": "仅显示最近的{{count}}个活动。可使用日期选择器缩小范围以查看之后的活动。"
+        },
+        "category": {
+            "label": "类别",
+            "all": "全部"
         }
     },
     "footer": {
@@ -396,6 +400,7 @@
             "eventType": "活动类型",
             "eventTypeSingle": "单场（演出等）",
             "eventTypePeriod": "期间（展览、快闪店等）",
+            "category": "类别",
             "startDate": "开始日期",
             "endDate": "结束日期",
             "openTime": "开门时间",
@@ -417,7 +422,19 @@
             "disabledDescription": "登录活动后即可发表讨论串。"
         },
         "periodInvalidRange": "结束日期必须在开始日期当天或之后。",
-        "periodInvalidHours": "关门时间必须晚于开门时间。"
+        "periodInvalidHours": "关门时间必须晚于开门时间。",
+        "categories": {
+            "LIVE": "演出",
+            "EXHIBITION": "展览",
+            "POPUP_STORE": "快闪店",
+            "FAN_MEETING": "粉丝见面会",
+            "TALK_SHOW": "脱口秀",
+            "FESTIVAL": "音乐节",
+            "READING": "朗读会",
+            "MUSICAL": "音乐剧",
+            "PLAY": "话剧",
+            "OTHER": "其他"
+        }
     },
     "artistForm": {
         "title": "新出演者登录",

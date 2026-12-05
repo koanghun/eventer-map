@@ -69,6 +69,14 @@ func eventTypeAndEndDate(eventType string, date *string, end time.Time) (*EventT
 	return &t, &d
 }
 
+func eventCategoryPtr(c string) *EventCategory {
+	ec := EventCategory(c)
+	if !ec.Valid() {
+		ec = OTHER
+	}
+	return &ec
+}
+
 // activeUltraOrange 는 효과 중일 때만 울트라 오렌지 개수와 만료 시각을 반환합니다.
 func activeUltraOrange(count int32, expiresAt sql.NullTime, now time.Time) (*int, *time.Time) {
 	if count <= 0 || !expiresAt.Valid || !expiresAt.Time.After(now) {
@@ -125,6 +133,7 @@ func mapEventDetailToResponse(detail *service.EventDetail) Event {
 		Artists:         &artistSummaries,
 		Date:            dateStr,
 		EventType:       eventType,
+		Category:        eventCategoryPtr(e.Category),
 		EndDate:         endDate,
 		OpeningTime:     openingTime,
 		StartTime:       startTime,
@@ -172,6 +181,7 @@ func mapListEventRowToSummary(row repository.ListEventsRow) EventSummary {
 		Longitude:                lng,
 		Date:                     dateStr,
 		EventType:                eventType,
+		Category:                 eventCategoryPtr(row.Category),
 		EndDate:                  endDate,
 		StartTime:                startTime,
 		EndTime:                  endTime,
@@ -247,6 +257,16 @@ func (s *Server) GetEvents(w http.ResponseWriter, r *http.Request, params GetEve
 	if params.Status != nil {
 		statusStr := string(*params.Status)
 		filter.Status = &statusStr
+	}
+
+	if params.Category != nil {
+		for _, c := range *params.Category {
+			if !c.Valid() {
+				RespondError(w, http.StatusBadRequest, "Invalid category parameter")
+				return
+			}
+			filter.Categories = append(filter.Categories, string(c))
+		}
 	}
 
 	if params.StartDate != nil {
@@ -390,6 +410,11 @@ func parseEventMultipartInput(r *http.Request, authorID uuid.UUID) (service.Crea
 		hasEndTime = true
 	}
 
+	category := strings.TrimSpace(r.FormValue("category"))
+	if category != "" && !EventCategory(category).Valid() {
+		return service.CreateEventInput{}, "invalid category"
+	}
+
 	eventType := service.EventTypeSingle
 	if raw := strings.TrimSpace(r.FormValue("eventType")); raw != "" {
 		if !EventType(raw).Valid() {
@@ -461,6 +486,7 @@ func parseEventMultipartInput(r *http.Request, authorID uuid.UUID) (service.Crea
 		RelatedLinks: relatedLinks,
 		AuthorID:     authorID,
 		EventType:    eventType,
+		Category:     category,
 	}, ""
 }
 
