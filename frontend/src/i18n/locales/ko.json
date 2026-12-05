@@ -71,7 +71,8 @@
     "nav": {
         "map": "지도",
         "list": "목록",
-        "detail": "상세"
+        "detail": "상세",
+        "resizeSidebar": "사이드바 너비 조절"
     },
     "language": {
         "ko": "한국어",

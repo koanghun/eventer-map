@@ -71,7 +71,8 @@
     "nav": {
         "map": "Map",
         "list": "List",
-        "detail": "Details"
+        "detail": "Details",
+        "resizeSidebar": "Resize sidebar"
     },
     "language": {
         "ko": "한국어",
