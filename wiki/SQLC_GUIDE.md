@@ -72,7 +72,7 @@ make generate
 
 ## 3. Go 코드에서 사용법 (`internal/service` 계층)
 
-서비스는 구체 타입 `*repository.Queries`가 아니라 `service.Store` 포트(`repository.Querier` + `InTx`)에 의존합니다. 구현체 `store.SQLStore`(`internal/store/`)는 `cmd/server/main.go`에서 생성해 주입하고, 트랜잭션은 `s.repo.InTx(ctx, func(q repository.Querier) error { ... })`로 실행합니다. 핸들러가 404로 매핑하는 변경 계열 메서드(Update/Delete/Approve, 투표, 수정 요청 등)는 `sql.ErrNoRows`를 서비스 경계에서 `service.ErrNotFound`로 감싸서 반환하며, 해당 핸들러는 `ErrNotFound`만 검사합니다.
+서비스는 구체 타입 `*repository.Queries`가 아니라 `service.Store` 포트(`repository.Querier` + `InTx`)에 의존합니다. 구현체 `store.SQLStore`(`internal/store/`)는 `cmd/server/main.go`에서 생성해 주입하고, 트랜잭션은 `s.repo.InTx(ctx, func(q repository.Querier) error { ... })`로 실행합니다. 핸들러가 404로 매핑하는 서비스 메서드(조회, Update/Delete/Approve, 투표, 수정 요청 등)는 `sql.ErrNoRows`를 서비스 경계에서 `service.ErrNotFound`로 감싸서 반환합니다. 핸들러와 sharepreview는 `ErrNotFound`만 404로 처리하고, 그 밖의 에러는 500으로 응답합니다.
 
 ```go
 package service

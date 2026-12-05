@@ -170,7 +170,12 @@ func (s *Server) GetVenuesVenueId(w http.ResponseWriter, r *http.Request, venueI
 	}
 	venue, err := s.services.Venue.GetVenue(r.Context(), venueId)
 	if err != nil {
-		RespondError(w, http.StatusNotFound, "Venue not found")
+		if errors.Is(err, service.ErrNotFound) {
+			RespondError(w, http.StatusNotFound, "Venue not found")
+			return
+		}
+		log.Printf("[GetVenuesVenueId] error: %v", err)
+		RespondError(w, http.StatusInternalServerError, "Failed to get venue")
 		return
 	}
 

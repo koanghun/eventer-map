@@ -932,3 +932,43 @@ func TestVenueConflictReturns409WithExistingVenue(t *testing.T) {
 		})
 	}
 }
+
+func TestGetEntityByIDDistinguishesNotFoundFromFailure(t *testing.T) {
+	newHandler := func(queryErr error) http.Handler {
+		db := sql.OpenDB(&handlerStubConnector{
+			queryFn: func(string, []driver.NamedValue) (driver.Rows, error) {
+				if queryErr != nil {
+					return nil, queryErr
+				}
+				return &handlerStubRows{}, nil
+			},
+		})
+		t.Cleanup(func() { _ = db.Close() })
+		st := store.New(db)
+		mux := http.NewServeMux()
+		HandlerFromMux(NewServer(&service.Services{
+			Event:  service.NewEventService(st),
+			Artist: service.NewArtistService(st, nil),
+			Venue:  service.NewVenueService(st),
+		}), mux)
+		return mux
+	}
+
+	for _, path := range []string{"/events/", "/artists/", "/venues/"} {
+		target := path + uuid.NewString()
+		t.Run("missing "+path, func(t *testing.T) {
+			rec := httptest.NewRecorder()
+			newHandler(nil).ServeHTTP(rec, httptest.NewRequest(http.MethodGet, target, nil))
+			if rec.Code != http.StatusNotFound {
+				t.Fatalf("GET %s: expected 404, got %d (%s)", target, rec.Code, rec.Body.String())
+			}
+		})
+		t.Run("failing "+path, func(t *testing.T) {
+			rec := httptest.NewRecorder()
+			newHandler(errors.New("connection refused")).ServeHTTP(rec, httptest.NewRequest(http.MethodGet, target, nil))
+			if rec.Code != http.StatusInternalServerError {
+				t.Fatalf("GET %s: expected 500, got %d (%s)", target, rec.Code, rec.Body.String())
+			}
+		})
+	}
+}

@@ -425,7 +425,8 @@ func (s *EventService) UseUltraOrange(ctx context.Context, userID, eventID uuid.
 	return &result, nil
 }
 
-func (s *EventService) GetEventDetail(ctx context.Context, id uuid.UUID) (*EventDetail, error) {
+func (s *EventService) GetEventDetail(ctx context.Context, id uuid.UUID) (_ *EventDetail, retErr error) {
+	defer translateNotFound(&retErr)
 	event, err := s.repo.GetEvent(ctx, id)
 	if err != nil {
 		return nil, err

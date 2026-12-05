@@ -183,7 +183,12 @@ func (s *Server) GetArtistsArtistId(w http.ResponseWriter, r *http.Request, arti
 	}
 	artist, err := s.services.Artist.GetArtist(r.Context(), artistId)
 	if err != nil {
-		RespondError(w, http.StatusNotFound, "Artist not found")
+		if errors.Is(err, service.ErrNotFound) {
+			RespondError(w, http.StatusNotFound, "Artist not found")
+			return
+		}
+		log.Printf("[GetArtistsArtistId] error: %v", err)
+		RespondError(w, http.StatusInternalServerError, "Failed to get artist")
 		return
 	}
 

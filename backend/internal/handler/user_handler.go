@@ -69,7 +69,12 @@ func (s *Server) GetUsersMe(w http.ResponseWriter, r *http.Request) {
 
 	user, err := s.services.Auth.GetUserByID(r.Context(), userID)
 	if err != nil {
-		RespondError(w, http.StatusNotFound, "user not found")
+		if errors.Is(err, service.ErrNotFound) {
+			RespondError(w, http.StatusNotFound, "user not found")
+			return
+		}
+		log.Printf("[GetUsersMe] error: %v", err)
+		RespondError(w, http.StatusInternalServerError, "failed to get user")
 		return
 	}
 

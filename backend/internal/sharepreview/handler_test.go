@@ -95,7 +95,7 @@ func TestServeRedirects(t *testing.T) {
 		wantCache    string
 	}{
 		{"invalid id", "/e/not-a-uuid", fakeLoader{}, "/", ""},
-		{"not found", "/e/" + id.String(), fakeLoader{err: sql.ErrNoRows}, "/", "public, max-age=300"},
+		{"not found", "/e/" + id.String(), fakeLoader{err: service.ErrNotFound}, "/", "public, max-age=300"},
 		{"db error", "/e/" + id.String(), fakeLoader{err: errors.New("boom")}, "/?eventId=" + id.String(), "no-store"},
 	}
 	for _, tc := range cases {

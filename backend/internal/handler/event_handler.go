@@ -307,7 +307,12 @@ func (s *Server) GetEventsEventId(w http.ResponseWriter, r *http.Request, eventI
 	}
 	detail, err := s.services.Event.GetEventDetail(r.Context(), eventId)
 	if err != nil {
-		RespondError(w, http.StatusNotFound, "Event not found")
+		if errors.Is(err, service.ErrNotFound) {
+			RespondError(w, http.StatusNotFound, "Event not found")
+			return
+		}
+		log.Printf("[GetEventsEventId] error: %v", err)
+		RespondError(w, http.StatusInternalServerError, "Failed to get event")
 		return
 	}
 

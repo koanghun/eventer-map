@@ -114,7 +114,8 @@ func (s *ArtistService) CreateArtist(ctx context.Context, input CreateArtistInpu
 	return &artist, nil
 }
 
-func (s *ArtistService) GetArtist(ctx context.Context, id uuid.UUID) (*repository.Artist, error) {
+func (s *ArtistService) GetArtist(ctx context.Context, id uuid.UUID) (_ *repository.Artist, retErr error) {
+	defer translateNotFound(&retErr)
 	artist, err := s.repo.GetArtist(ctx, id)
 	if err != nil {
 		return nil, err

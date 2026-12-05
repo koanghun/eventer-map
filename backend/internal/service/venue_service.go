@@ -171,7 +171,8 @@ func (s *VenueService) CreateVenue(ctx context.Context, input CreateVenueInput) 
 	return &venue, nil
 }
 
-func (s *VenueService) GetVenue(ctx context.Context, id uuid.UUID) (*repository.Venue, error) {
+func (s *VenueService) GetVenue(ctx context.Context, id uuid.UUID) (_ *repository.Venue, retErr error) {
+	defer translateNotFound(&retErr)
 	venue, err := s.repo.GetVenue(ctx, id)
 	if err != nil {
 		return nil, err

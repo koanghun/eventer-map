@@ -491,7 +491,8 @@ func (s *AuthService) IssueTokens(ctx context.Context, userID uuid.UUID) (*Token
 	return s.generateTokens(user)
 }
 
-func (s *AuthService) GetUserByID(ctx context.Context, id uuid.UUID) (*repository.User, error) {
+func (s *AuthService) GetUserByID(ctx context.Context, id uuid.UUID) (_ *repository.User, retErr error) {
+	defer translateNotFound(&retErr)
 	user, err := s.repo.GetUserByID(ctx, id)
 	if err != nil {
 		return nil, err
