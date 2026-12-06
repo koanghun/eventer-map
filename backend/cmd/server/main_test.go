@@ -167,3 +167,26 @@ func TestLambdaHandlerPassesPreflightToCORSMiddleware(t *testing.T) {
 		t.Errorf("allow credentials = %q, want true", got)
 	}
 }
+
+func TestOriginVerifyEnabled(t *testing.T) {
+	cases := []struct {
+		name, env, lambda, secret string
+		want                      bool
+	}{
+		{"local env skips verification", "local", "", "s3cret", false},
+		{"empty env off Lambda skips verification", "", "", "s3cret", false},
+		{"Lambda enforces verification", "prod", "eventer-map-api", "s3cret", true},
+		{"Lambda without stage still enforces", "", "eventer-map-api", "s3cret", true},
+		{"non-local stage enforces off Lambda", "prod", "", "s3cret", true},
+		{"no secret disables verification", "prod", "eventer-map-api", "", false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Setenv("ENV", tc.env)
+			t.Setenv("AWS_LAMBDA_FUNCTION_NAME", tc.lambda)
+			if got := originVerifyEnabled(tc.secret); got != tc.want {
+				t.Fatalf("originVerifyEnabled(%q) = %v, want %v", tc.secret, got, tc.want)
+			}
+		})
+	}
+}
