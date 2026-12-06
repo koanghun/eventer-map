@@ -1086,6 +1086,31 @@ paths:
           description: 권한 없음 (정지된 유저)
         "404":
           description: 아티스트 없음
+  /artists/{artistId}/profile-image:
+    delete:
+      tags:
+        - Artists
+      operationId: deleteArtistProfileImage
+      summary: 아티스트 프로필 이미지 삭제 (관리자 전용)
+      description: "권리 침해 신고 등에 대응해 프로필 이미지를 비우고 S3 객체를 삭제합니다. 이미지가 없어도 204를 반환합니다."
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: path
+          name: artistId
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "204":
+          description: 삭제 성공
+        "401":
+          description: 인증 필요
+        "403":
+          description: 권한 없음 (관리자가 아니거나 정지된 유저)
+        "404":
+          description: 아티스트 없음
   /artists/{artistId}/follow:
     post:
       tags:

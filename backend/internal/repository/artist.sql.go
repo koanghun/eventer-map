@@ -56,6 +56,18 @@ func (q *Queries) CheckArtistInEvent(ctx context.Context, artistID uuid.UUID) (b
 	return exists, err
 }
 
+const clearArtistProfileImage = `-- name: ClearArtistProfileImage :exec
+UPDATE artists
+SET profile_image_url = NULL,
+    updated_at = NOW()
+WHERE id = $1
+`
+
+func (q *Queries) ClearArtistProfileImage(ctx context.Context, id uuid.UUID) error {
+	_, err := q.db.ExecContext(ctx, clearArtistProfileImage, id)
+	return err
+}
+
 const createArtist = `-- name: CreateArtist :one
 INSERT INTO artists (official_name, hiragana, disambiguation, gender, profile_image_url, status, author_id)
 VALUES ($1, $2, $3, $4, $5, $6, $7)

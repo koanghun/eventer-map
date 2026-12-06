@@ -464,7 +464,10 @@
             "profileImage": "Profile Image (Optional)",
             "profileImageHint": "JPG, PNG only / Max 5MB",
             "changeImage": "Change Image",
-            "selectImage": "Select Image"
+            "selectImage": "Select Image",
+            "profileImageRightsNotice": "Only upload images you own or have permission to use. Images reported for rights infringement may be removed without notice.",
+            "deleteImage": "Delete Image",
+            "confirmDeleteImage": "Click again to delete"
         },
         "invalidImageType": "Only JPG or PNG images are allowed.",
         "imageTooLarge": "Profile image must be 5MB or smaller.",
@@ -472,7 +475,9 @@
         "createSuccess": "New performer registered and added to the list.",
         "updateSuccess": "Performer information updated.",
         "updateFail": "Failed to update performer information.",
-        "createFail": "Failed to register performer."
+        "createFail": "Failed to register performer.",
+        "imageDeleteSuccess": "Profile image deleted.",
+        "imageDeleteFail": "Failed to delete profile image."
     },
     "venueForm": {
         "title": "Register New Venue",

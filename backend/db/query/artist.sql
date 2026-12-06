@@ -49,3 +49,9 @@ RETURNING *;
 -- name: DeleteArtist :exec
 DELETE FROM artists
 WHERE id = $1;
+
+-- name: ClearArtistProfileImage :exec
+UPDATE artists
+SET profile_image_url = NULL,
+    updated_at = NOW()
+WHERE id = $1;

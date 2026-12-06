@@ -30,6 +30,7 @@ type Querier interface {
 	// A verified Google/X identity takes over an unverified email signup with the same email:
 	// the squatter's password and nickname are replaced and outstanding refresh tokens are revoked.
 	ClaimPendingUser(ctx context.Context, arg ClaimPendingUserParams) (User, error)
+	ClearArtistProfileImage(ctx context.Context, id uuid.UUID) error
 	ClearArtistsFromEvent(ctx context.Context, eventID uuid.UUID) error
 	CountEventAttendees(ctx context.Context, eventID uuid.UUID) (int32, error)
 	CountUnreadFollowingArtistEvents(ctx context.Context, userID uuid.UUID) (int64, error)

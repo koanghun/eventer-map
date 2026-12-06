@@ -346,3 +346,23 @@ func (s *Server) PostArtistsArtistIdApprove(w http.ResponseWriter, r *http.Reque
 	}
 	RespondJSON(w, http.StatusOK, mapArtistToResponse(approved))
 }
+
+// DeleteArtistProfileImage implements the DELETE /artists/{artistId}/profile-image endpoint
+func (s *Server) DeleteArtistProfileImage(w http.ResponseWriter, r *http.Request, artistId openapi_types.UUID) {
+	myID, ok := requireUserID(w, r)
+	if !ok {
+		return
+	}
+	if err := s.services.Artist.ClearArtistProfileImage(r.Context(), uuid.UUID(artistId), myID); err != nil {
+		switch {
+		case errors.Is(err, service.ErrUserBanned), errors.Is(err, service.ErrForbidden):
+			RespondError(w, http.StatusForbidden, err.Error())
+		case errors.Is(err, service.ErrNotFound):
+			RespondError(w, http.StatusNotFound, "Artist not found")
+		default:
+			RespondError(w, http.StatusInternalServerError, "Failed to delete artist profile image")
+		}
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}

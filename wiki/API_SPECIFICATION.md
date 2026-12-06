@@ -76,6 +76,7 @@
 | `PUT` | `/artists/{artistId}` | **아티스트 정보 수정 (`multipart/form-data`)**: 작성자(`PENDING` 상태일 때) 또는 관리자가 아티스트 정보(선택적 `profileImage` 포함)를 수정합니다. | 🟢 |
 | `DELETE` | `/artists/{artistId}` | **아티스트 삭제**: 이벤트에 연결되지 않은 아티스트를 삭제합니다. | 🟢 |
 | `POST` | `/artists/{artistId}/approve` | **아티스트 승인**: 관리자(`ADMIN`) 전용 즉시 승인 엔드포인트입니다. | 🟢 (Admin) |
+| `DELETE` | `/artists/{artistId}/profile-image` | **아티스트 프로필 이미지 삭제**: 관리자(`ADMIN`) 전용. 권리 침해 신고 등에 대응해 상태와 무관하게 `profileImageUrl`을 비우고 S3 객체를 삭제합니다. 이미지가 없어도 `204`. 비관리자·정지 유저 `403`, 없는 아티스트 `404`. | 🟢 (Admin) |
 | `POST` | `/artists/{artistId}/follow` | **아티스트 팔로우** | 🟢 |
 | `DELETE` | `/artists/{artistId}/follow` | **아티스트 언팔로우** | 🟢 |
 | `GET` | `/artists/{artistId}/followers` | **아티스트 팔로워 목록 조회** | ❌ |

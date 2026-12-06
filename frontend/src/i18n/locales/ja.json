@@ -463,7 +463,10 @@
             "profileImage": "プロフィール画像（任意）",
             "profileImageHint": "JPG、PNG形式 / 最大5MB",
             "changeImage": "画像を変更",
-            "selectImage": "画像を選択"
+            "selectImage": "画像を選択",
+            "profileImageRightsNotice": "ご自身が権利を持つ画像、または利用許諾を得た画像のみアップロードしてください。権利侵害の申し立てがあった画像は予告なく削除される場合があります。",
+            "deleteImage": "画像を削除",
+            "confirmDeleteImage": "もう一度押すと削除"
         },
         "invalidImageType": "JPGまたはPNG形式の画像のみアップロードできます。",
         "imageTooLarge": "プロフィール画像は最大5MBまでアップロードできます。",
@@ -471,7 +474,9 @@
         "createSuccess": "新規出演者が登録され、リストに追加されました。",
         "updateSuccess": "出演者情報を更新しました。",
         "updateFail": "出演者情報の更新に失敗しました。",
-        "createFail": "出演者の登録に失敗しました。"
+        "createFail": "出演者の登録に失敗しました。",
+        "imageDeleteSuccess": "プロフィール画像を削除しました。",
+        "imageDeleteFail": "プロフィール画像を削除できませんでした。"
     },
     "venueForm": {
         "title": "新規会場登録",

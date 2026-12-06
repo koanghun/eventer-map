@@ -471,6 +471,62 @@ export const usePutArtistsArtistIdCredit = <TError = void,
       return useMutation(mutationOptions);
     }
     /**
+ * 권리 침해 신고 등에 대응해 프로필 이미지를 비우고 S3 객체를 삭제합니다. 이미지가 없어도 204를 반환합니다.
+ * @summary 아티스트 프로필 이미지 삭제 (관리자 전용)
+ */
+export const deleteArtistProfileImage = (
+    artistId: string,
+ options?: SecondParameter<typeof customInstance>,) => {
+      
+      
+      return customInstance<void>(
+      {url: `/artists/${artistId}/profile-image`, method: 'DELETE'
+    },
+      options);
+    }
+  
+
+
+export const getDeleteArtistProfileImageMutationOptions = <TError = void,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deleteArtistProfileImage>>, TError,{artistId: string}, TContext>, request?: SecondParameter<typeof customInstance>}
+): UseMutationOptions<Awaited<ReturnType<typeof deleteArtistProfileImage>>, TError,{artistId: string}, TContext> => {
+const {mutation: mutationOptions, request: requestOptions} = options ?? {};
+
+      
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof deleteArtistProfileImage>>, {artistId: string}> = (props) => {
+          const {artistId} = props ?? {};
+
+          return  deleteArtistProfileImage(artistId,requestOptions)
+        }
+
+        
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type DeleteArtistProfileImageMutationResult = NonNullable<Awaited<ReturnType<typeof deleteArtistProfileImage>>>
+    
+    export type DeleteArtistProfileImageMutationError = void
+
+    /**
+ * @summary 아티스트 프로필 이미지 삭제 (관리자 전용)
+ */
+export const useDeleteArtistProfileImage = <TError = void,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deleteArtistProfileImage>>, TError,{artistId: string}, TContext>, request?: SecondParameter<typeof customInstance>}
+): UseMutationResult<
+        Awaited<ReturnType<typeof deleteArtistProfileImage>>,
+        TError,
+        {artistId: string},
+        TContext
+      > => {
+
+      const mutationOptions = getDeleteArtistProfileImageMutationOptions(options);
+
+      return useMutation(mutationOptions);
+    }
+    /**
  * @summary 아티스트 팔로우
  */
 export const postArtistsArtistIdFollow = (
