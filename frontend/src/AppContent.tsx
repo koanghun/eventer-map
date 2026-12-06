@@ -145,9 +145,12 @@ export default function AppContent() {
                     <Route path="/privacy" element={<LegalPage doc="privacy" />} />
                 </Routes>
 
-                <footer className="hidden md:flex shrink-0 items-center justify-between gap-4 border-t border-border px-8 py-1.5">
-                    <ContactLinks />
-                    <DailyVisitCounter />
+                <footer className="hidden md:flex shrink-0 flex-col gap-1 border-t border-border px-8 py-1.5">
+                    <p className="text-xs text-muted-foreground">{seoDescription}</p>
+                    <div className="flex items-center justify-between gap-4">
+                        <ContactLinks />
+                        <DailyVisitCounter />
+                    </div>
                 </footer>
             </div>
         </LoadScript>

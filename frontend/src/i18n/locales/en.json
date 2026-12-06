@@ -388,7 +388,7 @@
     },
     "seo": {
         "title": "Eventer Map",
-        "description": "Event map application"
+        "description": "Eventer Map is a community-built map of events: find events on the map, keep a record of the ones you attend, and add them to Google Calendar."
     },
     "event": {
         "fields": {
