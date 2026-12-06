@@ -51,7 +51,8 @@
             "rules": {
                 "title": "Community rules",
                 "item1": "False, duplicate or inappropriate content gets filtered out by community votes. Please submit accurate information.",
-                "item2": "Accounts that violate the policy are suspended and can no longer add, edit, delete, vote or submit modification requests."
+                "item2": "Accounts that violate the policy are suspended and can no longer add, edit, delete, vote or submit modification requests.",
+                "item3": "Don't upload photos, logos or text you don't have rights to. See the Terms of Use for details."
             }
         }
     },
@@ -331,7 +332,9 @@
     "footer": {
         "dailyVisits": "Today's Visits",
         "contactEmail": "Contact us by email",
-        "officialX": "Official X account"
+        "officialX": "Official X account",
+        "terms": "Terms of Use",
+        "reportInfringement": "Report infringement"
     },
     "common": {
         "save": "Save",
@@ -611,5 +614,61 @@
         "unlimited": "Unlimited",
         "notApproved": "UO can only be snapped for approved events",
         "ended": "This event has ended"
+    },
+    "terms": {
+        "title": "Terms of Use",
+        "effectiveDate": "Effective: December 6, 2026",
+        "reportLink": "Send an infringement report by email",
+        "reportMail": {
+            "subject": "[Infringement report] Eventer Map",
+            "body": "URL of the page:\n\nRights holder name (and relationship, if you are an agent):\n\nContact:\n\nRight infringed and original source:\n\nRequest (e.g. removal):\n"
+        },
+        "sections": {
+            "about": {
+                "title": "The service and your agreement",
+                "item1": "Eventer Map (the \"Service\") is a non-profit map where users register event, performer and venue information that the community manages by voting.",
+                "item2": "By using the Service, you agree to these Terms."
+            },
+            "account": {
+                "title": "Accounts",
+                "item1": "Keep your account to yourself. Don't use someone else's account or hand yours over.",
+                "item2": "You are responsible for activity carried out through your account."
+            },
+            "userContent": {
+                "title": "Your content and your rights",
+                "item1": "You are responsible for the content you post (event, performer and venue information, images, thread posts and so on).",
+                "item2": "Post only content you own or have the rights holder's permission to use, and you warrant that you do. Don't upload other people's photos, logos or text without permission.",
+                "item3": "You keep the rights to your content. You grant the operator a free license to use it as far as needed to run the Service (display, storage, resizing, share previews)."
+            },
+            "prohibited": {
+                "title": "Prohibited conduct",
+                "item1": "Deliberately registering false or duplicate information",
+                "item2": "Infringing other people's rights, such as copyright, portrait rights or trademarks",
+                "item3": "Defaming others or exposing their personal information",
+                "item4": "Disrupting community moderation, for example by manipulating votes",
+                "item5": "Overloading the Service or otherwise disrupting its normal operation"
+            },
+            "removal": {
+                "title": "What the operator may do",
+                "item1": "The operator may remove or edit, without notice, content reported for rights infringement or content that breaks these Terms or the operating policy.",
+                "item2": "Accounts with repeated or serious violations may be suspended. A suspended account cannot add, edit, delete, vote or submit modification requests.",
+                "item3": "Approval and removal through community voting are part of the normal operation of the Service."
+            },
+            "report": {
+                "title": "Reporting infringement",
+                "item1": "If you believe content on the Service infringes your rights, let us know through the \"Report infringement\" email below.",
+                "item2": "Include the URL of the page, the rights holder's name and contact details, the right infringed and the original source.",
+                "item3": "The operator will review the report, take action such as removing the content, and reply with the outcome."
+            },
+            "disclaimer": {
+                "title": "Disclaimer",
+                "item1": "Event information is registered by users and is not guaranteed to be accurate. Check the official information before attending.",
+                "item2": "The Service may change or end without notice."
+            },
+            "changes": {
+                "title": "Changes to these Terms",
+                "item1": "We will announce changes in the Service. If you keep using the Service after a change, you agree to the updated Terms."
+            }
+        }
     }
 }

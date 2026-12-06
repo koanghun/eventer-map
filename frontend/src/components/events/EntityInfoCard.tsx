@@ -51,6 +51,7 @@ import {
     type ArtistInput,
     type Venue,
 } from '../../api/generated/model';
+import ProfileImageRightsNotice from '../common/ProfileImageRightsNotice';
 
 const FOLLOWERS_FETCH_LIMIT = 50;
 const MAX_PROFILE_IMAGE_SIZE = 5 * 1024 * 1024; // 5MB
@@ -496,9 +497,7 @@ interface ArtistDirectEditFormProps {
                         {t('artistForm.fields.profileImageHint', 'JPG, PNG only / Max 5MB')}
                     </span>
                 </div>
-                <p className="text-[10px] leading-snug text-muted-foreground">
-                    {t('artistForm.fields.profileImageRightsNotice', 'Only upload images you own or have permission to use. Images reported for rights infringement may be removed without notice.')}
-                </p>
+                <ProfileImageRightsNotice />
                 <input
                     ref={fileInputRef}
                     id="artist-edit-profile-image"

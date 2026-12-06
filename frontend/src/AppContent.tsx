@@ -11,6 +11,7 @@ import DailyVisitCounter from './components/common/DailyVisitCounter';
 import ContactLinks from './components/common/ContactLinks';
 import AuthPanel from './components/auth/AuthPanel';
 import GuideDialog from './components/common/GuideDialog';
+import TermsDialog from './components/common/TermsDialog';
 import { useLocation, useNavigate, Routes, Route } from 'react-router-dom';
 import { Sun, Moon, Map as MapIcon, Loader2, LogIn, CircleHelp } from 'lucide-react';
 import { Button } from './components/ui/button';
@@ -134,6 +135,7 @@ export default function AppContent() {
                 </header>
 
                 <GuideDialog open={isGuideOpen} onOpenChange={setIsGuideOpen} />
+                <TermsDialog />
 
                 <Routes>
                     <Route path="/" element={<MapPage />} />
