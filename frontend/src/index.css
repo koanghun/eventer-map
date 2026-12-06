@@ -4,7 +4,8 @@
 
 @layer base {
   :root {
-    --background: 0 0% 100%;
+    /* 배경은 옅은 회색, 카드·팝오버는 흰색으로 두어 면이 떠 보이게 한다 */
+    --background: 210 20% 98%;
     --foreground: 222.2 84% 4.9%;
 
     --card: 0 0% 100%;
@@ -13,8 +14,11 @@
     --popover: 0 0% 100%;
     --popover-foreground: 222.2 84% 4.9%;
 
+    /* 브랜드 주황 위 흰 글자는 대비가 2.8:1뿐이라, 다크모드와 같이 진한 남색 글자를 쓴다 */
     --primary: 24.6 95% 53.1%;
-    --primary-foreground: 210 40% 98%;
+    --primary-foreground: 222.2 47.4% 11.2%;
+    /* 흰 바탕 위 글자로 쓰는 주황: 브랜드 주황(2.7:1)은 글자 대비가 부족해 따로 둔다 */
+    --primary-text: 20 95% 39%;
 
     --secondary: 210 40% 96.1%;
     --secondary-foreground: 222.2 47.4% 11.2%;
@@ -28,8 +32,8 @@
     --destructive: 0 84.2% 60.2%;
     --destructive-foreground: 210 40% 98%;
 
-    --border: 214.3 31.8% 91.4%;
-    --input: 214.3 31.8% 91.4%;
+    --border: 214 25% 86%;
+    --input: 214 25% 86%;
     --ring: 24.6 95% 53.1%;
 
     --radius: 0.5rem;
@@ -38,32 +42,34 @@
 
   [data-theme='dark'],
   .dark {
-    --background: 222.2 84% 4.9%;
-    --foreground: 210 40% 98%;
+    /* 순흑에 가까운 배경은 대비가 과해 눈이 피로하고 면 구분이 안 되므로, 중간 톤 회청색으로 층(배경 < 카드 < 강조면)을 나눈다 */
+    --background: 220 14% 12%;
+    --foreground: 210 20% 95%;
 
-    --card: 222.2 84% 4.9%;
-    --card-foreground: 210 40% 98%;
+    --card: 220 13% 16%;
+    --card-foreground: 210 20% 95%;
 
-    --popover: 222.2 84% 4.9%;
-    --popover-foreground: 210 40% 98%;
+    --popover: 220 13% 17%;
+    --popover-foreground: 210 20% 95%;
 
     --primary: 24.6 95% 53.1%;
     --primary-foreground: 222.2 47.4% 11.2%;
+    --primary-text: 24.6 95% 53.1%;
 
-    --secondary: 217.2 32.6% 17.5%;
-    --secondary-foreground: 210 40% 98%;
+    --secondary: 220 12% 22%;
+    --secondary-foreground: 210 20% 95%;
 
-    --muted: 217.2 32.6% 17.5%;
-    --muted-foreground: 215 20.2% 65.1%;
+    --muted: 220 12% 20%;
+    --muted-foreground: 218 12% 70%;
 
-    --accent: 217.2 32.6% 17.5%;
-    --accent-foreground: 210 40% 98%;
+    --accent: 220 12% 24%;
+    --accent-foreground: 210 20% 95%;
 
-    --destructive: 0 62.8% 30.6%;
-    --destructive-foreground: 210 40% 98%;
+    --destructive: 0 72% 51%;
+    --destructive-foreground: 0 0% 100%;
 
-    --border: 217.2 32.6% 17.5%;
-    --input: 217.2 32.6% 17.5%;
+    --border: 220 10% 26%;
+    --input: 220 10% 30%;
     --ring: 24.6 95% 53.1%;
     color-scheme: dark;
   }

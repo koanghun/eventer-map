@@ -49,6 +49,12 @@ module.exports = {
           foreground: "hsl(var(--card-foreground))",
         },
       },
+      // text-primary만 글자용 주황을 쓰고, bg/border/ring-primary는 브랜드 주황을 유지한다
+      textColor: {
+        primary: {
+          DEFAULT: "hsl(var(--primary-text))",
+        },
+      },
       borderRadius: {
         lg: "var(--radius)",
         md: "calc(var(--radius) - 2px)",
