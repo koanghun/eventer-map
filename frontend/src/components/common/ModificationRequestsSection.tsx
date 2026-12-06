@@ -27,6 +27,7 @@ import {
 } from '../../api/generated/user/user';
 import type { ModificationEntityType, ModificationRequest } from '../../api/generated/model';
 import LevelBadge from './LevelBadge';
+import ProfileImageRightsNotice from './ProfileImageRightsNotice';
 
 const MAX_PROFILE_IMAGE_SIZE = 5 * 1024 * 1024; // 5MB
 const ALLOWED_IMAGE_TYPES = ['image/jpeg', 'image/png'];
@@ -428,9 +429,7 @@ function ModificationProposalForm({
                                         {t('artistForm.fields.profileImageHint', 'JPG, PNG only / Max 5MB')}
                                     </span>
                                 </div>
-                                <p className="text-[10px] leading-snug text-muted-foreground">
-                                    {t('artistForm.fields.profileImageRightsNotice', 'Only upload images you own or have permission to use. Images reported for rights infringement may be removed without notice.')}
-                                </p>
+                                <ProfileImageRightsNotice />
                                 <input
                                     ref={fileInputRef}
                                     id="mod-request-artist-profile-image"

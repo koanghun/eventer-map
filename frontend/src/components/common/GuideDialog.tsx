@@ -10,7 +10,7 @@ const GUIDE_SECTIONS: { key: string; icon: LucideIcon; itemCount: number }[] = [
     { key: 'modRequest', icon: FilePen, itemCount: 3 },
     { key: 'personal', icon: Heart, itemCount: 3 },
     { key: 'points', icon: Sparkles, itemCount: 4 },
-    { key: 'rules', icon: ShieldAlert, itemCount: 2 },
+    { key: 'rules', icon: ShieldAlert, itemCount: 3 },
 ];
 
 interface GuideDialogProps {
