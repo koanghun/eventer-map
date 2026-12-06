@@ -13,6 +13,7 @@ import {
     RotateCcw,
     Save,
     Star,
+    Trash2,
     Users,
     X,
 } from 'lucide-react';
@@ -32,6 +33,7 @@ import {
     getGetArtistsArtistIdFollowersQueryKey,
     getGetArtistsArtistIdQueryKey,
     getGetArtistsQueryKey,
+    useDeleteArtistProfileImage,
     useDeleteArtistsArtistIdFollow,
     useGetArtistsArtistIdFollowers,
     usePostArtistsArtistIdFollow,
@@ -309,7 +311,37 @@ interface ArtistDirectEditFormProps {
         const previewUrl = useObjectUrl(profileImage);
         const safeCurrentImageUrl = getSafeImageUrl(artist.profileImageUrl);
 
-        const { mutateAsync: updateArtist, isPending } = usePutArtistsArtistId();
+        const { user } = useAuth();
+        const isAdmin = user?.role === 'ADMIN';
+        const [confirmingImageDelete, setConfirmingImageDelete] = useState(false);
+        const { mutateAsync: updateArtist, isPending: isUpdating } = usePutArtistsArtistId();
+        const { mutateAsync: deleteProfileImage, isPending: isDeletingImage } = useDeleteArtistProfileImage();
+        const isPending = isUpdating || isDeletingImage;
+
+        const invalidateArtistQueries = (artistId: string) => {
+            queryClient.invalidateQueries({ queryKey: getGetArtistsArtistIdQueryKey(artistId) });
+            queryClient.invalidateQueries({ queryKey: getGetArtistsQueryKey() });
+            queryClient.invalidateQueries({ queryKey: getGetUsersMeFollowingArtistsQueryKey() });
+            queryClient.invalidateQueries({ queryKey: getGetUsersMeFollowingArtistsEventsQueryKey() });
+            queryClient.invalidateQueries({ queryKey: getGetEventsQueryKey() });
+        };
+
+        const handleDeleteCurrentImage = async () => {
+            if (!artist.id) return;
+            if (!confirmingImageDelete) {
+                setConfirmingImageDelete(true);
+                return;
+            }
+            try {
+                await deleteProfileImage({ artistId: artist.id });
+                invalidateArtistQueries(artist.id);
+                toast.success(t('artistForm.imageDeleteSuccess', 'Profile image deleted.'));
+            } catch (error) {
+                toast.apiError(error, t('artistForm.imageDeleteFail', 'Failed to delete profile image.'));
+            } finally {
+                setConfirmingImageDelete(false);
+            }
+        };
 
         const handleImageChange = (e: React.ChangeEvent<HTMLInputElement>) => {
             const file = e.target.files?.[0];
@@ -357,11 +389,7 @@ interface ArtistDirectEditFormProps {
 
             try {
                 await updateArtist({ artistId: artist.id, data: payload });
-                queryClient.invalidateQueries({ queryKey: getGetArtistsArtistIdQueryKey(artist.id) });
-                queryClient.invalidateQueries({ queryKey: getGetArtistsQueryKey() });
-                queryClient.invalidateQueries({ queryKey: getGetUsersMeFollowingArtistsQueryKey() });
-                queryClient.invalidateQueries({ queryKey: getGetUsersMeFollowingArtistsEventsQueryKey() });
-                queryClient.invalidateQueries({ queryKey: getGetEventsQueryKey() });
+                invalidateArtistQueries(artist.id);
                 toast.success(t('artistForm.updateSuccess', 'Performer information updated.'));
                 onUpdated();
             } catch (error) {
@@ -468,6 +496,9 @@ interface ArtistDirectEditFormProps {
                         {t('artistForm.fields.profileImageHint', 'JPG, PNG only / Max 5MB')}
                     </span>
                 </div>
+                <p className="text-[10px] leading-snug text-muted-foreground">
+                    {t('artistForm.fields.profileImageRightsNotice', 'Only upload images you own or have permission to use. Images reported for rights infringement may be removed without notice.')}
+                </p>
                 <input
                     ref={fileInputRef}
                     id="artist-edit-profile-image"
@@ -505,17 +536,34 @@ interface ArtistDirectEditFormProps {
                 ) : safeCurrentImageUrl ? (
                     <div className="flex items-center justify-between gap-2 p-2 rounded-md border border-border bg-muted/20 min-w-0">
                         <ArtistProfileAvatar src={safeCurrentImageUrl} alt={officialName || artist.officialName || ''} />
-                        <Button
-                            type="button"
-                            variant="outline"
-                            size="sm"
-                            onClick={() => fileInputRef.current?.click()}
-                            disabled={isPending}
-                            className="h-7 px-2.5 text-xs text-muted-foreground hover:text-primary shrink-0"
-                        >
-                            <ImagePlus className="w-3.5 h-3.5 mr-1" />
-                            {t('artistForm.fields.changeImage', 'Change Image')}
-                        </Button>
+                        <div className="flex flex-wrap items-center justify-end gap-1.5 min-w-0">
+                            {isAdmin && (
+                                <Button
+                                    type="button"
+                                    variant={confirmingImageDelete ? 'destructive' : 'outline'}
+                                    size="sm"
+                                    onClick={handleDeleteCurrentImage}
+                                    disabled={isPending}
+                                    className="h-7 px-2.5 text-xs shrink-0"
+                                >
+                                    <Trash2 className="w-3.5 h-3.5 mr-1" />
+                                    {confirmingImageDelete
+                                        ? t('artistForm.fields.confirmDeleteImage', 'Click again to delete')
+                                        : t('artistForm.fields.deleteImage', 'Delete Image')}
+                                </Button>
+                            )}
+                            <Button
+                                type="button"
+                                variant="outline"
+                                size="sm"
+                                onClick={() => fileInputRef.current?.click()}
+                                disabled={isPending}
+                                className="h-7 px-2.5 text-xs text-muted-foreground hover:text-primary shrink-0"
+                            >
+                                <ImagePlus className="w-3.5 h-3.5 mr-1" />
+                                {t('artistForm.fields.changeImage', 'Change Image')}
+                            </Button>
+                        </div>
                     </div>
                 ) : (
                     <Button

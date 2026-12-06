@@ -294,6 +294,35 @@ func (s *ArtistService) DeleteArtist(ctx context.Context, artistID, userID uuid.
 	})
 }
 
+// ClearArtistProfileImage lets an admin take down a profile image (e.g. on a rights complaint)
+// regardless of artist status, then deletes the S3 object best-effort.
+func (s *ArtistService) ClearArtistProfileImage(ctx context.Context, artistID, userID uuid.UUID) (retErr error) {
+	defer translateNotFound(&retErr)
+	user, err := getActiveUser(ctx, s.repo, userID)
+	if err != nil {
+		return err
+	}
+	if user.Role != "ADMIN" {
+		return ErrForbidden
+	}
+	artist, err := s.repo.GetArtist(ctx, artistID)
+	if err != nil {
+		return err
+	}
+	if !artist.ProfileImageUrl.Valid || artist.ProfileImageUrl.String == "" {
+		return nil
+	}
+	if err := s.repo.ClearArtistProfileImage(ctx, artistID); err != nil {
+		return err
+	}
+	if s.uploader != nil {
+		if delErr := s.uploader.DeleteArtistProfileImageByURL(ctx, artist.ProfileImageUrl.String); delErr != nil {
+			log.Printf("[ArtistService] DeleteArtistProfileImageByURL error (artistID=%s, url=%q): %v", artistID, artist.ProfileImageUrl.String, delErr)
+		}
+	}
+	return nil
+}
+
 func (s *ArtistService) ApproveArtist(ctx context.Context, artistID, userID uuid.UUID) (_ *repository.Artist, retErr error) {
 	defer translateNotFound(&retErr)
 	user, err := getActiveUser(ctx, s.repo, userID)

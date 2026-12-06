@@ -456,7 +456,10 @@
             "profileImage": "头像图片（选填）",
             "profileImageHint": "仅限 JPG、PNG 格式 / 最大 5MB",
             "changeImage": "更换图片",
-            "selectImage": "选择图片"
+            "selectImage": "选择图片",
+            "profileImageRightsNotice": "请仅上传您拥有权利或已获授权使用的图片。被举报侵权的图片可能会在不另行通知的情况下被删除。",
+            "deleteImage": "删除图片",
+            "confirmDeleteImage": "再次点击以删除"
         },
         "invalidImageType": "仅允许上传 JPG 或 PNG 格式的图片。",
         "imageTooLarge": "头像图片大小不能超过 5MB。",
@@ -464,7 +467,9 @@
         "createSuccess": "新出演者已登录并添加到列表。",
         "updateSuccess": "出演者信息已更新。",
         "updateFail": "更新出演者信息失败。",
-        "createFail": "出演者登录失败。"
+        "createFail": "出演者登录失败。",
+        "imageDeleteSuccess": "已删除头像。",
+        "imageDeleteFail": "删除头像失败。"
     },
     "venueForm": {
         "title": "新会场登录",
