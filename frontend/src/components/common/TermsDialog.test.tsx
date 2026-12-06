@@ -9,6 +9,13 @@ const MAIL_COPY: Record<string, string> = {
     'terms.reportMail.body': 'URL:\n권리자:\n',
 };
 
+jest.mock('react-router-dom', () => ({
+    Link: ({ to, children, ...rest }: { to: string; children: React.ReactNode }) => {
+        const React = require('react');
+        return React.createElement('a', { href: to, ...rest }, children);
+    },
+}));
+
 jest.mock('react-i18next', () => ({
     useTranslation: () => ({ t: (key: string) => MAIL_COPY[key] ?? key }),
 }));
@@ -34,6 +41,7 @@ describe('TermsDialog', () => {
             screen.getByText(new RegExp(`terms\\.sections\\.${key}\\.title`));
         }
         screen.getByText('terms.sections.prohibited.item5');
+        expect(screen.getByRole('link', { name: 'footer.privacy' }).getAttribute('href')).toBe('/privacy');
     });
 
     it('opens from the profile image rights notice', () => {

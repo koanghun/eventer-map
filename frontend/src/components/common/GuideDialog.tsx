@@ -52,7 +52,7 @@ export default function GuideDialog({ open, onOpenChange }: GuideDialogProps) {
 
                 <div className="border-t border-border pt-3">
                     <p className="mb-1.5 text-xs font-medium text-muted-foreground">{t('guide.contact')}</p>
-                    <ContactLinks />
+                    <ContactLinks onNavigate={() => onOpenChange(false)} />
                 </div>
             </DialogContent>
         </Dialog>

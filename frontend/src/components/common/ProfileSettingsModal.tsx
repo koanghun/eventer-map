@@ -57,6 +57,8 @@ export default function ProfileSettingsModal({ isOpen, onClose }: ProfileSetting
     const googleCalendar = useGoogleCalendarSync();
 
     const googleLogin = useGoogleLogin({
+        // Keep previously granted Calendar scopes out of tokens sent to our backend.
+        include_granted_scopes: false,
         onSuccess: async (tokenResponse) => {
             try {
                 await linkGoogleMutation.mutateAsync({
@@ -75,6 +77,8 @@ export default function ProfileSettingsModal({ isOpen, onClose }: ProfileSetting
 
     // Passwordless Google accounts re-authenticate with Google before deletion
     const googleReauth = useGoogleLogin({
+        // Keep previously granted Calendar scopes out of tokens sent to our backend.
+        include_granted_scopes: false,
         onSuccess: (tokenResponse) => { void finishDelete(undefined, tokenResponse.access_token); },
         onError: () => toast.error(t('profile.deleteReauthFailed', 'Google re-authentication failed.')),
     });
