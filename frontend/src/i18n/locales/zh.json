@@ -380,7 +380,7 @@
     },
     "seo": {
         "title": "Eventer Map",
-        "description": "活动地图应用"
+        "description": "Eventer Map 是由用户共同登记活动的社区地图服务：可以在地图上查找活动、记录参加过的活动，并将日程添加到 Google 日历。"
     },
     "event": {
         "fields": {

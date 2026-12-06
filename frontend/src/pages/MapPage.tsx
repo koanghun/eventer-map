@@ -764,8 +764,11 @@ export default function MapPage() {
                                 onEventEdit={isAuthenticated ? onEditEvent : undefined}
                                 onEventDelete={isAuthenticated ? handleDeleteEvent : undefined}
                             />
-                            {/* md 이상에서는 AppContent의 푸터가 같은 링크를 표시 */}
-                            <ContactLinks className="md:hidden justify-center p-4 border-t border-border" />
+                            {/* md 이상에서는 AppContent의 푸터가 같은 소개와 링크를 표시 */}
+                            <div className="md:hidden flex flex-col gap-2 p-4 border-t border-border">
+                                <p className="text-center text-xs text-muted-foreground">{t('seo.description')}</p>
+                                <ContactLinks className="justify-center" />
+                            </div>
                         </div>
                     </>
                 )}

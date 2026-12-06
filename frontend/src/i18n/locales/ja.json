@@ -387,7 +387,7 @@
     },
     "seo": {
         "title": "Eventer Map",
-        "description": "イベントマップアプリケーション"
+        "description": "Eventer Map は、利用者が登録したイベントを地図で探し、参加記録を残し、Google カレンダーに予定を追加できるコミュニティ型の地図サービスです。"
     },
     "event": {
         "fields": {
