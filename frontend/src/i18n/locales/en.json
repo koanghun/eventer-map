@@ -670,5 +670,17 @@
                 "item1": "We will announce changes in the Service. If you keep using the Service after a change, you agree to the updated Terms."
             }
         }
+    },
+    "googleCalendar": {
+        "add": "Add to Google Calendar",
+        "added": "Added to Google Calendar.",
+        "removed": "Removed from Google Calendar.",
+        "syncFailed": "Failed to sync with Google Calendar.",
+        "permissionDenied": "Google Calendar access was not granted.",
+        "autoSyncTitle": "Google Calendar",
+        "autoSyncDescription": "On this device, events you attend are added to an \"Eventer Map\" calendar in Google Calendar automatically and removed when you leave them.",
+        "autoSyncOn": "Turn on",
+        "autoSyncOff": "Turn off",
+        "autoSyncEnabled": "Attended events will be added to Google Calendar."
     }
 }

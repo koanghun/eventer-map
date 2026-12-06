@@ -102,8 +102,10 @@ func main() {
 			h = middleware.DBUnavailable(db)(h)
 		}
 		h = middleware.CORS(h)
-		if originSecret != "" {
+		if originVerifyEnabled(originSecret) {
 			h = middleware.OriginVerify(originSecret)(h)
+		} else if originSecret != "" {
+			log.Println("WARNING: ORIGIN_VERIFY_SECRET is set but ignored in local env; requests are not origin-verified")
 		}
 		h = middleware.Logger(h)
 	}
@@ -120,6 +122,11 @@ func main() {
 		// Start AWS Lambda Proxy
 		lambda.Start(lambdaHandler(h))
 	}
+}
+
+// originVerifyEnabled gates the CloudFront origin check: local dev has no CloudFront to add the header.
+func originVerifyEnabled(secret string) bool {
+	return secret != "" && !auth.IsLocalEnv()
 }
 
 // newServiceDeps builds the external adapters from the environment; unavailable ones stay nil.

@@ -667,5 +667,17 @@
                 "item1": "条款变更时将在本服务中公告。变更后继续使用本服务，即视为同意变更后的条款。"
             }
         }
+    },
+    "googleCalendar": {
+        "add": "添加到 Google 日历",
+        "added": "已添加到 Google 日历。",
+        "removed": "已从 Google 日历删除。",
+        "syncFailed": "与 Google 日历同步失败。",
+        "permissionDenied": "未获得 Google 日历访问权限。",
+        "autoSyncTitle": "Google 日历",
+        "autoSyncDescription": "在此设备上将“参加”的活动自动添加到 Google 日历中的“Eventer Map”日历，取消参加时自动删除。",
+        "autoSyncOn": "开启",
+        "autoSyncOff": "关闭",
+        "autoSyncEnabled": "参加的活动将添加到 Google 日历。"
     }
 }
