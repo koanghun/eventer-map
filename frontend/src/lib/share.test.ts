@@ -1,4 +1,4 @@
-import { buildEventShareText, buildEventShareUrl, buildXPostIntentUrl, toHashtag } from './share';
+import { buildEventShareText, buildEventShareUrl, buildRecapShareText, buildXPostIntentUrl, toHashtag } from './share';
 
 describe('buildEventShareUrl', () => {
     it('points to the /e/ share preview path', () => {
@@ -33,6 +33,25 @@ describe('buildEventShareText', () => {
         expect(title.endsWith('…')).toBe(true);
         expect(blank).toBe('');
         expect(source).toBe('#EventerMap');
+    });
+});
+
+describe('buildRecapShareText', () => {
+    it('lists the stats and each top entry, tagging the top artist', () => {
+        expect(
+            buildRecapShareText({
+                title: '2026年 リキャップ',
+                statsLine: 'イベント 12 · 会場 8 · 地域 3 · 出演者 20',
+                topVenue: '東京ビッグサイト',
+                topRegion: '東京都',
+                topArtist: '三木 眞一郎',
+            })
+        ).toBe('2026年 リキャップ\nイベント 12 · 会場 8 · 地域 3 · 出演者 20\n🏟️ 東京ビッグサイト\n📍 東京都\n🎤 #三木眞一郎\n\n#EventerMap');
+    });
+
+    it('skips missing top entries and truncates long names', () => {
+        const text = buildRecapShareText({ title: 'T', statsLine: 'S', topVenue: 'あ'.repeat(40), topArtist: '123' });
+        expect(text).toBe(`T\nS\n🏟️ ${'あ'.repeat(23)}…\n🎤 123\n\n#EventerMap`);
     });
 });
 

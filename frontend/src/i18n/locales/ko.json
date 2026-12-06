@@ -679,5 +679,40 @@
         "autoSyncOn": "켜기",
         "autoSyncOff": "끄기",
         "autoSyncEnabled": "참가한 이벤트가 구글 캘린더에 추가됩니다."
+    },
+    "recap": {
+        "open": "연간 리캡",
+        "title": "{{year}} 리캡",
+        "description": "{{year}}년에 참가한 이벤트를 돌아봅니다.",
+        "prevYear": "이전 연도",
+        "nextYear": "다음 연도",
+        "loading": "리캡을 불러오는 중...",
+        "loadFailed": "리캡을 불러오지 못했습니다.",
+        "empty": "{{year}}년에 참가한 이벤트가 없습니다. 이벤트에 '참가'를 표시하면 리캡이 만들어집니다.",
+        "noMapEvents": "지도에 표시할 공연장 위치가 없습니다.",
+        "noData": "데이터 없음",
+        "monthly": "월별 참가",
+        "topVenues": "가장 많이 간 공연장",
+        "topRegions": "가장 많이 간 지역",
+        "topArtists": "가장 많이 만난 출연자",
+        "play": "재생",
+        "pause": "일시정지",
+        "replay": "다시 보기",
+        "stats": {
+            "events": "참가 이벤트",
+            "venues": "공연장",
+            "regions": "지역",
+            "artists": "출연자"
+        },
+        "gif": {
+            "create": "공유용 GIF 만들기",
+            "generating": "GIF 만드는 중...",
+            "failed": "GIF를 만들지 못했습니다.",
+            "shareX": "X에 공유",
+            "save": "GIF 저장",
+            "attachHint": "GIF를 저장했습니다. X 작성 화면에서 첨부해 주세요.",
+            "previewAlt": "리캡 GIF 미리보기",
+            "stats": "이벤트 {{events}} · 공연장 {{venues}} · 지역 {{regions}} · 출연자 {{artists}}"
+        }
     }
 }

@@ -997,3 +997,70 @@ func TestParseLimitOffsetClamps(t *testing.T) {
 		})
 	}
 }
+
+func TestGetUsersMeRecap(t *testing.T) {
+	userID := uuid.New()
+	eventID := uuid.New()
+	venueID := uuid.New()
+	artistID := uuid.New()
+	start := time.Date(2026, 4, 1, 10, 0, 0, 0, time.UTC)
+
+	db := sql.OpenDB(&handlerStubConnector{
+		queryFn: func(query string, _ []driver.NamedValue) (driver.Rows, error) {
+			if strings.Contains(query, "ListUserAttendedArtistCountsInRange") {
+				return &handlerStubRows{
+					cols: []string{"id", "official_name", "event_count"},
+					data: [][]driver.Value{{artistID.String(), "Artist", int64(1)}},
+				}, nil
+			}
+			return &handlerStubRows{
+				cols: []string{"id", "title", "start_time", "venue_id", "venue_name", "venue_address", "venue_latitude", "venue_longitude"},
+				data: [][]driver.Value{
+					{eventID.String(), "Live", start, venueID.String(), "Budokan", "日本 東京都 千代田区", 35.69, 139.75},
+					{uuid.NewString(), "Online", start.Add(24 * time.Hour), nil, nil, nil, nil, nil},
+				},
+			}, nil
+		},
+	})
+	defer db.Close()
+
+	mux := http.NewServeMux()
+	HandlerFromMux(NewServer(&service.Services{User: service.NewUserService(repository.New(db))}), mux)
+	h := middleware.AuthMiddleware(mux)
+
+	do := func(target string, authed bool) *httptest.ResponseRecorder {
+		req := httptest.NewRequest(http.MethodGet, target, nil)
+		if authed {
+			req.Header.Set("Authorization", "Bearer "+signTestAccessToken(t, userID))
+		}
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, req)
+		return rec
+	}
+
+	if rec := do("/users/me/recap?year=2026", false); rec.Code != http.StatusUnauthorized {
+		t.Fatalf("expected 401 without token, got %d", rec.Code)
+	}
+	if rec := do("/users/me/recap?year=1999", true); rec.Code != http.StatusBadRequest {
+		t.Fatalf("expected 400 for out-of-range year, got %d", rec.Code)
+	}
+
+	rec := do("/users/me/recap?year=2026", true)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("expected 200, got %d (%s)", rec.Code, rec.Body.String())
+	}
+	var recap UserRecap
+	if err := json.Unmarshal(rec.Body.Bytes(), &recap); err != nil {
+		t.Fatalf("failed to decode response: %v", err)
+	}
+	if recap.Year != 2026 || recap.EventCount != 2 || recap.VenueCount != 1 || recap.ArtistCount != 1 || len(recap.MonthlyEventCounts) != 12 {
+		t.Fatalf("unexpected recap: %+v", recap)
+	}
+	if len(recap.TopRegions) != 1 || recap.TopRegions[0].PrefectureCode != 13 {
+		t.Fatalf("unexpected regions: %+v", recap.TopRegions)
+	}
+	first, second := recap.Timeline[0], recap.Timeline[1]
+	if first.VenueId == nil || *first.VenueId != venueID || first.Latitude == nil || second.VenueId != nil || second.Latitude != nil {
+		t.Fatalf("unexpected timeline: %+v", recap.Timeline)
+	}
+}

@@ -383,6 +383,34 @@ paths:
                 type: array
                 items:
                   $ref: "#/components/schemas/UserEventAction"
+  /users/me/recap:
+    get:
+      tags:
+        - User
+      summary: 연간 리캡 조회
+      description: 지정한 연도(Asia/Tokyo 기준)에 참가(status=2)한 이벤트를 요약합니다. 많이 간 공연장·지역(도도부현)·출연자 상위 5개, 월별 참가 수, 지도 애니메이션용 시간순 타임라인을 반환합니다.
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: query
+          name: year
+          required: false
+          schema:
+            type: integer
+            minimum: 2000
+            maximum: 2100
+          description: 대상 연도 (생략 시 Asia/Tokyo 기준 올해)
+      responses:
+        "200":
+          description: 성공
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UserRecap"
+        "400":
+          description: 잘못된 연도
+        "401":
+          description: 인증 실패
   /users/me/link-google:
     post:
       tags:
@@ -2149,6 +2177,125 @@ paths:
 
 components:
   schemas:
+    UserRecap:
+      type: object
+      properties:
+        year:
+          type: integer
+        eventCount:
+          type: integer
+          description: 참가한 이벤트 수
+        venueCount:
+          type: integer
+          description: 방문한 서로 다른 공연장 수
+        regionCount:
+          type: integer
+          description: 방문한 서로 다른 도도부현 수
+        artistCount:
+          type: integer
+          description: 만난 서로 다른 출연자 수
+        monthlyEventCounts:
+          type: array
+          minItems: 12
+          maxItems: 12
+          items:
+            type: integer
+          description: 1월~12월 참가 이벤트 수
+        topVenues:
+          type: array
+          items:
+            $ref: "#/components/schemas/RecapVenueCount"
+        topRegions:
+          type: array
+          items:
+            $ref: "#/components/schemas/RecapRegionCount"
+        topArtists:
+          type: array
+          items:
+            $ref: "#/components/schemas/RecapArtistCount"
+        timeline:
+          type: array
+          description: 시작 시각순 참가 이벤트
+          items:
+            $ref: "#/components/schemas/RecapTimelineEvent"
+      required:
+        - year
+        - eventCount
+        - venueCount
+        - regionCount
+        - artistCount
+        - monthlyEventCounts
+        - topVenues
+        - topRegions
+        - topArtists
+        - timeline
+    RecapVenueCount:
+      type: object
+      properties:
+        venueId:
+          type: string
+          format: uuid
+        name:
+          type: string
+        eventCount:
+          type: integer
+      required:
+        - venueId
+        - name
+        - eventCount
+    RecapRegionCount:
+      type: object
+      properties:
+        prefectureCode:
+          type: integer
+          minimum: 1
+          maximum: 47
+          description: JIS X 0401 도도부현 코드 (공연장 주소에서 추출)
+        eventCount:
+          type: integer
+      required:
+        - prefectureCode
+        - eventCount
+    RecapArtistCount:
+      type: object
+      properties:
+        artistId:
+          type: string
+          format: uuid
+        name:
+          type: string
+        eventCount:
+          type: integer
+      required:
+        - artistId
+        - name
+        - eventCount
+    RecapTimelineEvent:
+      type: object
+      properties:
+        eventId:
+          type: string
+          format: uuid
+        title:
+          type: string
+        startTime:
+          type: string
+          format: date-time
+        venueId:
+          type: string
+          format: uuid
+        venueName:
+          type: string
+        latitude:
+          type: number
+          format: double
+        longitude:
+          type: number
+          format: double
+      required:
+        - eventId
+        - title
+        - startTime
     UserEventAction:
       type: object
       properties:

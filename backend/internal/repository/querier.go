@@ -114,6 +114,8 @@ type Querier interface {
 	// Haversine distance; the latitude band prefilter keeps the scan cheap without an extension.
 	ListNearbyVenues(ctx context.Context, arg ListNearbyVenuesParams) ([]ListNearbyVenuesRow, error)
 	ListSustainedHighTrustModificationRequests(ctx context.Context, highTrustSince sql.NullTime) ([]ModificationRequest, error)
+	ListUserAttendedArtistCountsInRange(ctx context.Context, arg ListUserAttendedArtistCountsInRangeParams) ([]ListUserAttendedArtistCountsInRangeRow, error)
+	ListUserAttendedEventsInRange(ctx context.Context, arg ListUserAttendedEventsInRangeParams) ([]ListUserAttendedEventsInRangeRow, error)
 	ListUserEventActions(ctx context.Context, userID uuid.UUID) ([]ListUserEventActionsRow, error)
 	LockVenueRegistration(ctx context.Context, lockKey string) error
 	PromoteSustainedArtists(ctx context.Context, highCreditSince sql.NullTime) error

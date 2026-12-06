@@ -3,8 +3,9 @@ import { useTranslation } from 'react-i18next';
 import { useAuth } from '../../context/AuthContext';
 import { Popover, PopoverContent, PopoverTrigger } from '../ui/popover';
 import { Button } from '../ui/button';
-import { LogOut, UserCog } from 'lucide-react';
+import { LogOut, Sparkles, UserCog } from 'lucide-react';
 import ProfileSettingsModal from './ProfileSettingsModal';
+import RecapDialog from '../recap/RecapDialog';
 import LevelBadge from './LevelBadge';
 import UltraOrangeIcon from './UltraOrangeIcon';
 import { levelProgressPercent } from '../../lib/userLevel';
@@ -15,6 +16,7 @@ export default function UserProfile() {
     const { user, logout, refreshUser } = useAuth();
     const [isOpen, setIsOpen] = useState(false);
     const [isSettingsOpen, setIsSettingsOpen] = useState(false);
+    const [isRecapOpen, setIsRecapOpen] = useState(false);
 
     if (!user) return null;
 
@@ -35,6 +37,13 @@ export default function UserProfile() {
         setIsSettingsOpen(true);
     };
 
+    const handleOpenRecap = () => {
+        setIsOpen(false);
+        setIsRecapOpen(true);
+    };
+
+    const avatarInitial = (user.displayName?.[0] || user.email?.[0] || user.xUsername?.[0] || '?').toUpperCase();
+
     const handleLogout = async () => {
         setIsOpen(false);
         await logout();
@@ -46,7 +55,7 @@ export default function UserProfile() {
                 <PopoverTrigger asChild>
                     <button className="flex items-center justify-center w-9 h-9 md:w-10 md:h-10 rounded-full border-2 border-primary overflow-hidden hover:ring-2 hover:ring-primary/30 transition-all focus:outline-none">
                         <div className="w-full h-full bg-primary/10 text-primary flex items-center justify-center font-bold text-lg">
-                            {(user.displayName?.[0] || user.email?.[0] || user.xUsername?.[0] || '?').toUpperCase()}
+                            {avatarInitial}
                         </div>
                     </button>
                 </PopoverTrigger>
@@ -98,6 +107,10 @@ export default function UserProfile() {
 
 
                         <div className="flex flex-col gap-1">
+                            <Button variant="ghost" className="w-full justify-start text-sm h-9 px-2 text-foreground" onClick={handleOpenRecap}>
+                                <Sparkles className="mr-2 h-4 w-4" />
+                                {t('recap.open')}
+                            </Button>
                             <Button variant="ghost" className="w-full justify-start text-sm h-9 px-2 text-foreground" onClick={handleOpenSettings}>
                                 <UserCog className="mr-2 h-4 w-4" />
                                 {t('profile.editTitle', 'Edit Profile')}
@@ -110,6 +123,8 @@ export default function UserProfile() {
                     </div>
                 </PopoverContent>
             </Popover>
+
+            <RecapDialog open={isRecapOpen} onOpenChange={setIsRecapOpen} avatarInitial={avatarInitial} />
 
             <ProfileSettingsModal
                 isOpen={isSettingsOpen}

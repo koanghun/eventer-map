@@ -679,5 +679,40 @@
         "autoSyncOn": "开启",
         "autoSyncOff": "关闭",
         "autoSyncEnabled": "参加的活动将添加到 Google 日历。"
+    },
+    "recap": {
+        "open": "年度回顾",
+        "title": "{{year}} 年度回顾",
+        "description": "回顾你在{{year}}年参加的活动。",
+        "prevYear": "上一年",
+        "nextYear": "下一年",
+        "loading": "正在加载年度回顾...",
+        "loadFailed": "无法加载年度回顾。",
+        "empty": "你在{{year}}年没有参加任何活动。将活动标记为“参加”即可生成年度回顾。",
+        "noMapEvents": "没有可在地图上显示的场馆位置。",
+        "noData": "暂无数据",
+        "monthly": "每月参加",
+        "topVenues": "最常去的场馆",
+        "topRegions": "最常去的地区",
+        "topArtists": "最常见到的演出者",
+        "play": "播放",
+        "pause": "暂停",
+        "replay": "重新播放",
+        "stats": {
+            "events": "参加活动",
+            "venues": "场馆",
+            "regions": "地区",
+            "artists": "演出者"
+        },
+        "gif": {
+            "create": "生成分享用GIF",
+            "generating": "正在生成GIF...",
+            "failed": "无法生成GIF。",
+            "shareX": "分享到X",
+            "save": "保存GIF",
+            "attachHint": "GIF已保存。请在X的发帖页面中添加附件。",
+            "previewAlt": "年度回顾GIF预览",
+            "stats": "活动 {{events}} · 场馆 {{venues}} · 地区 {{regions}} · 演出者 {{artists}}"
+        }
     }
 }
