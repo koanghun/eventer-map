@@ -193,7 +193,7 @@ erDiagram
 | `official_name` | `VARCHAR` | `NOT NULL` | - | 공식 표기명 |
 | `hiragana` | `VARCHAR` | `NULL` | - | 히라가나 읽는 법 (자동완성 검색 지원) |
 | `disambiguation` | `VARCHAR(100)` | `NULL` (`000014`) | - | 동명이인 구분용 한 줄 설명 (소속, 분야 등) |
-| `gender` | `VARCHAR` | `NOT NULL`, `CHECK IN ('MALE', 'FEMALE', 'MIXED', 'UNKNOWN')` (`000013`, `000024`, `000036`) | - | 성별 (`MALE`, `FEMALE`, `MIXED`: 혼성, `UNKNOWN`: 메일 자동 수집 등으로 성별을 알 수 없음) |
+| `gender` | `VARCHAR` | `NOT NULL`, `CHECK IN ('MALE', 'FEMALE', 'MIXED', 'UNKNOWN')` (`000013`, `000024`, `000036`) | - | 성별 (`MALE`, `FEMALE`, `MIXED`: 혼성, `UNKNOWN`: 알 수 없음) |
 | `profile_image_url` | `VARCHAR` | `NULL` | - | 프로필 이미지 URL. CloudFront `/artists/profiles/*`로 서빙되며 `https://<사이트>/artists/profiles/<key>` 또는 같은 출처 경로 `/artists/profiles/<key>`(`000033` 이전 업로드) 형식 |
 | `rating_sum` | `DOUBLE PRECISION` | `NOT NULL` | `0` | 참가 이벤트 평균 평점의 합계 (이벤트 평점/수정 시 동기화) |
 | `rating_count` | `INTEGER` | `NOT NULL` | `0` | 평점이 매겨진 참가 이벤트 수 (이벤트 평점/수정 시 동기화) |
@@ -203,12 +203,10 @@ erDiagram
 | `credit_count` | `INTEGER` | `NOT NULL` (`000021`) | `0` | 누적 신용 투표 수 |
 | `high_credit_since` | `TIMESTAMPTZ` | `NULL` (`000021`) | - | 승격 기준(`>=5표 & >=+5점`) 최초 도달 시각 (24h 유지 시 자동 승격) |
 | `low_credit_since` | `TIMESTAMPTZ` | `NULL` (`000021`) | - | 삭제 기준(`>=5표 & <=-5점`) 최초 도달 시각 (24h 유지 시 자동 삭제) |
-| `normalized_name` | `TEXT` | `NOT NULL`, `GENERATED ALWAYS AS (regexp_replace(LOWER(normalize(official_name, NFKC)), '[[:space:]]+', '', 'g')) STORED` (`000035`) | - | 이름 매칭용 정규화 이름 (venues와 같은 식) |
 | `created_at` | `TIMESTAMPTZ` | `NOT NULL` | `NOW()` | 생성 시각 |
 | `updated_at` | `TIMESTAMPTZ` | `NOT NULL` | `NOW()` | 수정 시각 |
 
 **활성 인덱스**:
-- `idx_artists_normalized_name` (`000035`): `ON artists (normalized_name) WHERE status != 'REJECTED'` (메일 자동 수집의 출연자 매칭)
 - `idx_artists_lower_name_pattern`: `ON artists (LOWER(official_name) varchar_pattern_ops)`
 - `idx_artists_hiragana_pattern`: `ON artists (hiragana varchar_pattern_ops)`
 - `idx_artists_pending_credit_lifecycle` (`000021`): `ON artists (high_credit_since, low_credit_since) WHERE status = 'PENDING'`
@@ -342,21 +340,6 @@ erDiagram
 - **`user_blocks`**: `blocker_id (UUID PK, FK)`, `blocked_id (UUID PK, FK)`, `created_at (TIMESTAMPTZ)`
 - **`user_artist_follows`**: `user_id (UUID PK, FK)`, `artist_id (UUID PK, FK)`, `created_at (TIMESTAMPTZ)`
 - **`daily_visits`**: `visit_date (DATE PK)`, `visit_count (INT)`
-
-#### 11) 메일 자동 수집 테이블 (`000035`, #22, 3개)
-- **`inbound_emails`**: 수신 메일 처리 기록(메일 원문은 저장하지 않음)
-  - `id (UUID PK)`, `message_id (VARCHAR NOT NULL UNIQUE)`: 재전송 메일 1회 처리 보장, `source (VARCHAR NULL)`: 출처 설정 ID(미등록 발신자면 NULL), `from_address (VARCHAR NOT NULL)`, `received_at (TIMESTAMPTZ NOT NULL)`
-  - `status (VARCHAR NOT NULL DEFAULT 'RECEIVED' CHECK IN ('RECEIVED','PROCESSED','SKIPPED_DUPLICATE','NEEDS_REVIEW','FAILED','UNSUPPORTED_SOURCE'))`: RECEIVED(처리 중)·FAILED 행만 같은 message_id로 재처리(`ClaimInboundEmail`)
-  - `attempts (INTEGER NOT NULL DEFAULT 1)`: 처리 시도 횟수. `ClaimInboundEmail`이 재처리할 때 +1 하며, `max_attempts` 이상이면 더 이상 재처리하지 않음
-  - `items_total`, `items_created`, `ai_calls`, `ai_input_tokens`, `ai_output_tokens` (`INTEGER NOT NULL DEFAULT 0`, `>= 0`): AI 사용량은 호출 직후마다 `RecordInboundEmailAIUsage`로 누적(재시도·중단된 실행 포함)
-  - `review_payload (JSONB NOT NULL DEFAULT '[]')`: NEEDS_REVIEW 항목의 추출 실패 단락(수신자 정보 제외), `error (TEXT)`, `created_at`, `updated_at`
-- **`ingest_ai_daily_usage`**: 일일 AI 사용량(상한 판정용)
-  - `usage_date (DATE PK)`: 호출이 실제로 일어난 날짜(애플리케이션 기준 시간대), `calls (INTEGER)`, `input_tokens (BIGINT)`, `output_tokens (BIGINT)`, `updated_at`
-  - `RecordInboundEmailAIUsage`가 메일별 사용량과 함께 UPSERT로 누적하고, `GetIngestAIDailyCalls`로 상한을 판정함
-- **`event_source_refs`**: 출처 공연 ID ↔ 이벤트 연결(내부 중복 판정 전용, API 비노출)
-  - `source (VARCHAR)` + `external_id (VARCHAR)` 복합 PK, `event_id (UUID FK -> events(id) ON DELETE SET NULL)`: 투표로 삭제된 이벤트도 행을 남겨 재생성을 막음, `inbound_email_id (UUID FK -> inbound_emails(id) ON DELETE SET NULL)`, `created_at`
-  - `idx_event_source_refs_event_id`
-- **봇 사용자**: `users.id = '00000000-0000-4000-8000-000000000b07'`, `display_name = 'Eventer Bot'`, `role = 'USER'`. 로그인 수단이 없고 PENDING으로만 생성함. 포인트를 받지 않고(`awardPoints`), 팔로우·차단 대상에서 제외됨(`service.BotUserID`, 차단 요청은 404)
 
 ---
 

@@ -16,7 +16,7 @@ const approveArtist = `-- name: ApproveArtist :one
 UPDATE artists
 SET status = 'APPROVED', high_credit_since = NULL, low_credit_since = NULL, updated_at = NOW()
 WHERE id = $1
-RETURNING id, official_name, hiragana, gender, profile_image_url, rating_sum, rating_count, status, author_id, created_at, updated_at, disambiguation, credit_score, credit_count, high_credit_since, low_credit_since, normalized_name
+RETURNING id, official_name, hiragana, gender, profile_image_url, rating_sum, rating_count, status, author_id, created_at, updated_at, disambiguation, credit_score, credit_count, high_credit_since, low_credit_since
 `
 
 func (q *Queries) ApproveArtist(ctx context.Context, id uuid.UUID) (Artist, error) {
@@ -39,7 +39,6 @@ func (q *Queries) ApproveArtist(ctx context.Context, id uuid.UUID) (Artist, erro
 		&i.CreditCount,
 		&i.HighCreditSince,
 		&i.LowCreditSince,
-		&i.NormalizedName,
 	)
 	return i, err
 }
@@ -60,7 +59,7 @@ func (q *Queries) CheckArtistInEvent(ctx context.Context, artistID uuid.UUID) (b
 const createArtist = `-- name: CreateArtist :one
 INSERT INTO artists (official_name, hiragana, disambiguation, gender, profile_image_url, status, author_id)
 VALUES ($1, $2, $3, $4, $5, $6, $7)
-RETURNING id, official_name, hiragana, gender, profile_image_url, rating_sum, rating_count, status, author_id, created_at, updated_at, disambiguation, credit_score, credit_count, high_credit_since, low_credit_since, normalized_name
+RETURNING id, official_name, hiragana, gender, profile_image_url, rating_sum, rating_count, status, author_id, created_at, updated_at, disambiguation, credit_score, credit_count, high_credit_since, low_credit_since
 `
 
 type CreateArtistParams struct {
@@ -101,7 +100,6 @@ func (q *Queries) CreateArtist(ctx context.Context, arg CreateArtistParams) (Art
 		&i.CreditCount,
 		&i.HighCreditSince,
 		&i.LowCreditSince,
-		&i.NormalizedName,
 	)
 	return i, err
 }
@@ -117,7 +115,7 @@ func (q *Queries) DeleteArtist(ctx context.Context, id uuid.UUID) error {
 }
 
 const getArtist = `-- name: GetArtist :one
-SELECT id, official_name, hiragana, gender, profile_image_url, rating_sum, rating_count, status, author_id, created_at, updated_at, disambiguation, credit_score, credit_count, high_credit_since, low_credit_since, normalized_name FROM artists
+SELECT id, official_name, hiragana, gender, profile_image_url, rating_sum, rating_count, status, author_id, created_at, updated_at, disambiguation, credit_score, credit_count, high_credit_since, low_credit_since FROM artists
 WHERE id = $1 LIMIT 1
 `
 
@@ -141,13 +139,12 @@ func (q *Queries) GetArtist(ctx context.Context, id uuid.UUID) (Artist, error) {
 		&i.CreditCount,
 		&i.HighCreditSince,
 		&i.LowCreditSince,
-		&i.NormalizedName,
 	)
 	return i, err
 }
 
 const listArtists = `-- name: ListArtists :many
-SELECT id, official_name, hiragana, gender, profile_image_url, rating_sum, rating_count, status, author_id, created_at, updated_at, disambiguation, credit_score, credit_count, high_credit_since, low_credit_since, normalized_name FROM artists a
+SELECT id, official_name, hiragana, gender, profile_image_url, rating_sum, rating_count, status, author_id, created_at, updated_at, disambiguation, credit_score, credit_count, high_credit_since, low_credit_since FROM artists a
 WHERE 
     a.status != 'REJECTED'
     AND ($2::varchar = '' OR a.status = $2)
@@ -201,61 +198,6 @@ func (q *Queries) ListArtists(ctx context.Context, arg ListArtistsParams) ([]Art
 			&i.CreditCount,
 			&i.HighCreditSince,
 			&i.LowCreditSince,
-			&i.NormalizedName,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Close(); err != nil {
-		return nil, err
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
-const listArtistsByNormalizedName = `-- name: ListArtistsByNormalizedName :many
-SELECT id, official_name, hiragana, gender, profile_image_url, rating_sum, rating_count, status, author_id, created_at, updated_at, disambiguation, credit_score, credit_count, high_credit_since, low_credit_since, normalized_name
-FROM artists
-WHERE
-    status != 'REJECTED'
-    AND normalized_name = NULLIF(regexp_replace(LOWER(normalize($1::text, NFKC)), '[[:space:]]+', '', 'g'), '')
-ORDER BY
-    CASE WHEN status = 'APPROVED' THEN 0 ELSE 1 END,
-    created_at ASC
-LIMIT 5
-`
-
-// 입력 이름을 artists.normalized_name과 같은 식으로 정규화해 정확히 일치하는 출연자를 찾는다(동명이인이면 2건 이상).
-func (q *Queries) ListArtistsByNormalizedName(ctx context.Context, officialName string) ([]Artist, error) {
-	rows, err := q.db.QueryContext(ctx, listArtistsByNormalizedName, officialName)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []Artist
-	for rows.Next() {
-		var i Artist
-		if err := rows.Scan(
-			&i.ID,
-			&i.OfficialName,
-			&i.Hiragana,
-			&i.Gender,
-			&i.ProfileImageUrl,
-			&i.RatingSum,
-			&i.RatingCount,
-			&i.Status,
-			&i.AuthorID,
-			&i.CreatedAt,
-			&i.UpdatedAt,
-			&i.Disambiguation,
-			&i.CreditScore,
-			&i.CreditCount,
-			&i.HighCreditSince,
-			&i.LowCreditSince,
-			&i.NormalizedName,
 		); err != nil {
 			return nil, err
 		}
@@ -280,7 +222,7 @@ SET official_name = COALESCE($1, official_name),
     status = COALESCE($6, status),
     updated_at = NOW()
 WHERE id = $7
-RETURNING id, official_name, hiragana, gender, profile_image_url, rating_sum, rating_count, status, author_id, created_at, updated_at, disambiguation, credit_score, credit_count, high_credit_since, low_credit_since, normalized_name
+RETURNING id, official_name, hiragana, gender, profile_image_url, rating_sum, rating_count, status, author_id, created_at, updated_at, disambiguation, credit_score, credit_count, high_credit_since, low_credit_since
 `
 
 type UpdateArtistParams struct {
@@ -321,7 +263,6 @@ func (q *Queries) UpdateArtist(ctx context.Context, arg UpdateArtistParams) (Art
 		&i.CreditCount,
 		&i.HighCreditSince,
 		&i.LowCreditSince,
-		&i.NormalizedName,
 	)
 	return i, err
 }

@@ -151,10 +151,6 @@ func (s *Server) PostUsersUserIdBlock(w http.ResponseWriter, r *http.Request, us
 		return
 	}
 	if err := s.services.User.BlockUser(r.Context(), myID, userId); err != nil {
-		if errors.Is(err, service.ErrNotFound) {
-			RespondError(w, http.StatusNotFound, "user not found")
-			return
-		}
 		log.Printf("[PostUsersUserIdBlock] BlockUser error (myID=%s, userID=%s): %v", myID, userId, err)
 		RespondError(w, http.StatusInternalServerError, "Block failed")
 		return

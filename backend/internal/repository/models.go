@@ -29,7 +29,6 @@ type Artist struct {
 	CreditCount     int32
 	HighCreditSince sql.NullTime
 	LowCreditSince  sql.NullTime
-	NormalizedName  string
 }
 
 type ArtistCreditVote struct {
@@ -82,14 +81,6 @@ type EventCreditVote struct {
 	UpdatedAt time.Time
 }
 
-type EventSourceRef struct {
-	Source         string
-	ExternalID     string
-	EventID        uuid.NullUUID
-	InboundEmailID uuid.NullUUID
-	CreatedAt      time.Time
-}
-
 type EventThread struct {
 	ID             uuid.UUID
 	EventID        uuid.UUID
@@ -104,33 +95,6 @@ type EventUserAction struct {
 	UserID  uuid.UUID
 	EventID uuid.UUID
 	Status  int32
-}
-
-type InboundEmail struct {
-	ID             uuid.UUID
-	MessageID      string
-	Source         sql.NullString
-	FromAddress    string
-	ReceivedAt     time.Time
-	Status         string
-	Attempts       int32
-	ItemsTotal     int32
-	ItemsCreated   int32
-	AiCalls        int32
-	AiInputTokens  int32
-	AiOutputTokens int32
-	ReviewPayload  json.RawMessage
-	Error          sql.NullString
-	CreatedAt      time.Time
-	UpdatedAt      time.Time
-}
-
-type IngestAiDailyUsage struct {
-	UsageDate    time.Time
-	Calls        int32
-	InputTokens  int64
-	OutputTokens int64
-	UpdatedAt    time.Time
 }
 
 type ModificationRequest struct {

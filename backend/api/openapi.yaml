@@ -722,8 +722,6 @@ paths:
       responses:
         "200":
           description: 차단 성공
-        "404":
-          description: "차단할 수 없는 사용자 (예: 시스템 봇 계정)"
     delete:
       tags:
         - User

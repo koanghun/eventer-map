@@ -42,7 +42,7 @@
 | `POST` | `/users/me/following-artists/events/read` | **팔로우 아티스트 피드 읽음 처리**: 선택적 본문 `{ readBefore }`를 받아 `users.last_artist_feed_checked_at`을 `GREATEST(last_artist_feed_checked_at, LEAST(COALESCE(readBefore, NOW()), NOW()))`로 갱신하여 미확인 알림을 초기화합니다. | 🟢 |
 | `POST` | `/users/{userId}/follow` | **특정 유저 팔로우** | 🟢 |
 | `DELETE` | `/users/{userId}/follow` | **특정 유저 언팔로우** | 🟢 |
-| `POST` | `/users/{userId}/block` | **특정 유저 차단** (시스템 봇 계정은 `404`) | 🟢 |
+| `POST` | `/users/{userId}/block` | **특정 유저 차단** | 🟢 |
 | `DELETE` | `/users/{userId}/block` | **특정 유저 차단 해제** | 🟢 |
 
 ### 💡 X OAuth & 계정 연동 주요 에러 코드

@@ -78,6 +78,7 @@ DB의 스키마 변경 사항은 `backend/db/migration/` 폴더 안의 `.sql` �
 | `000034` | `000034_add_event_category` | `events.category`(`VARCHAR NOT NULL DEFAULT 'OTHER'`, `CHECK IN ('LIVE','EXHIBITION','POPUP_STORE','FAN_MEETING','TALK_SHOW','FESTIVAL','READING','MUSICAL','PLAY','OTHER')`)와 `idx_events_category_end_time (category, end_time)` 추가. 기존 행은 모두 `OTHER`. 롤백(down) 시 인덱스·컬럼 제거 |
 | `000035` | `000035_add_mail_ingest` | 메일 자동 수집(#22): `inbound_emails`(처리 기록, `message_id UNIQUE`, 시도 횟수 `attempts`), `ingest_ai_daily_usage`(일일 AI 사용량), `event_source_refs`(`(source, external_id)` PK, `event_id ON DELETE SET NULL`), `artists.normalized_name` 생성 컬럼 + `idx_artists_normalized_name`, 봇 사용자(`00000000-0000-4000-8000-000000000b07`, `Eventer Bot`) 추가. `display_name`이 UNIQUE라 같은 이름의 사용자가 이미 있으면 실패함. 롤백(down) 시 봇 삭제(작성 엔티티는 author FK에 따라 작성자만 NULL) 후 컬럼·테이블 제거 |
 | `000036` | `000036_add_unknown_artist_gender` | `artists.gender` CHECK에 `UNKNOWN` 추가. 롤백(down)은 `UNKNOWN` 행이 남아 있으면 의도적으로 실패(데이터 손실 방지) |
+| `000037` | `000037_drop_mail_ingest` | 메일 자동 수집(#22) 계획 파기로 `000035`의 봇 사용자, `artists.normalized_name`·`idx_artists_normalized_name`, `event_source_refs`·`ingest_ai_daily_usage`·`inbound_emails` 제거(수집은 운영된 적 없음). `000036`의 `UNKNOWN` 성별은 유지. 롤백(down)은 `000035` 스키마와 봇 사용자를 다시 생성 |
 
 ### 새 마이그레이션 파일 생성 명령어
 ```bash

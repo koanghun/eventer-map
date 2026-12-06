@@ -54,10 +54,6 @@ func NewServices(store Store, deps Deps) *Services {
 	}
 }
 
-// BotUserID is the mail-ingest bot seeded by migration 000035_add_mail_ingest.
-// It creates PENDING entities only, earns no points, and is hidden from follow/block.
-var BotUserID = uuid.MustParse("00000000-0000-4000-8000-000000000b07")
-
 // ErrNotFound reports that the requested entity does not exist.
 var ErrNotFound = errors.New("not found")
 

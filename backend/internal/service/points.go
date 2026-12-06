@@ -40,9 +40,6 @@ var pointRewards = map[PointAction]int32{
 
 // awardPoints 는 (user, action, target)당 한 번만 포인트를 지급합니다.
 func awardPoints(ctx context.Context, q repository.Querier, userID uuid.UUID, action PointAction, targetID uuid.UUID) error {
-	if userID == BotUserID {
-		return nil
-	}
 	amount := pointRewards[action]
 	_, err := q.AwardUserPoints(ctx, repository.AwardUserPointsParams{
 		UserID:     userID,
