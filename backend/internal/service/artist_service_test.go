@@ -145,13 +145,13 @@ func artistStubRows(a repository.Artist) driver.Rows {
 			"id", "official_name", "hiragana", "gender", "profile_image_url",
 			"rating_sum", "rating_count", "status", "author_id",
 			"created_at", "updated_at", "disambiguation",
-			"credit_score", "credit_count", "high_credit_since", "low_credit_since",
+			"credit_score", "credit_count", "high_credit_since", "low_credit_since", "normalized_name",
 		},
 		data: [][]driver.Value{{
 			a.ID.String(), a.OfficialName, hiragana, a.Gender, profileURL,
 			a.RatingSum, a.RatingCount, a.Status, authorID,
 			a.CreatedAt, a.UpdatedAt, disambiguation,
-			a.CreditScore, a.CreditCount, nil, nil,
+			a.CreditScore, a.CreditCount, nil, nil, a.NormalizedName,
 		}},
 	}
 }

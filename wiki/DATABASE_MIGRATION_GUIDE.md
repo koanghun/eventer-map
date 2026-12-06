@@ -76,6 +76,8 @@ DB의 스키마 변경 사항은 `backend/db/migration/` 폴더 안의 `.sql` �
 | `000032` | `000032_add_refresh_tokens` | Refresh Token 회전·재사용 탐지용 `refresh_tokens` 테이블(`jti`, `user_id` FK `ON DELETE CASCADE`, `expires_at`, `used_at`) 추가. **반드시 migrate 후 배포**: 새 코드는 로그인·갱신마다 이 테이블에 기록하므로 테이블이 없으면 로그인이 `500`. 롤백(down)은 테이블 삭제(이후 구 코드는 `jti`를 무시하고 동작) |
 | `000033` | `000033_move_profile_images_behind_cloudfront` | 미디어 버킷 비공개화에 맞춰 `artists.profile_image_url`과 `modification_requests.proposed_data.profileImageUrl`의 S3 직접 URL(`https://<bucket>.s3.<region>.amazonaws.com/artists/profiles/<key>`)을 같은 출처 경로 `/artists/profiles/<key>`로 백필(쿼리스트링 제거, 외부 URL은 유지, 재실행해도 결과 동일). **migrate 후 배포 권장**: 배포가 먼저면 백필 전까지 기존 이미지가 403으로 깨짐. 롤백(down)은 no-op(원래 버킷 호스트를 기록하지 않음; 되돌리려면 pre-migrate 스냅샷에서 복원) |
 | `000034` | `000034_add_event_category` | `events.category`(`VARCHAR NOT NULL DEFAULT 'OTHER'`, `CHECK IN ('LIVE','EXHIBITION','POPUP_STORE','FAN_MEETING','TALK_SHOW','FESTIVAL','READING','MUSICAL','PLAY','OTHER')`)와 `idx_events_category_end_time (category, end_time)` 추가. 기존 행은 모두 `OTHER`. 롤백(down) 시 인덱스·컬럼 제거 |
+| `000035` | `000035_add_mail_ingest` | 메일 자동 수집(#22): `inbound_emails`(처리 기록, `message_id UNIQUE`, 시도 횟수 `attempts`), `ingest_ai_daily_usage`(일일 AI 사용량), `event_source_refs`(`(source, external_id)` PK, `event_id ON DELETE SET NULL`), `artists.normalized_name` 생성 컬럼 + `idx_artists_normalized_name`, 봇 사용자(`00000000-0000-4000-8000-000000000b07`, `Eventer Bot`) 추가. `display_name`이 UNIQUE라 같은 이름의 사용자가 이미 있으면 실패함. 롤백(down) 시 봇 삭제(작성 엔티티는 author FK에 따라 작성자만 NULL) 후 컬럼·테이블 제거 |
+| `000036` | `000036_add_unknown_artist_gender` | `artists.gender` CHECK에 `UNKNOWN` 추가. 롤백(down)은 `UNKNOWN` 행이 남아 있으면 의도적으로 실패(데이터 손실 방지) |
 
 ### 새 마이그레이션 파일 생성 명령어
 ```bash

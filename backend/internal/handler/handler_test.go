@@ -188,12 +188,12 @@ func TestPutArtistsArtistIdProfileImage(t *testing.T) {
 							"id", "official_name", "hiragana", "gender", "profile_image_url",
 							"rating_sum", "rating_count", "status", "author_id",
 							"created_at", "updated_at", "disambiguation",
-							"credit_score", "credit_count", "high_credit_since", "low_credit_since",
+							"credit_score", "credit_count", "high_credit_since", "low_credit_since", "normalized_name",
 						},
 						data: [][]driver.Value{{
 							artistID.String(), "Perfume", nil, "FEMALE", nil,
 							float64(0), int64(0), "PENDING", authorID.String(),
-							now, now, nil, int64(0), int64(0), nil, nil,
+							now, now, nil, int64(0), int64(0), nil, nil, "",
 						}},
 					}, nil
 				}
@@ -213,12 +213,12 @@ func TestPutArtistsArtistIdProfileImage(t *testing.T) {
 							"id", "official_name", "hiragana", "gender", "profile_image_url",
 							"rating_sum", "rating_count", "status", "author_id",
 							"created_at", "updated_at", "disambiguation",
-							"credit_score", "credit_count", "high_credit_since", "low_credit_since",
+							"credit_score", "credit_count", "high_credit_since", "low_credit_since", "normalized_name",
 						},
 						data: [][]driver.Value{{
 							artistID.String(), officialName, nil, "FEMALE", profileURL,
 							float64(0), int64(0), "PENDING", authorID.String(),
-							now, now, nil, int64(0), int64(0), nil, nil,
+							now, now, nil, int64(0), int64(0), nil, nil, "",
 						}},
 					}, nil
 				}
@@ -265,9 +265,9 @@ func TestPutArtistsArtistIdProfileImage(t *testing.T) {
 		}
 	})
 
-	t.Run("accepts MIXED gender and rejects unknown gender", func(t *testing.T) {
+	t.Run("accepts MIXED and UNKNOWN gender and rejects undefined gender", func(t *testing.T) {
 		h := newHandler(&handlerStubUploader{})
-		for gender, want := range map[string]int{"MIXED": http.StatusOK, "OTHER": http.StatusBadRequest} {
+		for gender, want := range map[string]int{"MIXED": http.StatusOK, "UNKNOWN": http.StatusOK, "OTHER": http.StatusBadRequest} {
 			req := newMultipartRequestWithFile(t, http.MethodPut, "/artists/"+artistID.String(), map[string]string{
 				"officialName": "Perfume",
 				"gender":       gender,
@@ -383,12 +383,12 @@ func TestCreateArtistProfileImageModificationRequest(t *testing.T) {
 							"id", "official_name", "hiragana", "gender", "profile_image_url",
 							"rating_sum", "rating_count", "status", "author_id",
 							"created_at", "updated_at", "disambiguation",
-							"credit_score", "credit_count", "high_credit_since", "low_credit_since",
+							"credit_score", "credit_count", "high_credit_since", "low_credit_since", "normalized_name",
 						},
 						data: [][]driver.Value{{
 							artistID.String(), "Perfume", nil, "FEMALE", "https://cdn.example.com/artists/profiles/old.png",
 							float64(0), int64(0), artistStatus, userID.String(),
-							now, now, nil, int64(0), int64(0), nil, nil,
+							now, now, nil, int64(0), int64(0), nil, nil, "",
 						}},
 					}, nil
 				}
@@ -402,12 +402,12 @@ func TestCreateArtistProfileImageModificationRequest(t *testing.T) {
 							"id", "official_name", "hiragana", "gender", "profile_image_url",
 							"rating_sum", "rating_count", "status", "author_id",
 							"created_at", "updated_at", "disambiguation",
-							"credit_score", "credit_count", "high_credit_since", "low_credit_since",
+							"credit_score", "credit_count", "high_credit_since", "low_credit_since", "normalized_name",
 						},
 						data: [][]driver.Value{{
 							artistID.String(), "Perfume", nil, "FEMALE", profileURL,
 							float64(0), int64(0), artistStatus, userID.String(),
-							now, now, nil, int64(0), int64(0), nil, nil,
+							now, now, nil, int64(0), int64(0), nil, nil, "",
 						}},
 					}, nil
 				}
@@ -995,5 +995,20 @@ func TestParseLimitOffsetClamps(t *testing.T) {
 				t.Fatalf("got (%d, %d), want (%d, %d)", limit, offset, tc.wantLimit, tc.wantOffset)
 			}
 		})
+	}
+}
+
+func TestPostUsersUserIdBlockRejectsBotWith404(t *testing.T) {
+	mux := http.NewServeMux()
+	// A nil repository proves the bot is rejected before any DB access.
+	HandlerFromMux(NewServer(&service.Services{User: service.NewUserService(nil)}), mux)
+
+	req := httptest.NewRequest(http.MethodPost, "/users/"+service.BotUserID.String()+"/block", nil)
+	req = req.WithContext(context.WithValue(req.Context(), middleware.UserIDKey, uuid.New()))
+	rec := httptest.NewRecorder()
+	mux.ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusNotFound {
+		t.Fatalf("expected 404, got %d (%s)", rec.Code, rec.Body.String())
 	}
 }

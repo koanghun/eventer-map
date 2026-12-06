@@ -44,6 +44,9 @@ func (s *UserService) FollowUser(ctx context.Context, followerID, followeeID uui
 	if followerID == followeeID {
 		return nil // Cannot follow self, handled mostly at handler but safe to ignore or error
 	}
+	if followeeID == BotUserID {
+		return ErrNotFound
+	}
 
 	// Check if blocked
 	exists, err := s.repo.CheckBlockExists(ctx, repository.CheckBlockExistsParams{
@@ -73,6 +76,9 @@ func (s *UserService) UnfollowUser(ctx context.Context, followerID, followeeID u
 func (s *UserService) BlockUser(ctx context.Context, blockerID, blockedID uuid.UUID) error {
 	if blockerID == blockedID {
 		return nil
+	}
+	if blockedID == BotUserID {
+		return ErrNotFound
 	}
 	// Insert block
 	if err := s.repo.BlockUser(ctx, repository.BlockUserParams{

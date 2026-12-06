@@ -27,6 +27,10 @@ type Querier interface {
 	CheckBlockExists(ctx context.Context, arg CheckBlockExistsParams) (bool, error)
 	CheckNicknameExists(ctx context.Context, displayName string) (bool, error)
 	CheckVenueInEvent(ctx context.Context, venueID uuid.NullUUID) (bool, error)
+	// 새 메일이거나 처리가 중단·실패한(RECEIVED/FAILED) 메일이고 시도 횟수가 max_attempts 미만이면
+	// attempts를 늘리고 RECEIVED 행을 반환한다. 그 밖에는 행을 반환하지 않는다(sql.ErrNoRows).
+	// 진행 중인 RECEIVED 행을 다시 잡지 않도록 동시 실행 1을 전제로 한다.
+	ClaimInboundEmail(ctx context.Context, arg ClaimInboundEmailParams) (InboundEmail, error)
 	// A verified Google/X identity takes over an unverified email signup with the same email:
 	// the squatter's password and nickname are replaced and outstanding refresh tokens are revoked.
 	ClaimPendingUser(ctx context.Context, arg ClaimPendingUserParams) (User, error)
@@ -35,6 +39,7 @@ type Querier interface {
 	CountUnreadFollowingArtistEvents(ctx context.Context, userID uuid.UUID) (int64, error)
 	CreateArtist(ctx context.Context, arg CreateArtistParams) (Artist, error)
 	CreateEvent(ctx context.Context, arg CreateEventParams) (Event, error)
+	CreateEventSourceRef(ctx context.Context, arg CreateEventSourceRefParams) error
 	CreateEventThread(ctx context.Context, arg CreateEventThreadParams) (EventThread, error)
 	CreateModificationRequest(ctx context.Context, arg CreateModificationRequestParams) (ModificationRequest, error)
 	// Also purges the user's expired tokens, so the table needs no background cleanup.
@@ -76,6 +81,7 @@ type Querier interface {
 	GetEventThread(ctx context.Context, id uuid.UUID) (EventThread, error)
 	// 단건 스레드 + 작성자 닉네임 + 조회자 추천 여부
 	GetEventThreadView(ctx context.Context, arg GetEventThreadViewParams) (GetEventThreadViewRow, error)
+	GetIngestAIDailyCalls(ctx context.Context, usageDate time.Time) (int32, error)
 	GetLastArtistFeedCheckedAt(ctx context.Context, id uuid.UUID) (GetLastArtistFeedCheckedAtRow, error)
 	GetModificationRequest(ctx context.Context, id uuid.UUID) (GetModificationRequestRow, error)
 	GetUserArtistCreditVote(ctx context.Context, arg GetUserArtistCreditVoteParams) (int32, error)
@@ -95,6 +101,9 @@ type Querier interface {
 	InsertThreadRecommendation(ctx context.Context, arg InsertThreadRecommendationParams) (int64, error)
 	ListArtistFollowers(ctx context.Context, arg ListArtistFollowersParams) ([]ListArtistFollowersRow, error)
 	ListArtists(ctx context.Context, arg ListArtistsParams) ([]Artist, error)
+	// 입력 이름을 artists.normalized_name과 같은 식으로 정규화해 정확히 일치하는 출연자를 찾는다(동명이인이면 2건 이상).
+	ListArtistsByNormalizedName(ctx context.Context, officialName string) ([]Artist, error)
+	ListEventSourceRefs(ctx context.Context, arg ListEventSourceRefsParams) ([]EventSourceRef, error)
 	// 추천수 내림차순 → 최신순 → id 순 정렬, 복합 커서 기반 페이지네이션.
 	// 조회자와 차단 관계에 있는 작성자의 스레드는 제외합니다.
 	ListEventThreads(ctx context.Context, arg ListEventThreadsParams) ([]ListEventThreadsRow, error)
@@ -129,6 +138,8 @@ type Querier interface {
 	RecalculateVenueRatingFromEvents(ctx context.Context, id uuid.UUID) error
 	// The max_attempts-th consecutive failure locks password login until lock_until and restarts the count.
 	RecordFailedLogin(ctx context.Context, arg RecordFailedLoginParams) (sql.NullTime, error)
+	// AI 호출 직후마다 메일별 사용량과 일일 사용량을 함께 누적한다.
+	RecordInboundEmailAIUsage(ctx context.Context, arg RecordInboundEmailAIUsageParams) error
 	// Affects no row while locked, so a correct guess racing a concurrent lockout is refused.
 	ResetFailedLogins(ctx context.Context, id uuid.UUID) (int64, error)
 	// 대상의 지급 내역을 지우고 잔액을 회수합니다. user_id가 NULL이면 대상 기준 전체 회수(콘텐츠 삭제).
@@ -145,6 +156,8 @@ type Querier interface {
 	UpdateArtist(ctx context.Context, arg UpdateArtistParams) (Artist, error)
 	UpdateEvent(ctx context.Context, arg UpdateEventParams) (Event, error)
 	UpdateEventRating(ctx context.Context, arg UpdateEventRatingParams) error
+	// AI 사용량은 RecordInboundEmailAIUsage가 누적하므로 여기서 쓰지 않는다.
+	UpdateInboundEmailResult(ctx context.Context, arg UpdateInboundEmailResultParams) error
 	UpdateLastArtistFeedCheckedAt(ctx context.Context, arg UpdateLastArtistFeedCheckedAtParams) error
 	UpdateUnverifiedUserSignup(ctx context.Context, arg UpdateUnverifiedUserSignupParams) (int64, error)
 	UpdateUserEmailVerifiedByEmail(ctx context.Context, arg UpdateUserEmailVerifiedByEmailParams) error

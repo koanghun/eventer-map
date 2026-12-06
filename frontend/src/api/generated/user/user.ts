@@ -1053,7 +1053,7 @@ export const postUsersUserIdBlock = (
   
 
 
-export const getPostUsersUserIdBlockMutationOptions = <TError = unknown,
+export const getPostUsersUserIdBlockMutationOptions = <TError = void,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof postUsersUserIdBlock>>, TError,{userId: string}, TContext>, request?: SecondParameter<typeof customInstance>}
 ): UseMutationOptions<Awaited<ReturnType<typeof postUsersUserIdBlock>>, TError,{userId: string}, TContext> => {
 const {mutation: mutationOptions, request: requestOptions} = options ?? {};
@@ -1074,12 +1074,12 @@ const {mutation: mutationOptions, request: requestOptions} = options ?? {};
 
     export type PostUsersUserIdBlockMutationResult = NonNullable<Awaited<ReturnType<typeof postUsersUserIdBlock>>>
     
-    export type PostUsersUserIdBlockMutationError = unknown
+    export type PostUsersUserIdBlockMutationError = void
 
     /**
  * @summary 유저 차단
  */
-export const usePostUsersUserIdBlock = <TError = unknown,
+export const usePostUsersUserIdBlock = <TError = void,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof postUsersUserIdBlock>>, TError,{userId: string}, TContext>, request?: SecondParameter<typeof customInstance>}
 ): UseMutationResult<
         Awaited<ReturnType<typeof postUsersUserIdBlock>>,

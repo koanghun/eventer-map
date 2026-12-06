@@ -49,3 +49,15 @@ RETURNING *;
 -- name: DeleteArtist :exec
 DELETE FROM artists
 WHERE id = $1;
+
+-- name: ListArtistsByNormalizedName :many
+-- 입력 이름을 artists.normalized_name과 같은 식으로 정규화해 정확히 일치하는 출연자를 찾는다(동명이인이면 2건 이상).
+SELECT *
+FROM artists
+WHERE
+    status != 'REJECTED'
+    AND normalized_name = NULLIF(regexp_replace(LOWER(normalize(sqlc.arg('official_name')::text, NFKC)), '[[:space:]]+', '', 'g'), '')
+ORDER BY
+    CASE WHEN status = 'APPROVED' THEN 0 ELSE 1 END,
+    created_at ASC
+LIMIT 5;
