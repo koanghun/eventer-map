@@ -14,8 +14,6 @@ export interface Venue {
   capacity?: number;
   creditCount?: number;
   creditScore?: number;
-  /** Google Maps Place ID */
-  googleMapId?: string;
   /** @nullable */
   highCreditSince?: string | null;
   id?: string;

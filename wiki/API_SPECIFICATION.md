@@ -97,7 +97,7 @@
 | :--- | :--- | :--- | :---: |
 | `GET` | `/venues/search` | **공연장 자동완성 검색**: `query`(공식 이름 대소문자 무시 전방 일치 `LOWER(official_name) LIKE ...`), `limit`(기본 10, 최대 20) 파라미터로 가볍게 `VenueSummary[]`(`id`, `officialName`, `address`, `latitude`, `longitude`, `rating`, `status`)를 반환합니다. `APPROVED` 상태 공연장이 우선 정렬됩니다. | ❌ |
 | `GET` | `/venues/nearby` | **좌표 주변 공연장 조회 (중복 등록 방지)**: `latitude`·`longitude`(필수), `radiusMeters`(기본 100, 1~1000), `limit`(기본 5, 최대 20)로 반경 안의 `REJECTED`가 아닌 공연장을 가까운 순 `NearbyVenue[]`(`VenueSummary` + `distanceMeters`)로 반환합니다. 다른 언어 이름으로 이미 등록된 같은 공연장을 등록 전에 찾는 데 씁니다. 범위를 벗어난 좌표·반경은 `400`. | ❌ |
-| `POST` | `/venues` | **신규 공연장 등록 (`application/json`)**: `officialName`(필수), `latitude`(필수), `longitude`(필수), `address`(선택), `googleMapId`(선택), `capacity`(선택), `relatedLinks`(선택)를 받아 등록합니다. (유저 등록 시 `PENDING`, 관리자 등록 시 `APPROVED`) | 🟢 |
+| `POST` | `/venues` | **신규 공연장 등록 (`application/json`)**: `officialName`(필수), `latitude`(필수), `longitude`(필수), `address`(선택), `capacity`(선택), `relatedLinks`(선택)를 받아 등록합니다. (유저 등록 시 `PENDING`, 관리자 등록 시 `APPROVED`) | 🟢 |
 | `GET` | `/venues/{venueId}` | **공연장 단건 상세 조회**: 특정 공연장의 위치 상세 및 평점을 조회합니다. | ❌ |
 | `PUT` | `/venues/{venueId}` | **공연장 정보 수정**: 권한(유저/관리자)에 따라 공연장 정보를 수정합니다. | 🟢 |
 | `DELETE` | `/venues/{venueId}` | **공연장 삭제**: 공연장을 삭제합니다. | 🟢 |

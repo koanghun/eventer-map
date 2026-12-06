@@ -29,7 +29,6 @@ func mapRepositoryVenue(v *repository.Venue) Venue {
 	id := openapi_types.UUID(v.ID)
 	name := v.OfficialName
 	addr := v.Address
-	googleMapID := v.GoogleMapID
 	lat := v.Latitude
 	lng := v.Longitude
 	st := VenueStatus(v.Status)
@@ -53,7 +52,6 @@ func mapRepositoryVenue(v *repository.Venue) Venue {
 	return Venue{
 		Id:              &id,
 		OfficialName:    &name,
-		GoogleMapId:     &googleMapID,
 		Address:         &addr,
 		Latitude:        &lat,
 		Longitude:       &lng,
@@ -98,9 +96,6 @@ func (s *Server) PostVenues(w http.ResponseWriter, r *http.Request) {
 		Latitude:     req.Latitude,
 		Longitude:    req.Longitude,
 		AuthorID:     myID,
-	}
-	if req.GoogleMapId != nil {
-		input.GoogleMapID = strings.TrimSpace(*req.GoogleMapId)
 	}
 	if req.Address != nil {
 		input.Address = strings.TrimSpace(*req.Address)
@@ -257,9 +252,6 @@ func (s *Server) PutVenuesVenueId(w http.ResponseWriter, r *http.Request, venueI
 		Latitude:     req.Latitude,
 		Longitude:    req.Longitude,
 		AuthorID:     myID,
-	}
-	if req.GoogleMapId != nil {
-		input.GoogleMapID = *req.GoogleMapId
 	}
 	if req.Address != nil {
 		input.Address = *req.Address

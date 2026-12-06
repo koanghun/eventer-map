@@ -193,7 +193,6 @@ type UserPointLedger struct {
 type Venue struct {
 	ID              uuid.UUID
 	OfficialName    string
-	GoogleMapID     string
 	Address         string
 	Latitude        float64
 	Longitude       float64

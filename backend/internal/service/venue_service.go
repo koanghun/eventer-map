@@ -41,7 +41,6 @@ func (e *VenueAlreadyExistsError) Unwrap() error {
 
 type CreateVenueInput struct {
 	OfficialName string
-	GoogleMapID  string
 	Address      string
 	Latitude     float64
 	Longitude    float64
@@ -107,29 +106,21 @@ func (s *VenueService) ListNearbyVenues(ctx context.Context, lat, lng float64, r
 	})
 }
 
-// lockAndEnsureNoVenueCollision serializes registrations of the same name/googleMapID with
-// transaction-scoped advisory locks, then returns VenueAlreadyExistsError when another non-rejected
-// venue (excluding excludeID) has the same normalized officialName or the same non-empty googleMapID.
-// Pass "" to skip a key. Must run inside a transaction for the lock to cover the subsequent write.
-func lockAndEnsureNoVenueCollision(ctx context.Context, q repository.Querier, excludeID uuid.NullUUID, officialName, googleMapID string) error {
+// lockAndEnsureNoVenueCollision serializes registrations of the same name with a
+// transaction-scoped advisory lock, then returns VenueAlreadyExistsError when another non-rejected
+// venue (excluding excludeID) has the same normalized officialName.
+// Pass "" to skip the check. Must run inside a transaction for the lock to cover the subsequent write.
+func lockAndEnsureNoVenueCollision(ctx context.Context, q repository.Querier, excludeID uuid.NullUUID, officialName string) error {
 	normalizedName := normalizeVenueName(officialName)
-	if normalizedName == "" && googleMapID == "" {
+	if normalizedName == "" {
 		return nil
 	}
-	if normalizedName != "" {
-		if err := q.LockVenueRegistration(ctx, "venue:name:"+normalizedName); err != nil {
-			return err
-		}
-	}
-	if googleMapID != "" {
-		if err := q.LockVenueRegistration(ctx, "venue:gmap:"+googleMapID); err != nil {
-			return err
-		}
+	if err := q.LockVenueRegistration(ctx, "venue:name:"+normalizedName); err != nil {
+		return err
 	}
 	existing, err := q.FindDuplicateVenue(ctx, repository.FindDuplicateVenueParams{
 		ExcludeID:    excludeID,
 		OfficialName: officialName,
-		GoogleMapID:  googleMapID,
 	})
 	if err == nil {
 		return &VenueAlreadyExistsError{ExistingVenue: existing}
@@ -153,7 +144,6 @@ func (s *VenueService) CreateVenue(ctx context.Context, input CreateVenueInput) 
 	}
 
 	officialName := strings.TrimSpace(input.OfficialName)
-	googleMapID := strings.TrimSpace(input.GoogleMapID)
 	normalizedName := normalizeVenueName(officialName)
 	if normalizedName == "" {
 		return nil, ErrVenueNameRequired
@@ -161,7 +151,6 @@ func (s *VenueService) CreateVenue(ctx context.Context, input CreateVenueInput) 
 
 	params := repository.CreateVenueParams{
 		OfficialName: officialName,
-		GoogleMapID:  googleMapID,
 		Address:      strings.TrimSpace(input.Address),
 		Latitude:     input.Latitude,
 		Longitude:    input.Longitude,
@@ -176,7 +165,7 @@ func (s *VenueService) CreateVenue(ctx context.Context, input CreateVenueInput) 
 
 	var venue repository.Venue
 	err = s.repo.InTx(ctx, func(q repository.Querier) error {
-		if err := lockAndEnsureNoVenueCollision(ctx, q, uuid.NullUUID{}, officialName, googleMapID); err != nil {
+		if err := lockAndEnsureNoVenueCollision(ctx, q, uuid.NullUUID{}, officialName); err != nil {
 			return err
 		}
 
@@ -217,20 +206,15 @@ func (s *VenueService) UpdateVenue(ctx context.Context, venueID uuid.UUID, input
 	}
 
 	officialName := strings.TrimSpace(input.OfficialName)
-	googleMapID := strings.TrimSpace(input.GoogleMapID)
-	// Only check keys that actually change so legacy duplicates remain editable.
-	checkName, checkGoogleMapID := "", ""
+	// Only check a name that actually changes so legacy duplicates remain editable.
+	checkName := ""
 	if officialName != "" && normalizeVenueName(officialName) != normalizeVenueName(venue.OfficialName) {
 		checkName = officialName
-	}
-	if googleMapID != "" && googleMapID != strings.TrimSpace(venue.GoogleMapID) {
-		checkGoogleMapID = googleMapID
 	}
 
 	params := repository.UpdateVenueParams{
 		ID:           venueID,
 		OfficialName: sql.NullString{String: officialName, Valid: officialName != ""},
-		GoogleMapID:  sql.NullString{String: googleMapID, Valid: googleMapID != ""},
 		Address:      sql.NullString{String: strings.TrimSpace(input.Address), Valid: strings.TrimSpace(input.Address) != ""},
 		Latitude:     sql.NullFloat64{Float64: input.Latitude, Valid: true},
 		Longitude:    sql.NullFloat64{Float64: input.Longitude, Valid: true},
@@ -242,7 +226,7 @@ func (s *VenueService) UpdateVenue(ctx context.Context, venueID uuid.UUID, input
 
 	var updated repository.Venue
 	err = s.repo.InTx(ctx, func(q repository.Querier) error {
-		if err := lockAndEnsureNoVenueCollision(ctx, q, uuid.NullUUID{UUID: venueID, Valid: true}, checkName, checkGoogleMapID); err != nil {
+		if err := lockAndEnsureNoVenueCollision(ctx, q, uuid.NullUUID{UUID: venueID, Valid: true}, checkName); err != nil {
 			return err
 		}
 

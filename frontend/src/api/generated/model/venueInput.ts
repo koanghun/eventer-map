@@ -8,7 +8,6 @@
 export interface VenueInput {
   address?: string;
   capacity?: number;
-  googleMapId?: string;
   latitude: number;
   longitude: number;
   officialName: string;
