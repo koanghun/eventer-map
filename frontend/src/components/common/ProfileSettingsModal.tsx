@@ -12,7 +12,7 @@ import { Input } from '../ui/input';
 import { Button } from '../ui/button';
 import { Label } from '../ui/label';
 import { toast } from '../../store/useToastStore';
-import { User, Mail, Lock, CheckCircle, AlertCircle, UserX } from 'lucide-react';
+import { User, Mail, Lock, CheckCircle, AlertCircle, UserX, CalendarDays } from 'lucide-react';
 import {
     usePatchUsersMe,
     usePutUsersMePassword,
@@ -24,6 +24,7 @@ import {
 } from '../../api/generated/user/user';
 import { useGoogleLogin } from '@react-oauth/google';
 import { startXOAuthRedirect } from '../../lib/xOAuth';
+import { useGoogleCalendarSync } from '../../hooks/useGoogleCalendarSync';
 
 interface ProfileSettingsModalProps {
     isOpen: boolean;
@@ -52,6 +53,8 @@ export default function ProfileSettingsModal({ isOpen, onClose }: ProfileSetting
     const linkXAuthorizeMutation = usePostUsersMeLinkXAuthorize();
     const unlinkXMutation = usePostUsersMeUnlinkX();
     const reauthXAuthorizeMutation = usePostUsersMeReauthXAuthorize();
+
+    const googleCalendar = useGoogleCalendarSync();
 
     const googleLogin = useGoogleLogin({
         onSuccess: async (tokenResponse) => {
@@ -333,6 +336,38 @@ export default function ProfileSettingsModal({ isOpen, onClose }: ProfileSetting
                                 {isGoogleLinked ? t('profile.disconnect', 'Disconnect') : t('profile.connect', 'Connect')}
                             </Button>
                         </div>
+
+                        {googleCalendar.isAvailable && (
+                            <div className="flex items-center justify-between gap-2 p-3 border rounded-lg bg-card min-w-0">
+                                <div className="flex items-center gap-3 min-w-0 flex-1">
+                                    <div className="w-8 h-8 bg-muted rounded-full flex items-center justify-center border shrink-0">
+                                        <CalendarDays className="w-4 h-4 text-muted-foreground" />
+                                    </div>
+                                    <div className="flex flex-col min-w-0 flex-1">
+                                        <span className="font-medium text-sm truncate">
+                                            {t('googleCalendar.autoSyncTitle', 'Google Calendar')}
+                                        </span>
+                                        <span className="text-xs text-muted-foreground">
+                                            {t('googleCalendar.autoSyncDescription', 'On this device, events you attend are added to an "Eventer Map" calendar in Google Calendar automatically and removed when you leave them.')}
+                                        </span>
+                                    </div>
+                                </div>
+                                <Button
+                                    variant={googleCalendar.isAutoSyncEnabled ? 'outline' : 'default'}
+                                    size="sm"
+                                    onClick={
+                                        googleCalendar.isAutoSyncEnabled
+                                            ? googleCalendar.disableAutoSync
+                                            : googleCalendar.enableAutoSync
+                                    }
+                                    className="shrink-0"
+                                >
+                                    {googleCalendar.isAutoSyncEnabled
+                                        ? t('googleCalendar.autoSyncOff', 'Turn off')
+                                        : t('googleCalendar.autoSyncOn', 'Turn on')}
+                                </Button>
+                            </div>
+                        )}
 
                         <div className="flex items-center justify-between gap-2 p-3 border rounded-lg bg-card min-w-0">
                             <div className="flex items-center gap-3 min-w-0 flex-1">

@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import EventCategoryBadge from './EventCategoryBadge';
-import { ArrowLeft, Calendar, Clock, MapPin, Users, Mic2, Edit2, Trash2, Bookmark, UserCheck, RotateCcw, Loader2, Star, Link2 } from 'lucide-react';
+import { ArrowLeft, Calendar, Clock, MapPin, Users, Mic2, Edit2, Trash2, Bookmark, UserCheck, RotateCcw, Loader2, Star, Link2, CalendarPlus } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { useQueryClient } from '@tanstack/react-query';
 import { useAuth } from '../../context/AuthContext';
@@ -13,6 +13,7 @@ import UltraOrangeSection from './UltraOrangeSection';
 import { CreditVoteSection } from '../common/CreditVoteSection';
 import { ModificationRequestsSection } from '../common/ModificationRequestsSection';
 import { RelatedLinkBadge } from '../common/RelatedLinkBadge';
+import { useGoogleCalendarSync } from '../../hooks/useGoogleCalendarSync';
 import { buildEventShareText, buildEventShareUrl, buildXPostIntentUrl, getShareOrigin } from '../../lib/share';
 import {
     useGetEventsEventId,
@@ -59,6 +60,7 @@ export default function EventDetailPane({
     const selectedEvent = useEventStore((state) => state.selectedEvent);
     const clearSelection = useEventStore((state) => state.clearSelection);
     const [hoverScore, setHoverScore] = useState<number | null>(null);
+    const googleCalendar = useGoogleCalendarSync();
 
     const eventId = selectedEvent?.id || '';
 
@@ -353,20 +355,6 @@ export default function EventDetailPane({
         deleteRateMutation.mutate({ eventId });
     };
 
-    const handleCycleAction = () => {
-        if (!isAuthenticated) {
-            toast.info(t('auth.loginRequired', 'Login is required'));
-            return;
-        }
-        if (!eventId || actionMutation.isPending) return;
-
-        const nextStatus = ((currentStatus + 1) % 3) as PutEventsEventIdActionBodyStatus;
-        actionMutation.mutate({
-            eventId,
-            data: { status: nextStatus },
-        });
-    };
-
     const venueId =
         ('venue' in displayEvent && displayEvent.venue?.id) ||
         ('venueId' in displayEvent ? displayEvent.venueId : undefined);
@@ -430,6 +418,37 @@ export default function EventDetailPane({
             artistNames,
         });
         window.open(buildXPostIntentUrl(text, shareUrl), '_blank', 'noopener,noreferrer');
+    };
+
+    const venueAddress = 'venue' in displayEvent ? displayEvent.venue?.address : undefined;
+
+    const handleAddToCalendar = (saved?: Promise<boolean>) => {
+        if (!eventId) return;
+        googleCalendar.addEvent(
+            { ...displayEvent, id: eventId },
+            {
+                location: [venueName, venueAddress].filter(Boolean).join(', ') || undefined,
+                url: shareUrl,
+            },
+            saved
+        );
+    };
+
+    const handleCycleAction = () => {
+        if (!isAuthenticated) {
+            toast.info(t('auth.loginRequired', 'Login is required'));
+            return;
+        }
+        if (!eventId || actionMutation.isPending) return;
+
+        const nextStatus = ((currentStatus + 1) % 3) as PutEventsEventIdActionBodyStatus;
+        const saved = actionMutation
+            .mutateAsync({ eventId, data: { status: nextStatus } })
+            .then(() => true, () => false);
+
+        if (!googleCalendar.isAutoSyncEnabled) return;
+        if (nextStatus === 2) handleAddToCalendar(saved);
+        else if (currentStatus === 2) googleCalendar.removeEvent(eventId, saved);
     };
 
     return (
@@ -700,6 +719,18 @@ export default function EventDetailPane({
                                         </>
                                     )}
                                 </span>
+                                {currentStatus === 2 && googleCalendar.isAvailable && (
+                                    <Button
+                                        type="button"
+                                        variant="ghost"
+                                        size="sm"
+                                        onClick={() => handleAddToCalendar()}
+                                        className="h-6 px-2 text-[11px] gap-1 text-muted-foreground hover:text-foreground"
+                                    >
+                                        <CalendarPlus className="w-3 h-3" />
+                                        {t('googleCalendar.add', 'Add to Google Calendar')}
+                                    </Button>
+                                )}
                             </div>
                         )}
                         <Button

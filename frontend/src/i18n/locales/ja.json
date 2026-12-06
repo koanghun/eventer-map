@@ -667,5 +667,17 @@
                 "item1": "本規約を変更する場合は本サービス上でお知らせし、変更後も本サービスを利用した時点で変更後の規約に同意したものとみなします。"
             }
         }
+    },
+    "googleCalendar": {
+        "add": "Googleカレンダーに追加",
+        "added": "Googleカレンダーに追加しました。",
+        "removed": "Googleカレンダーから削除しました。",
+        "syncFailed": "Googleカレンダーとの連携に失敗しました。",
+        "permissionDenied": "Googleカレンダーへのアクセスが許可されませんでした。",
+        "autoSyncTitle": "Googleカレンダー",
+        "autoSyncDescription": "この端末で「参加」したイベントをGoogleカレンダーの「Eventer Map」カレンダーに自動で追加し、参加を解除すると削除します。",
+        "autoSyncOn": "オン",
+        "autoSyncOff": "オフ",
+        "autoSyncEnabled": "参加したイベントがGoogleカレンダーに追加されます。"
     }
 }

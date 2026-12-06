@@ -1,6 +1,7 @@
 import { createContext, useContext, useState, useCallback, ReactNode } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { setAccessToken } from '../lib/axios';
+import { clearGoogleCalendarSession } from '../lib/googleCalendar';
 import { useAuthSessionRestore } from '../hooks/useAuthSessionRestore';
 import { useAxiosSessionHandlers } from '../hooks/useAxiosSessionHandlers';
 import { postAuthLogin, postAuthSignup, postAuthSignupVerify, postAuthSignupResend, postAuthGoogle, postAuthXLogin, postAuthLogout, postAuthRefresh } from '../api/generated/auth/auth';
@@ -36,6 +37,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
     const clearPrivateClientState = useCallback(() => {
         setAccessToken(null);
+        clearGoogleCalendarSession();
         setUser(null);
         useEventStore.getState().clearSelection();
         queryClient.removeQueries({
