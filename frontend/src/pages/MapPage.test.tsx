@@ -14,6 +14,10 @@ let mockEvents: Array<{ id: string; attendeeCount?: number }> = [];
 let mockHasMore = false;
 
 jest.mock('react-router-dom', () => ({
+    Link: ({ to, children, ...rest }: { to: string; children: React.ReactNode }) => {
+        const React = require('react');
+        return React.createElement('a', { href: to, ...rest }, children);
+    },
     useSearchParams: () => {
         const React = require('react');
         const [params, setParams] = React.useState(() => new URLSearchParams(mockSearchString));

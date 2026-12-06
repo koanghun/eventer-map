@@ -69,7 +69,22 @@ setup-oidc:
 	@echo "Deploying GitHub Actions OIDC stack ($(OIDC_STACK_NAME)) in $(AWS_REGION)..."
 	@set -e; \
 	EXISTING_ARN="$(EXISTING_OIDC_PROVIDER_ARN)"; \
-	if [ -z "$$EXISTING_ARN" ]; then \
+	STACK_OWNS_PROVIDER=false; \
+	if OWNED_OUT=$$(aws cloudformation describe-stack-resource --stack-name $(OIDC_STACK_NAME) --region $(AWS_REGION) \
+		--logical-resource-id GitHubOIDCProvider 2>&1); then \
+		STACK_OWNS_PROVIDER=true; \
+	elif ! printf '%s' "$$OWNED_OUT" | grep -q "does not exist"; then \
+		echo "ERROR: could not check whether $(OIDC_STACK_NAME) owns the GitHub OIDC Provider:" >&2; \
+		echo "$$OWNED_OUT" >&2; \
+		exit 1; \
+	fi; \
+	if [ "$$STACK_OWNS_PROVIDER" = true ]; then \
+		if [ -n "$$EXISTING_ARN" ]; then \
+			echo "ERROR: $(OIDC_STACK_NAME) owns the GitHub OIDC Provider; passing EXISTING_OIDC_PROVIDER_ARN would delete it." >&2; \
+			exit 1; \
+		fi; \
+		echo "Stack already owns the GitHub OIDC Provider; keeping it stack-managed."; \
+	elif [ -z "$$EXISTING_ARN" ]; then \
 		EXISTING_ARN=$$(aws iam list-open-id-connect-providers --query "OpenIDConnectProviderList[?ends_with(Arn, ':oidc-provider/token.actions.githubusercontent.com')].Arn | [0]" --output text 2>/dev/null || true); \
 		if [ "$$EXISTING_ARN" = "None" ]; then EXISTING_ARN=""; fi; \
 	fi; \

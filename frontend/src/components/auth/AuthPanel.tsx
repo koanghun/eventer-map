@@ -34,6 +34,8 @@ export default function AuthPanel({ onClose }: AuthPanelProps) {
     const [verificationCode, setVerificationCode] = useState('');
 
     const googleLogin = useGoogleLogin({
+        // Keep previously granted Calendar scopes out of tokens sent to our backend.
+        include_granted_scopes: false,
         onSuccess: async (tokenResponse) => {
             try {
                 await contextGoogleLogin(tokenResponse.access_token);

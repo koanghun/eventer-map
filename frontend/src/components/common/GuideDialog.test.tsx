@@ -1,6 +1,13 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import GuideDialog from './GuideDialog';
 
+jest.mock('react-router-dom', () => ({
+    Link: ({ to, children, ...rest }: { to: string; children: React.ReactNode }) => {
+        const React = require('react');
+        return React.createElement('a', { href: to, ...rest }, children);
+    },
+}));
+
 jest.mock('react-i18next', () => ({
     useTranslation: () => ({ t: (key: string) => key }),
 }));
@@ -17,6 +24,14 @@ describe('GuideDialog', () => {
 
         const sections = screen.getAllByRole('group') as HTMLDetailsElement[];
         expect(sections.map((section) => section.open)).toEqual([true, false, false, false, false, false, false]);
+    });
+
+    it('closes when the privacy link navigates away', () => {
+        const onOpenChange = jest.fn();
+        render(<GuideDialog open onOpenChange={onOpenChange} />);
+
+        fireEvent.click(screen.getByRole('link', { name: 'footer.privacy' }));
+        expect(onOpenChange).toHaveBeenCalledWith(false);
     });
 
     it('closes via the close button', () => {

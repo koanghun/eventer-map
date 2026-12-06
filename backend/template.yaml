@@ -148,6 +148,8 @@ Resources:
     Properties:
       CodeUri: .build
       Handler: bootstrap
+      LoggingConfig:
+        LogGroup: !Ref ApiLogGroup
       Policies:
         - S3CrudPolicy:
             BucketName: !Ref MediaBucket
@@ -221,6 +223,8 @@ Resources:
       Handler: bootstrap
       MemorySize: 128
       Timeout: 10
+      LoggingConfig:
+        LogGroup: !Ref SharePreviewLogGroup
       Environment:
         Variables:
           ENV: !Ref Stage
@@ -238,6 +242,20 @@ Resources:
         AuthType: AWS_IAM
     Metadata:
       BuildMethod: makefile
+
+  # Explicit log groups so retention is managed here (the privacy policy promises 30 days).
+  # The groups Lambda auto-created earlier are not stack-managed; set their retention by hand.
+  ApiLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub "/aws/lambda/${AWS::StackName}-api"
+      RetentionInDays: 30
+
+  SharePreviewLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub "/aws/lambda/${AWS::StackName}-share-preview"
+      RetentionInDays: 30
 
   SharePreviewOriginAccessControl:
     Type: AWS::CloudFront::OriginAccessControl

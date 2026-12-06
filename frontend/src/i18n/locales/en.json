@@ -334,7 +334,8 @@
         "contactEmail": "Contact us by email",
         "officialX": "Official X account",
         "terms": "Terms of Use",
-        "reportInfringement": "Report infringement"
+        "reportInfringement": "Report infringement",
+        "privacy": "Privacy Policy"
     },
     "common": {
         "save": "Save",
@@ -670,6 +671,81 @@
                 "item1": "We will announce changes in the Service. If you keep using the Service after a change, you agree to the updated Terms."
             }
         }
+    },
+    "privacy": {
+        "title": "Privacy Policy",
+        "effectiveDate": "Effective: December 6, 2026",
+        "googlePolicyLink": "Google API Services User Data Policy",
+        "sections": {
+            "about": {
+                "title": "Overview",
+                "item1": "This Privacy Policy explains what personal information Eventer Map (the \"Service\") collects, why it uses it and how long it keeps it.",
+                "item2": "Send privacy questions to the email address at the bottom of this page."
+            },
+            "collected": {
+                "title": "Information we collect",
+                "item1": "Account information: email address, nickname, password (stored only as a one-way hash) and whether your email is verified.",
+                "item2": "Social sign-in information: your Google account ID and email address if you sign in with Google, and your X account ID and username if you sign in with X.",
+                "item3": "Information you create: the event, performer and venue information and images you register, thread posts, votes and ratings, attendance records, follows and blocks, modification requests and points.",
+                "item4": "Security and operations information: failed sign-in counts, verification code send records, issuance records of sign-in tokens and API server operation logs used to diagnose errors.",
+                "item5": "Visits are counted only as daily totals, with nothing that identifies you.",
+                "item6": "Location: if you allow location access, your browser uses your current location only to set the map's initial center. Your coordinates are never sent to or stored on our servers; only the visible map area is used to look up events, and it is not stored. Without permission, the default map position is shown."
+            },
+            "purpose": {
+                "title": "How we use it",
+                "item1": "Sign-up, sign-in and identity checks (sending email verification codes).",
+                "item2": "Providing the Service's features, such as the map and event lists, attendance records, follow notifications and yearly recaps.",
+                "item3": "Approving and removing content by community vote, handling violations of the Terms and handling infringement reports.",
+                "item4": "Preventing unauthorized sign-ins, keeping the Service secure and fixing outages.",
+                "item5": "We never use collected information for advertising and never sell it."
+            },
+            "googleCalendar": {
+                "title": "Google Calendar integration",
+                "item1": "When you turn on Google Calendar integration, we ask your Google account for two permissions: to create and manage calendars this app creates (calendar.app.created) and to see your list of calendars (calendar.calendarlist.readonly).",
+                "item2": "With these permissions we create one \"Eventer Map\" calendar and add or remove entries (event name, date and time, location and a link to the Service) for events you mark as attending. The calendar list is used only to find an \"Eventer Map\" calendar you already created on another device.",
+                "item3": "From the calendar list we check only calendar names and descriptions, to find the \"Eventer Map\" calendar. We never read or change events in any other calendar.",
+                "item4": "The Google Calendar access token is kept only in your browser's memory; it is never sent to or stored on our servers. Calendar data travels only between your browser and Google and never passes through our servers. The token sent to our servers when you sign in with Google does not include Calendar permissions.",
+                "item5": "Eventer Map's use and transfer to any other app of information received from Google APIs will adhere to Google API Services User Data Policy, including the Limited Use requirements. We never use Google user data for advertising, never sell or transfer it to third parties, and no human reads it.",
+                "item6": "You can disconnect at any time under \"Third-party apps & services\" in your Google Account (https://myaccount.google.com/connections), and you can delete the \"Eventer Map\" calendar directly in Google Calendar."
+            },
+            "browserStorage": {
+                "title": "Cookies and browser storage",
+                "item1": "We use a cookie to keep you signed in (an HttpOnly cookie that scripts cannot read).",
+                "item2": "Language, theme, layout and Google Calendar auto-sync settings are saved in your browser's local storage; unfinished form input, in-progress sign-in information and whether you have visited today are saved in session storage. Our servers never read this storage, and what you write is sent to them only when you submit it.",
+                "item3": "We use no advertising or analytics cookies or tracking tools."
+            },
+            "thirdParties": {
+                "title": "Sharing and external services",
+                "item1": "We never give personal information to third parties without your consent, except where the law requires it.",
+                "item2": "To run the Service we use an operator-managed database server located in Japan, Amazon Web Services (API servers, image storage and encrypted backups, Tokyo region) and an email delivery service (verification code emails).",
+                "item3": "Google (sign-in, maps, calendar integration) and X (sign-in) process information under their own privacy policies when you use those features. To display the map, your browser sends requests directly to Google Maps, and the Google sign-in and map scripts may set Google cookies.",
+                "item4": "Venue location search uses services built on OpenStreetMap data (Photon, Nominatim); your search terms and the location you pick on the map are sent to them."
+            },
+            "retention": {
+                "title": "Retention and deletion",
+                "item1": "We keep account information until you delete your account.",
+                "item2": "When you delete your account, we immediately delete it along with your personal data (follows, attendance records, votes, ratings, points and similar).",
+                "item3": "Event, performer and venue information, thread posts and modification requests you created stay as shared information, but they are no longer linked to you.",
+                "item4": "Encrypted database backups are kept for up to 400 days and then deleted automatically. During that period, data from deleted accounts may remain in backups. API server operation logs are deleted automatically after 30 days."
+            },
+            "rights": {
+                "title": "Your rights",
+                "item1": "You can view and change your nickname, password and linked accounts in profile settings, and delete your account yourself.",
+                "item2": "For any other request to access, correct, delete or stop using your personal information, email us. We will verify the request and act on it without delay."
+            },
+            "security": {
+                "title": "Security",
+                "item1": "All traffic is encrypted with HTTPS, and passwords are stored only as hashes.",
+                "item2": "Sign-in access tokens are kept only in browser memory, and the token that keeps you signed in is stored in a cookie that scripts cannot read."
+            },
+            "changes": {
+                "title": "Changes to this policy",
+                "item1": "We announce changes to this policy in the Service, and announce important changes before they take effect."
+            }
+        }
+    },
+    "legal": {
+        "backToMap": "Back to map"
     },
     "googleCalendar": {
         "add": "Add to Google Calendar",
