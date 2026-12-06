@@ -601,3 +601,32 @@ SET ultra_orange_count = CASE
         + make_interval(mins => sqlc.arg('duration_minutes')::int)
 WHERE id = sqlc.arg('id')
 RETURNING ultra_orange_count, ultra_orange_expires_at;
+
+-- name: ListUserAttendedEventsInRange :many
+SELECT e.id, e.title, e.start_time,
+       v.id AS venue_id, v.official_name AS venue_name, v.address AS venue_address,
+       v.latitude AS venue_latitude, v.longitude AS venue_longitude
+FROM event_user_actions eua
+JOIN events e ON e.id = eua.event_id
+LEFT JOIN venues v ON v.id = e.venue_id
+WHERE eua.user_id = sqlc.arg('user_id')
+  AND eua.status = 2
+  AND e.status != 'REJECTED'
+  AND e.start_time >= sqlc.arg('range_start')
+  AND e.start_time < sqlc.arg('range_end')
+ORDER BY e.start_time, e.id;
+
+-- name: ListUserAttendedArtistCountsInRange :many
+SELECT a.id, a.official_name, COUNT(*)::int AS event_count
+FROM event_user_actions eua
+JOIN events e ON e.id = eua.event_id
+JOIN event_artists ea ON ea.event_id = e.id
+JOIN artists a ON a.id = ea.artist_id
+WHERE eua.user_id = sqlc.arg('user_id')
+  AND eua.status = 2
+  AND e.status != 'REJECTED'
+  AND a.status != 'REJECTED'
+  AND e.start_time >= sqlc.arg('range_start')
+  AND e.start_time < sqlc.arg('range_end')
+GROUP BY a.id, a.official_name
+ORDER BY event_count DESC, a.official_name, a.id;

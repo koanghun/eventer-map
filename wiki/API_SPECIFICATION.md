@@ -27,6 +27,7 @@
 | `DELETE` | `/users/me` | **회원 탈퇴**: 비밀번호 확인 또는 Google(`googleAccessToken`) / X(`xReauthToken`) 재인증 후 계정을 삭제합니다. | 🟢 |
 | `PUT` | `/users/me/password` | **비밀번호 변경/설정**: 이메일이 등록된 계정에서 비밀번호를 변경·설정합니다 (이메일 없는 X 계정은 `400 EMAIL_REQUIRED_FOR_PASSWORD`, 새 비밀번호가 8자 미만이거나 영문·숫자를 모두 포함하지 않으면 `400 INVALID_PASSWORD`). 성공 시 다른 기기의 Refresh Token은 무효화되고 현재 기기에는 새 Refresh Token 쿠키가 발급됩니다. | 🟢 |
 | `GET` | `/users/me/events` | **내 이벤트 액션 목록 조회**: 체크(`1`), 참가(`2`) 상태 및 내가 남긴 평점(`rating`)을 포함한 `UserEventAction[]`을 조회합니다. | 🟢 |
+| `GET` | `/users/me/recap` | **연간 리캡**: `year`(생략 시 Asia/Tokyo 기준 올해, 2000~2100 외 `400`)에 참가(`status=2`)한 비거부 이벤트를 JST 연도 경계로 집계해 `UserRecap`(이벤트·공연장·지역·출연자 수, 월별 참가 수, 공연장/지역(JIS 도도부현 코드, 공연장 주소에서 추출)/출연자 상위 5개, 지도 애니메이션용 시작 시각순 `timeline`)을 반환합니다. | 🟢 |
 | `POST` | `/users/me/link-google` | **구글 계정 연동**: 로그인된 계정에 Google 계정을 연동합니다. | 🟢 |
 | `POST` | `/users/me/unlink-google` | **구글 계정 연동 해제**: 다른 사용 가능한 로그인 수단이 남아있는 경우 Google 연동을 해제합니다 (`400 CANNOT_UNLINK_LAST_AUTH`). | 🟢 |
 | `POST` | `/users/me/link-x/authorize` | **X 계정 연동 인가 URL 발급**: 현재 로그인된 `user_id`가 바인딩된 PKCE/state를 생성해 `{ authorizeUrl }`을 반환합니다. | 🟢 |

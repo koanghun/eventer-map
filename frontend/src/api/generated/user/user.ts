@@ -27,6 +27,7 @@ import type {
   GetUsersMeFollowingArtistsParams,
   GetUsersMeFollowingEventsParams,
   GetUsersMeFollowingParams,
+  GetUsersMeRecapParams,
   GetUsersUserIdFollowersParams,
   LinkGoogleRequest,
   PostUsersMeFollowingArtistsEventsReadBody,
@@ -39,6 +40,7 @@ import type {
   UpdateProfileRequest,
   UserEventAction,
   UserProfile,
+  UserRecap,
   XOAuthAuthorizeResponse,
   XOAuthCallbackRequest,
   XReauthResponse
@@ -337,6 +339,69 @@ export const useGetUsersMeEvents = <TData = Awaited<ReturnType<typeof getUsersMe
   ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } => {
 
   const queryOptions = getGetUsersMeEventsQueryOptions(options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  query.queryKey = queryOptions.queryKey ;
+
+  return query;
+}
+
+
+
+/**
+ * 지정한 연도(Asia/Tokyo 기준)에 참가(status=2)한 이벤트를 요약합니다. 많이 간 공연장·지역(도도부현)·출연자 상위 5개, 월별 참가 수, 지도 애니메이션용 시간순 타임라인을 반환합니다.
+ * @summary 연간 리캡 조회
+ */
+export const getUsersMeRecap = (
+    params?: GetUsersMeRecapParams,
+ options?: SecondParameter<typeof customInstance>,signal?: AbortSignal
+) => {
+      
+      
+      return customInstance<UserRecap>(
+      {url: `/users/me/recap`, method: 'GET',
+        params, signal
+    },
+      options);
+    }
+  
+
+export const getGetUsersMeRecapQueryKey = (params?: GetUsersMeRecapParams,) => {
+    return [`/users/me/recap`, ...(params ? [params]: [])] as const;
+    }
+
+    
+export const getGetUsersMeRecapQueryOptions = <TData = Awaited<ReturnType<typeof getUsersMeRecap>>, TError = void>(params?: GetUsersMeRecapParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getUsersMeRecap>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetUsersMeRecapQueryKey(params);
+
+  
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getUsersMeRecap>>> = ({ signal }) => getUsersMeRecap(params, requestOptions, signal);
+
+      
+
+      
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getUsersMeRecap>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type GetUsersMeRecapQueryResult = NonNullable<Awaited<ReturnType<typeof getUsersMeRecap>>>
+export type GetUsersMeRecapQueryError = void
+
+/**
+ * @summary 연간 리캡 조회
+ */
+export const useGetUsersMeRecap = <TData = Awaited<ReturnType<typeof getUsersMeRecap>>, TError = void>(
+ params?: GetUsersMeRecapParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getUsersMeRecap>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+
+  ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } => {
+
+  const queryOptions = getGetUsersMeRecapQueryOptions(params,options)
 
   const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
 

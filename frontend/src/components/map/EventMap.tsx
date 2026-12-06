@@ -7,6 +7,7 @@ import { useTheme } from '../../context/ThemeContext';
 import SingleEventInfoWindow from './SingleEventInfoWindow';
 import GroupEventInfoWindow from './GroupEventInfoWindow';
 import LatLngOverlay from './LatLngOverlay';
+import { baseMapStyles, darkMapStyles } from './mapStyles';
 import { MIN_MAP_ZOOM, useEventStore } from '../../store/useEventStore';
 import { getEventCoords, useGoogleMapViewportSync } from '../../hooks/useGoogleMapViewportSync';
 import { useInitialUserLocation } from '../../hooks/useInitialUserLocation';
@@ -229,96 +230,6 @@ const defaultCenter = {
     lat: 35.6762,
     lng: 139.6503,
 };
-
-// 기본적으로 숨길 레이어 (POI, 대중교통, 도로 아이콘 등)
-const baseMapStyles = [
-    {
-        featureType: "poi",
-        elementType: "labels",
-        stylers: [{ visibility: "off" }],
-    },
-    {
-        featureType: "road",
-        elementType: "labels.icon",
-        stylers: [{ visibility: "off" }],
-    },
-];
-
-const mapStyles = [
-    { elementType: "geometry", stylers: [{ color: "#242f3e" }] },
-    { elementType: "labels.text.stroke", stylers: [{ color: "#242f3e" }] },
-    { elementType: "labels.text.fill", stylers: [{ color: "#746855" }] },
-    {
-        featureType: "administrative.locality",
-        elementType: "labels.text.fill",
-        stylers: [{ color: "#d59563" }],
-    },
-    {
-        featureType: "poi.park",
-        elementType: "geometry",
-        stylers: [{ color: "#263c3f" }],
-    },
-    {
-        featureType: "poi.park",
-        elementType: "labels.text.fill",
-        stylers: [{ color: "#6b9a76" }],
-    },
-    {
-        featureType: "road",
-        elementType: "geometry",
-        stylers: [{ color: "#38414e" }],
-    },
-    {
-        featureType: "road",
-        elementType: "geometry.stroke",
-        stylers: [{ color: "#212a37" }],
-    },
-    {
-        featureType: "road",
-        elementType: "labels.text.fill",
-        stylers: [{ color: "#9ca5b3" }],
-    },
-    {
-        featureType: "road.highway",
-        elementType: "geometry",
-        stylers: [{ color: "#746855" }],
-    },
-    {
-        featureType: "road.highway",
-        elementType: "geometry.stroke",
-        stylers: [{ color: "#1f2835" }],
-    },
-    {
-        featureType: "road.highway",
-        elementType: "labels.text.fill",
-        stylers: [{ color: "#f3d19c" }],
-    },
-    {
-        featureType: "transit",
-        elementType: "geometry",
-        stylers: [{ color: "#2f3948" }],
-    },
-    {
-        featureType: "transit.station",
-        elementType: "labels.text.fill",
-        stylers: [{ color: "#d59563" }],
-    },
-    {
-        featureType: "water",
-        elementType: "geometry",
-        stylers: [{ color: "#17263c" }],
-    },
-    {
-        featureType: "water",
-        elementType: "labels.text.fill",
-        stylers: [{ color: "#515c6d" }],
-    },
-    {
-        featureType: "water",
-        elementType: "labels.text.stroke",
-        stylers: [{ color: "#17263c" }],
-    },
-];
 
     interface EventMapContentProps extends EventMapProps {
         groupInfoWindow: GroupInfoWindowState | null;
@@ -614,7 +525,7 @@ const mapStyles = [
                         draggableCursor: isPickingVenueLocation ? 'crosshair' : undefined,
                         styles: [
                             ...baseMapStyles,
-                            ...(theme === 'dark' ? mapStyles : []),
+                            ...(theme === 'dark' ? darkMapStyles : []),
                         ],
                     }}
                 >

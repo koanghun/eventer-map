@@ -112,6 +112,69 @@ func (s *Server) GetUsersMeEvents(w http.ResponseWriter, r *http.Request) {
 	RespondJSON(w, http.StatusOK, response)
 }
 
+// GetUsersMeRecap implements the GET /users/me/recap endpoint
+func (s *Server) GetUsersMeRecap(w http.ResponseWriter, r *http.Request, params GetUsersMeRecapParams) {
+	userID, ok := requireUserID(w, r)
+	if !ok {
+		return
+	}
+
+	year := service.CurrentRecapYear(time.Now())
+	if params.Year != nil {
+		year = *params.Year
+	}
+
+	recap, err := s.services.User.GetRecap(r.Context(), userID, year)
+	if err != nil {
+		if errors.Is(err, service.ErrInvalidRecapYear) {
+			RespondError(w, http.StatusBadRequest, "invalid year")
+			return
+		}
+		log.Printf("[GetUsersMeRecap] GetRecap error (userID=%s, year=%d): %v", userID, year, err)
+		RespondError(w, http.StatusInternalServerError, "Failed to build recap")
+		return
+	}
+
+	resp := UserRecap{
+		Year:               recap.Year,
+		EventCount:         recap.EventCount,
+		VenueCount:         recap.VenueCount,
+		RegionCount:        recap.RegionCount,
+		ArtistCount:        recap.ArtistCount,
+		MonthlyEventCounts: recap.MonthlyCounts[:],
+		TopVenues:          make([]RecapVenueCount, 0, len(recap.TopVenues)),
+		TopRegions:         make([]RecapRegionCount, 0, len(recap.TopRegions)),
+		TopArtists:         make([]RecapArtistCount, 0, len(recap.TopArtists)),
+		Timeline:           make([]RecapTimelineEvent, 0, len(recap.Timeline)),
+	}
+	for _, v := range recap.TopVenues {
+		resp.TopVenues = append(resp.TopVenues, RecapVenueCount{VenueId: v.ID, Name: v.Name, EventCount: v.Count})
+	}
+	for _, rc := range recap.TopRegions {
+		resp.TopRegions = append(resp.TopRegions, RecapRegionCount{PrefectureCode: rc.PrefectureCode, EventCount: rc.Count})
+	}
+	for _, a := range recap.TopArtists {
+		resp.TopArtists = append(resp.TopArtists, RecapArtistCount{ArtistId: a.ID, Name: a.Name, EventCount: a.Count})
+	}
+	for _, e := range recap.Timeline {
+		item := RecapTimelineEvent{EventId: e.EventID, Title: e.Title, StartTime: e.StartTime}
+		if e.VenueID.Valid {
+			venueID := e.VenueID.UUID
+			venueName := e.VenueName
+			item.VenueId = &venueID
+			item.VenueName = &venueName
+		}
+		if e.HasCoords {
+			lat, lng := e.Latitude, e.Longitude
+			item.Latitude = &lat
+			item.Longitude = &lng
+		}
+		resp.Timeline = append(resp.Timeline, item)
+	}
+
+	RespondJSON(w, http.StatusOK, resp)
+}
+
 // PostUsersUserIdFollow implements the POST /users/{userId}/follow endpoint
 func (s *Server) PostUsersUserIdFollow(w http.ResponseWriter, r *http.Request, userId uuid.UUID) {
 	myID, ok := requireUserID(w, r)

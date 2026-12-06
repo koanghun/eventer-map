@@ -679,5 +679,40 @@
         "autoSyncOn": "オン",
         "autoSyncOff": "オフ",
         "autoSyncEnabled": "参加したイベントがGoogleカレンダーに追加されます。"
+    },
+    "recap": {
+        "open": "年間リキャップ",
+        "title": "{{year}}年 リキャップ",
+        "description": "{{year}}年に参加したイベントを振り返ります。",
+        "prevYear": "前の年",
+        "nextYear": "次の年",
+        "loading": "リキャップを読み込み中...",
+        "loadFailed": "リキャップを読み込めませんでした。",
+        "empty": "{{year}}年に参加したイベントはありません。イベントに「参加」を付けるとリキャップが作られます。",
+        "noMapEvents": "地図に表示できる会場の位置がありません。",
+        "noData": "データなし",
+        "monthly": "月別の参加",
+        "topVenues": "よく行った会場",
+        "topRegions": "よく行った地域",
+        "topArtists": "よく会った出演者",
+        "play": "再生",
+        "pause": "一時停止",
+        "replay": "もう一度見る",
+        "stats": {
+            "events": "参加イベント",
+            "venues": "会場",
+            "regions": "地域",
+            "artists": "出演者"
+        },
+        "gif": {
+            "create": "シェア用GIFを作成",
+            "generating": "GIFを作成中...",
+            "failed": "GIFを作成できませんでした。",
+            "shareX": "Xでシェア",
+            "save": "GIFを保存",
+            "attachHint": "GIFを保存しました。Xの投稿画面で添付してください。",
+            "previewAlt": "リキャップGIFのプレビュー",
+            "stats": "イベント {{events}} · 会場 {{venues}} · 地域 {{regions}} · 出演者 {{artists}}"
+        }
     }
 }

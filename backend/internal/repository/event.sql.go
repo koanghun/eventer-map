@@ -1311,6 +1311,121 @@ func (q *Queries) ListMyActionEvents(ctx context.Context, arg ListMyActionEvents
 	return items, nil
 }
 
+const listUserAttendedArtistCountsInRange = `-- name: ListUserAttendedArtistCountsInRange :many
+SELECT a.id, a.official_name, COUNT(*)::int AS event_count
+FROM event_user_actions eua
+JOIN events e ON e.id = eua.event_id
+JOIN event_artists ea ON ea.event_id = e.id
+JOIN artists a ON a.id = ea.artist_id
+WHERE eua.user_id = $1
+  AND eua.status = 2
+  AND e.status != 'REJECTED'
+  AND a.status != 'REJECTED'
+  AND e.start_time >= $2
+  AND e.start_time < $3
+GROUP BY a.id, a.official_name
+ORDER BY event_count DESC, a.official_name, a.id
+`
+
+type ListUserAttendedArtistCountsInRangeParams struct {
+	UserID     uuid.UUID
+	RangeStart time.Time
+	RangeEnd   time.Time
+}
+
+type ListUserAttendedArtistCountsInRangeRow struct {
+	ID           uuid.UUID
+	OfficialName string
+	EventCount   int32
+}
+
+func (q *Queries) ListUserAttendedArtistCountsInRange(ctx context.Context, arg ListUserAttendedArtistCountsInRangeParams) ([]ListUserAttendedArtistCountsInRangeRow, error) {
+	rows, err := q.db.QueryContext(ctx, listUserAttendedArtistCountsInRange, arg.UserID, arg.RangeStart, arg.RangeEnd)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListUserAttendedArtistCountsInRangeRow
+	for rows.Next() {
+		var i ListUserAttendedArtistCountsInRangeRow
+		if err := rows.Scan(&i.ID, &i.OfficialName, &i.EventCount); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listUserAttendedEventsInRange = `-- name: ListUserAttendedEventsInRange :many
+SELECT e.id, e.title, e.start_time,
+       v.id AS venue_id, v.official_name AS venue_name, v.address AS venue_address,
+       v.latitude AS venue_latitude, v.longitude AS venue_longitude
+FROM event_user_actions eua
+JOIN events e ON e.id = eua.event_id
+LEFT JOIN venues v ON v.id = e.venue_id
+WHERE eua.user_id = $1
+  AND eua.status = 2
+  AND e.status != 'REJECTED'
+  AND e.start_time >= $2
+  AND e.start_time < $3
+ORDER BY e.start_time, e.id
+`
+
+type ListUserAttendedEventsInRangeParams struct {
+	UserID     uuid.UUID
+	RangeStart time.Time
+	RangeEnd   time.Time
+}
+
+type ListUserAttendedEventsInRangeRow struct {
+	ID             uuid.UUID
+	Title          string
+	StartTime      time.Time
+	VenueID        uuid.NullUUID
+	VenueName      sql.NullString
+	VenueAddress   sql.NullString
+	VenueLatitude  sql.NullFloat64
+	VenueLongitude sql.NullFloat64
+}
+
+func (q *Queries) ListUserAttendedEventsInRange(ctx context.Context, arg ListUserAttendedEventsInRangeParams) ([]ListUserAttendedEventsInRangeRow, error) {
+	rows, err := q.db.QueryContext(ctx, listUserAttendedEventsInRange, arg.UserID, arg.RangeStart, arg.RangeEnd)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListUserAttendedEventsInRangeRow
+	for rows.Next() {
+		var i ListUserAttendedEventsInRangeRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Title,
+			&i.StartTime,
+			&i.VenueID,
+			&i.VenueName,
+			&i.VenueAddress,
+			&i.VenueLatitude,
+			&i.VenueLongitude,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listUserEventActions = `-- name: ListUserEventActions :many
 SELECT eua.user_id, eua.event_id, eua.status, uer.score AS rating
 FROM event_user_actions eua

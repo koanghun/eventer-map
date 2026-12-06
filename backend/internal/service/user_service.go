@@ -12,6 +12,8 @@ import (
 
 type userRepository interface {
 	ListUserEventActions(ctx context.Context, userID uuid.UUID) ([]repository.ListUserEventActionsRow, error)
+	ListUserAttendedEventsInRange(ctx context.Context, arg repository.ListUserAttendedEventsInRangeParams) ([]repository.ListUserAttendedEventsInRangeRow, error)
+	ListUserAttendedArtistCountsInRange(ctx context.Context, arg repository.ListUserAttendedArtistCountsInRangeParams) ([]repository.ListUserAttendedArtistCountsInRangeRow, error)
 	CheckBlockExists(ctx context.Context, arg repository.CheckBlockExistsParams) (bool, error)
 	FollowUser(ctx context.Context, arg repository.FollowUserParams) error
 	UnfollowUser(ctx context.Context, arg repository.UnfollowUserParams) error

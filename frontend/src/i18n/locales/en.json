@@ -682,5 +682,40 @@
         "autoSyncOn": "Turn on",
         "autoSyncOff": "Turn off",
         "autoSyncEnabled": "Attended events will be added to Google Calendar."
+    },
+    "recap": {
+        "open": "Year in Review",
+        "title": "{{year}} Recap",
+        "description": "A look back at the events you attended in {{year}}.",
+        "prevYear": "Previous year",
+        "nextYear": "Next year",
+        "loading": "Loading your recap...",
+        "loadFailed": "Failed to load your recap.",
+        "empty": "You didn't attend any events in {{year}}. Mark events as attending to build your recap.",
+        "noMapEvents": "No venue locations to show on the map.",
+        "noData": "No data",
+        "monthly": "Monthly attendance",
+        "topVenues": "Top venues",
+        "topRegions": "Top regions",
+        "topArtists": "Top performers",
+        "play": "Play",
+        "pause": "Pause",
+        "replay": "Replay",
+        "stats": {
+            "events": "Events",
+            "venues": "Venues",
+            "regions": "Regions",
+            "artists": "Performers"
+        },
+        "gif": {
+            "create": "Create a GIF to share",
+            "generating": "Creating GIF...",
+            "failed": "Failed to create the GIF.",
+            "shareX": "Share on X",
+            "save": "Save GIF",
+            "attachHint": "GIF saved. Attach it in the X post composer.",
+            "previewAlt": "Recap GIF preview",
+            "stats": "Events {{events}} · Venues {{venues}} · Regions {{regions}} · Performers {{artists}}"
+        }
     }
 }
