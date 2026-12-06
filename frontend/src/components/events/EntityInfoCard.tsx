@@ -57,6 +57,7 @@ const ARTIST_GENDER_OPTIONS: ArtistInputGender[] = [
     ArtistInputGender.FEMALE,
     ArtistInputGender.MALE,
     ArtistInputGender.MIXED,
+    ArtistInputGender.UNKNOWN,
 ];
 
 function invalidateFollowCaches(queryClient: QueryClient, artistId?: string) {
@@ -436,7 +437,7 @@ interface ArtistDirectEditFormProps {
                     <Label className="text-[11px] font-semibold text-muted-foreground">
                         {t('artistForm.fields.gender', 'Gender')} <span className="text-destructive">*</span>
                     </Label>
-                    <div className="grid grid-cols-3 gap-1.5">
+                    <div className="grid grid-cols-4 gap-1.5">
                         {ARTIST_GENDER_OPTIONS.map((option) => (
                             <Button
                                 key={option}

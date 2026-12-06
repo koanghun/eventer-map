@@ -132,7 +132,7 @@ func (s *Server) PostArtists(w http.ResponseWriter, r *http.Request) {
 	officialName := strings.TrimSpace(r.FormValue("officialName"))
 	gender := ArtistInputGender(strings.TrimSpace(r.FormValue("gender")))
 	if officialName == "" || !gender.Valid() {
-		RespondError(w, http.StatusBadRequest, "officialName and valid gender (MALE, FEMALE, MIXED) are required")
+		RespondError(w, http.StatusBadRequest, "officialName and valid gender (MALE, FEMALE, MIXED, UNKNOWN) are required")
 		return
 	}
 
@@ -264,7 +264,7 @@ func (s *Server) PutArtistsArtistId(w http.ResponseWriter, r *http.Request, arti
 		return
 	}
 	if !gender.Valid() {
-		RespondError(w, http.StatusBadRequest, "gender must be MALE, FEMALE or MIXED")
+		RespondError(w, http.StatusBadRequest, "gender must be MALE, FEMALE, MIXED or UNKNOWN")
 		return
 	}
 	hiragana := strings.TrimSpace(r.FormValue("hiragana"))

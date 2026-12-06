@@ -12,7 +12,7 @@ export interface ArtistInput {
    * @maxLength 100
    */
   disambiguation?: string;
-  /** 성별 (MIXED: 혼성 그룹·프로젝트) */
+  /** 성별 (MIXED: 혼성 그룹·프로젝트, UNKNOWN: 알 수 없음) */
   gender: ArtistInputGender;
   /** 히라가나 */
   hiragana?: string;

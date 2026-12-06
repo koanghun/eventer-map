@@ -193,7 +193,7 @@ erDiagram
 | `official_name` | `VARCHAR` | `NOT NULL` | - | 공식 표기명 |
 | `hiragana` | `VARCHAR` | `NULL` | - | 히라가나 읽는 법 (자동완성 검색 지원) |
 | `disambiguation` | `VARCHAR(100)` | `NULL` (`000014`) | - | 동명이인 구분용 한 줄 설명 (소속, 분야 등) |
-| `gender` | `VARCHAR` | `NOT NULL`, `CHECK IN ('MALE', 'FEMALE', 'MIXED')` (`000013`, `000024`) | - | 성별 (`MALE`, `FEMALE`, `MIXED`: 혼성) |
+| `gender` | `VARCHAR` | `NOT NULL`, `CHECK IN ('MALE', 'FEMALE', 'MIXED', 'UNKNOWN')` (`000013`, `000024`, `000036`) | - | 성별 (`MALE`, `FEMALE`, `MIXED`: 혼성, `UNKNOWN`: 알 수 없음) |
 | `profile_image_url` | `VARCHAR` | `NULL` | - | 프로필 이미지 URL. CloudFront `/artists/profiles/*`로 서빙되며 `https://<사이트>/artists/profiles/<key>` 또는 같은 출처 경로 `/artists/profiles/<key>`(`000033` 이전 업로드) 형식 |
 | `rating_sum` | `DOUBLE PRECISION` | `NOT NULL` | `0` | 참가 이벤트 평균 평점의 합계 (이벤트 평점/수정 시 동기화) |
 | `rating_count` | `INTEGER` | `NOT NULL` | `0` | 평점이 매겨진 참가 이벤트 수 (이벤트 평점/수정 시 동기화) |

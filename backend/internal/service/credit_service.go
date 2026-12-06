@@ -494,7 +494,7 @@ func toPositiveInt32(raw interface{}) (int32, bool) {
 }
 
 func isValidArtistGender(v string) bool {
-	return v == "MALE" || v == "FEMALE" || v == "MIXED"
+	return v == "MALE" || v == "FEMALE" || v == "MIXED" || v == "UNKNOWN"
 }
 
 // splitProposedDataFields splits a modification payload into independent field-level modification payloads.
