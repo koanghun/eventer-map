@@ -900,9 +900,7 @@ interface ArtistDirectEditFormProps {
                 : [];
 
                 const googleMapsQuery = encodeURIComponent(venue?.address ? `${displayName} ${venue.address}` : displayName);
-                const googleMapsUrl = venue?.googleMapId
-                ? `https://www.google.com/maps/search/?api=1&query=${googleMapsQuery}&query_place_id=${encodeURIComponent(venue.googleMapId)}`
-                : displayName
+                const googleMapsUrl = displayName
                 ? `https://www.google.com/maps/search/?api=1&query=${googleMapsQuery}`
                 : null;
 

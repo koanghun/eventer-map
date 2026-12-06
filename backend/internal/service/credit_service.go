@@ -1502,7 +1502,7 @@ func ensureVenueModificationNoCollision(ctx context.Context, q repository.Querie
 	if normalizeVenueName(name) == normalizeVenueName(current.OfficialName) {
 		return nil
 	}
-	return lockAndEnsureNoVenueCollision(ctx, q, uuid.NullUUID{UUID: venueID, Valid: true}, strings.TrimSpace(name), "")
+	return lockAndEnsureNoVenueCollision(ctx, q, uuid.NullUUID{UUID: venueID, Valid: true}, strings.TrimSpace(name))
 }
 
 func applyVenueModification(ctx context.Context, q repository.Querier, venueID uuid.UUID, data map[string]interface{}) error {

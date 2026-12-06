@@ -86,7 +86,6 @@ erDiagram
     venues {
         UUID id PK
         VARCHAR official_name
-        VARCHAR google_map_id
         VARCHAR address
         DOUBLE latitude
         DOUBLE longitude
@@ -212,11 +211,13 @@ erDiagram
 - `idx_artists_pending_credit_lifecycle` (`000021`): `ON artists (high_credit_since, low_credit_since) WHERE status = 'PENDING'`
 
 #### 4) `venues` — 공연장(회장) 정보
+
+> `000038`에서 미사용 `google_map_id`(Google Maps Place ID) 컬럼과 `idx_venues_google_map_id` 인덱스가 제거되었습니다. 위치 정보는 OpenStreetMap에서 가져옵니다.
+
 | 컬럼명 | 데이터 타입 | 제약 조건 | 기본값 | 설명 |
 | :--- | :--- | :--- | :--- | :--- |
 | `id` | `UUID` | `PRIMARY KEY` | `uuid_generate_v4()` | 공연장 고유 식별자 |
 | `official_name` | `VARCHAR` | `NOT NULL` | - | 공연장 공식 이름 |
-| `google_map_id` | `VARCHAR` | `NOT NULL` | - | Google Maps Place ID (빈 문자열 허용) |
 | `address` | `VARCHAR` | `NOT NULL` | - | 공연장 주소 |
 | `latitude` | `DOUBLE PRECISION` | `NOT NULL` | - | 위도 (`-90` ~ `90`) |
 | `longitude` | `DOUBLE PRECISION` | `NOT NULL` | - | 경도 (`-180` ~ `180`) |

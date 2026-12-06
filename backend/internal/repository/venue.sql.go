@@ -17,7 +17,7 @@ const approveVenue = `-- name: ApproveVenue :one
 UPDATE venues
 SET status = 'APPROVED', high_credit_since = NULL, low_credit_since = NULL, updated_at = NOW()
 WHERE id = $1
-RETURNING id, official_name, google_map_id, address, latitude, longitude, related_links, capacity, rating_sum, rating_count, status, author_id, created_at, updated_at, credit_score, credit_count, high_credit_since, low_credit_since, normalized_name
+RETURNING id, official_name, address, latitude, longitude, related_links, capacity, rating_sum, rating_count, status, author_id, created_at, updated_at, credit_score, credit_count, high_credit_since, low_credit_since, normalized_name
 `
 
 func (q *Queries) ApproveVenue(ctx context.Context, id uuid.UUID) (Venue, error) {
@@ -26,7 +26,6 @@ func (q *Queries) ApproveVenue(ctx context.Context, id uuid.UUID) (Venue, error)
 	err := row.Scan(
 		&i.ID,
 		&i.OfficialName,
-		&i.GoogleMapID,
 		&i.Address,
 		&i.Latitude,
 		&i.Longitude,
@@ -61,14 +60,13 @@ func (q *Queries) CheckVenueInEvent(ctx context.Context, venueID uuid.NullUUID) 
 }
 
 const createVenue = `-- name: CreateVenue :one
-INSERT INTO venues (official_name, google_map_id, address, latitude, longitude, related_links, capacity, status, author_id)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
-RETURNING id, official_name, google_map_id, address, latitude, longitude, related_links, capacity, rating_sum, rating_count, status, author_id, created_at, updated_at, credit_score, credit_count, high_credit_since, low_credit_since, normalized_name
+INSERT INTO venues (official_name, address, latitude, longitude, related_links, capacity, status, author_id)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+RETURNING id, official_name, address, latitude, longitude, related_links, capacity, rating_sum, rating_count, status, author_id, created_at, updated_at, credit_score, credit_count, high_credit_since, low_credit_since, normalized_name
 `
 
 type CreateVenueParams struct {
 	OfficialName string
-	GoogleMapID  string
 	Address      string
 	Latitude     float64
 	Longitude    float64
@@ -81,7 +79,6 @@ type CreateVenueParams struct {
 func (q *Queries) CreateVenue(ctx context.Context, arg CreateVenueParams) (Venue, error) {
 	row := q.db.QueryRowContext(ctx, createVenue,
 		arg.OfficialName,
-		arg.GoogleMapID,
 		arg.Address,
 		arg.Latitude,
 		arg.Longitude,
@@ -94,7 +91,6 @@ func (q *Queries) CreateVenue(ctx context.Context, arg CreateVenueParams) (Venue
 	err := row.Scan(
 		&i.ID,
 		&i.OfficialName,
-		&i.GoogleMapID,
 		&i.Address,
 		&i.Latitude,
 		&i.Longitude,
@@ -126,16 +122,13 @@ func (q *Queries) DeleteVenue(ctx context.Context, id uuid.UUID) error {
 }
 
 const findDuplicateVenue = `-- name: FindDuplicateVenue :one
-SELECT v.id, v.official_name, v.google_map_id, v.address, v.latitude, v.longitude, v.related_links, v.capacity, v.rating_sum, v.rating_count, v.status, v.author_id, v.created_at, v.updated_at, v.credit_score, v.credit_count, v.high_credit_since, v.low_credit_since, v.normalized_name
+SELECT v.id, v.official_name, v.address, v.latitude, v.longitude, v.related_links, v.capacity, v.rating_sum, v.rating_count, v.status, v.author_id, v.created_at, v.updated_at, v.credit_score, v.credit_count, v.high_credit_since, v.low_credit_since, v.normalized_name
 FROM venues v
 WHERE
     v.status != 'REJECTED'
     AND ($1::uuid IS NULL OR v.id != $1::uuid)
-    -- NULLIF turns an empty key into NULL so it never matches; plain equalities keep both indexes usable.
-    AND (
-        v.normalized_name = NULLIF(regexp_replace(LOWER(normalize($2::text, NFKC)), '[[:space:]]+', '', 'g'), '')
-        OR v.google_map_id = NULLIF($3::varchar, '')
-    )
+    -- NULLIF turns an empty name into NULL so it never matches.
+    AND v.normalized_name = NULLIF(regexp_replace(LOWER(normalize($2::text, NFKC)), '[[:space:]]+', '', 'g'), '')
 ORDER BY
     CASE WHEN v.status = 'APPROVED' THEN 0 ELSE 1 END,
     v.created_at ASC
@@ -145,16 +138,14 @@ LIMIT 1
 type FindDuplicateVenueParams struct {
 	ExcludeID    uuid.NullUUID
 	OfficialName string
-	GoogleMapID  string
 }
 
 func (q *Queries) FindDuplicateVenue(ctx context.Context, arg FindDuplicateVenueParams) (Venue, error) {
-	row := q.db.QueryRowContext(ctx, findDuplicateVenue, arg.ExcludeID, arg.OfficialName, arg.GoogleMapID)
+	row := q.db.QueryRowContext(ctx, findDuplicateVenue, arg.ExcludeID, arg.OfficialName)
 	var i Venue
 	err := row.Scan(
 		&i.ID,
 		&i.OfficialName,
-		&i.GoogleMapID,
 		&i.Address,
 		&i.Latitude,
 		&i.Longitude,
@@ -176,7 +167,7 @@ func (q *Queries) FindDuplicateVenue(ctx context.Context, arg FindDuplicateVenue
 }
 
 const getVenue = `-- name: GetVenue :one
-SELECT id, official_name, google_map_id, address, latitude, longitude, related_links, capacity, rating_sum, rating_count, status, author_id, created_at, updated_at, credit_score, credit_count, high_credit_since, low_credit_since, normalized_name FROM venues
+SELECT id, official_name, address, latitude, longitude, related_links, capacity, rating_sum, rating_count, status, author_id, created_at, updated_at, credit_score, credit_count, high_credit_since, low_credit_since, normalized_name FROM venues
 WHERE id = $1 LIMIT 1
 `
 
@@ -186,7 +177,6 @@ func (q *Queries) GetVenue(ctx context.Context, id uuid.UUID) (Venue, error) {
 	err := row.Scan(
 		&i.ID,
 		&i.OfficialName,
-		&i.GoogleMapID,
 		&i.Address,
 		&i.Latitude,
 		&i.Longitude,
@@ -220,7 +210,7 @@ SELECT
     n.distance_meters::float8 AS distance_meters
 FROM (
     SELECT
-        v.id, v.official_name, v.google_map_id, v.address, v.latitude, v.longitude, v.related_links, v.capacity, v.rating_sum, v.rating_count, v.status, v.author_id, v.created_at, v.updated_at, v.credit_score, v.credit_count, v.high_credit_since, v.low_credit_since, v.normalized_name,
+        v.id, v.official_name, v.address, v.latitude, v.longitude, v.related_links, v.capacity, v.rating_sum, v.rating_count, v.status, v.author_id, v.created_at, v.updated_at, v.credit_score, v.credit_count, v.high_credit_since, v.low_credit_since, v.normalized_name,
         2 * 6371008.8 * asin(sqrt(LEAST(1.0,
             power(sin(radians(v.latitude - $1::float8) / 2), 2)
             + cos(radians($1::float8)) * cos(radians(v.latitude))
@@ -392,21 +382,19 @@ func (q *Queries) SearchVenues(ctx context.Context, arg SearchVenuesParams) ([]S
 const updateVenue = `-- name: UpdateVenue :one
 UPDATE venues
 SET official_name = COALESCE($1, official_name),
-    google_map_id = COALESCE($2, google_map_id),
-    address = COALESCE($3, address),
-    latitude = COALESCE($4, latitude),
-    longitude = COALESCE($5, longitude),
-    related_links = COALESCE($6, related_links),
-    capacity = COALESCE($7, capacity),
-    status = COALESCE($8, status),
+    address = COALESCE($2, address),
+    latitude = COALESCE($3, latitude),
+    longitude = COALESCE($4, longitude),
+    related_links = COALESCE($5, related_links),
+    capacity = COALESCE($6, capacity),
+    status = COALESCE($7, status),
     updated_at = NOW()
-WHERE id = $9
-RETURNING id, official_name, google_map_id, address, latitude, longitude, related_links, capacity, rating_sum, rating_count, status, author_id, created_at, updated_at, credit_score, credit_count, high_credit_since, low_credit_since, normalized_name
+WHERE id = $8
+RETURNING id, official_name, address, latitude, longitude, related_links, capacity, rating_sum, rating_count, status, author_id, created_at, updated_at, credit_score, credit_count, high_credit_since, low_credit_since, normalized_name
 `
 
 type UpdateVenueParams struct {
 	OfficialName sql.NullString
-	GoogleMapID  sql.NullString
 	Address      sql.NullString
 	Latitude     sql.NullFloat64
 	Longitude    sql.NullFloat64
@@ -419,7 +407,6 @@ type UpdateVenueParams struct {
 func (q *Queries) UpdateVenue(ctx context.Context, arg UpdateVenueParams) (Venue, error) {
 	row := q.db.QueryRowContext(ctx, updateVenue,
 		arg.OfficialName,
-		arg.GoogleMapID,
 		arg.Address,
 		arg.Latitude,
 		arg.Longitude,
@@ -432,7 +419,6 @@ func (q *Queries) UpdateVenue(ctx context.Context, arg UpdateVenueParams) (Venue
 	err := row.Scan(
 		&i.ID,
 		&i.OfficialName,
-		&i.GoogleMapID,
 		&i.Address,
 		&i.Latitude,
 		&i.Longitude,

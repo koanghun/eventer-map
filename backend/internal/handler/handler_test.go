@@ -850,13 +850,13 @@ func TestVenueConflictReturns409WithExistingVenue(t *testing.T) {
 	venueRow := func(id uuid.UUID, name, status string) *handlerStubRows {
 		return &handlerStubRows{
 			cols: []string{
-				"id", "official_name", "google_map_id", "address", "latitude", "longitude",
+				"id", "official_name", "address", "latitude", "longitude",
 				"related_links", "capacity", "rating_sum", "rating_count", "status",
 				"author_id", "created_at", "updated_at", "credit_score", "credit_count",
 				"high_credit_since", "low_credit_since", "normalized_name",
 			},
 			data: [][]driver.Value{{
-				id.String(), name, "ChIJ_k_arena", "Kanagawa, Yokohama", float64(35.464), float64(139.631),
+				id.String(), name, "Kanagawa, Yokohama", float64(35.464), float64(139.631),
 				"{}", nil, float64(0), int64(0), status,
 				userID.String(), now, now, int64(0), int64(0),
 				nil, nil, "kアリーナ横浜",

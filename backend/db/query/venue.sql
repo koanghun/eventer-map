@@ -1,6 +1,6 @@
 -- name: CreateVenue :one
-INSERT INTO venues (official_name, google_map_id, address, latitude, longitude, related_links, capacity, status, author_id)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+INSERT INTO venues (official_name, address, latitude, longitude, related_links, capacity, status, author_id)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
 RETURNING *;
 
 -- name: GetVenue :one
@@ -49,11 +49,8 @@ FROM venues v
 WHERE
     v.status != 'REJECTED'
     AND (sqlc.narg('exclude_id')::uuid IS NULL OR v.id != sqlc.narg('exclude_id')::uuid)
-    -- NULLIF turns an empty key into NULL so it never matches; plain equalities keep both indexes usable.
-    AND (
-        v.normalized_name = NULLIF(regexp_replace(LOWER(normalize(sqlc.arg('official_name')::text, NFKC)), '[[:space:]]+', '', 'g'), '')
-        OR v.google_map_id = NULLIF(sqlc.arg('google_map_id')::varchar, '')
-    )
+    -- NULLIF turns an empty name into NULL so it never matches.
+    AND v.normalized_name = NULLIF(regexp_replace(LOWER(normalize(sqlc.arg('official_name')::text, NFKC)), '[[:space:]]+', '', 'g'), '')
 ORDER BY
     CASE WHEN v.status = 'APPROVED' THEN 0 ELSE 1 END,
     v.created_at ASC
@@ -65,7 +62,6 @@ SELECT pg_advisory_xact_lock(hashtext(sqlc.arg('lock_key')::text));
 -- name: UpdateVenue :one
 UPDATE venues
 SET official_name = COALESCE(sqlc.narg('official_name'), official_name),
-    google_map_id = COALESCE(sqlc.narg('google_map_id'), google_map_id),
     address = COALESCE(sqlc.narg('address'), address),
     latitude = COALESCE(sqlc.narg('latitude'), latitude),
     longitude = COALESCE(sqlc.narg('longitude'), longitude),

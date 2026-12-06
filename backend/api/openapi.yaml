@@ -1229,7 +1229,7 @@ paths:
         "401":
           description: 인증 필요
         "409":
-          description: 정규화된 이름 또는 googleMapId가 기존 공연장과 중복 (code VENUE_ALREADY_EXISTS)
+          description: 정규화된 이름이 기존 공연장과 중복 (code VENUE_ALREADY_EXISTS)
           content:
             application/json:
               schema:
@@ -1369,7 +1369,7 @@ paths:
         "403":
           description: 수정 권한 없음
         "409":
-          description: 정규화된 이름 또는 googleMapId가 다른 공연장과 중복 (code VENUE_ALREADY_EXISTS)
+          description: 정규화된 이름이 다른 공연장과 중복 (code VENUE_ALREADY_EXISTS)
           content:
             application/json:
               schema:
@@ -3102,9 +3102,6 @@ components:
           format: uuid
         officialName:
           type: string
-        googleMapId:
-          type: string
-          description: "Google Maps Place ID"
         address:
           type: string
         latitude:
@@ -3156,8 +3153,6 @@ components:
         - longitude
       properties:
         officialName:
-          type: string
-        googleMapId:
           type: string
         address:
           type: string

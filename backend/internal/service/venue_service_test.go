@@ -70,13 +70,13 @@ func venueStubRow(v repository.Venue) driver.Rows {
 	}
 	return &stubRows{
 		cols: []string{
-			"id", "official_name", "google_map_id", "address", "latitude", "longitude",
+			"id", "official_name", "address", "latitude", "longitude",
 			"related_links", "capacity", "rating_sum", "rating_count", "status",
 			"author_id", "created_at", "updated_at", "credit_score", "credit_count",
 			"high_credit_since", "low_credit_since", "normalized_name",
 		},
 		data: [][]driver.Value{{
-			v.ID.String(), v.OfficialName, v.GoogleMapID, v.Address, v.Latitude, v.Longitude,
+			v.ID.String(), v.OfficialName, v.Address, v.Latitude, v.Longitude,
 			"{}", capacity, v.RatingSum, int64(v.RatingCount), v.Status,
 			authorID, now, now, int64(v.CreditScore), int64(v.CreditCount),
 			nil, nil, normalizeVenueName(v.OfficialName),
@@ -157,7 +157,6 @@ func TestVenueServiceDuplicatePrevention(t *testing.T) {
 	existingVenue := repository.Venue{
 		ID:           uuid.New(),
 		OfficialName: "Ｋアリーナ横浜",
-		GoogleMapID:  "ChIJ_k_arena",
 		Address:      "Yokohama",
 		Latitude:     35.464,
 		Longitude:    139.631,
@@ -185,9 +184,6 @@ func TestVenueServiceDuplicatePrevention(t *testing.T) {
 					if args[1].Value != "K アリーナ横浜" {
 						t.Fatalf("expected raw official_name 'K アリーナ横浜', got %v", args[1].Value)
 					}
-					if args[2].Value != "ChIJ_k_arena" {
-						t.Fatalf("expected google_map_id 'ChIJ_k_arena', got %v", args[2].Value)
-					}
 					return venueStubRow(existingVenue), nil
 				case strings.Contains(query, "INSERT INTO venues"):
 					insertCalled = true
@@ -202,7 +198,6 @@ func TestVenueServiceDuplicatePrevention(t *testing.T) {
 		svc := NewVenueService(store.New(db))
 		_, err := svc.CreateVenue(ctx, CreateVenueInput{
 			OfficialName: "K アリーナ横浜",
-			GoogleMapID:  "ChIJ_k_arena",
 			Latitude:     35.464,
 			Longitude:    139.631,
 			AuthorID:     user.ID,
@@ -217,7 +212,7 @@ func TestVenueServiceDuplicatePrevention(t *testing.T) {
 		if insertCalled {
 			t.Fatal("CreateVenue must not insert when duplicate exists")
 		}
-		if len(locks) != 2 || locks[0] != "venue:name:kアリーナ横浜" || locks[1] != "venue:gmap:ChIJ_k_arena" {
+		if len(locks) != 1 || locks[0] != "venue:name:kアリーナ横浜" {
 			t.Fatalf("unexpected lock keys: %v", locks)
 		}
 		if txState.begun != 1 || txState.committed != 0 || txState.rolledBack != 1 {
@@ -277,13 +272,13 @@ func TestVenueServiceDuplicatePrevention(t *testing.T) {
 func TestVenueServiceUpdateCollisionScope(t *testing.T) {
 	ctx := context.Background()
 	user := repository.User{ID: uuid.New(), DisplayName: "alice", Role: "USER"}
-	other := repository.Venue{ID: uuid.New(), OfficialName: "Other", GoogleMapID: "gm-other", Status: "APPROVED"}
+	other := repository.Venue{ID: uuid.New(), OfficialName: "Other", Status: "APPROVED"}
 	target := repository.Venue{
-		ID: uuid.New(), OfficialName: "Ｋアリーナ横浜", GoogleMapID: "gm-target", Status: "PENDING",
+		ID: uuid.New(), OfficialName: "Ｋアリーナ横浜", Status: "PENDING",
 		AuthorID: uuid.NullUUID{UUID: user.ID, Valid: true},
 	}
 
-	run := func(t *testing.T, input CreateVenueInput) (dupChecks int, gotName, gotGmap any, err error) {
+	run := func(t *testing.T, input CreateVenueInput) (dupChecks int, gotName any, err error) {
 		t.Helper()
 		db := sql.OpenDB(&venueStubConnector{
 			queryFn: func(query string, args []driver.NamedValue) (driver.Rows, error) {
@@ -292,7 +287,7 @@ func TestVenueServiceUpdateCollisionScope(t *testing.T) {
 					return userStubRows(user), nil
 				case strings.Contains(query, "FindDuplicateVenue"):
 					dupChecks++
-					gotName, gotGmap = args[1].Value, args[2].Value
+					gotName = args[1].Value
 					return venueStubRow(other), nil
 				case strings.Contains(query, "GetVenue"), strings.Contains(query, "UPDATE venues"):
 					return venueStubRow(target), nil
@@ -308,26 +303,20 @@ func TestVenueServiceUpdateCollisionScope(t *testing.T) {
 		return
 	}
 
-	t.Run("unchanged name and googleMapId skip duplicate check (legacy duplicates stay editable)", func(t *testing.T) {
-		n, _, _, err := run(t, CreateVenueInput{OfficialName: "Ｋアリーナ横浜", GoogleMapID: "gm-target", Address: "new"})
+	t.Run("unchanged name skips duplicate check (legacy duplicates stay editable)", func(t *testing.T) {
+		n, _, err := run(t, CreateVenueInput{OfficialName: "Ｋアリーナ横浜", Address: "new"})
 		if err != nil || n != 0 {
 			t.Fatalf("expected no check and no error, got checks=%d err=%v", n, err)
 		}
 	})
 	t.Run("width-only name change of itself is allowed", func(t *testing.T) {
-		n, _, _, err := run(t, CreateVenueInput{OfficialName: "K アリーナ横浜"})
+		n, _, err := run(t, CreateVenueInput{OfficialName: "K アリーナ横浜"})
 		if err != nil || n != 0 {
 			t.Fatalf("expected no check and no error, got checks=%d err=%v", n, err)
 		}
 	})
-	t.Run("googleMapId-only change is checked", func(t *testing.T) {
-		n, name, gmap, err := run(t, CreateVenueInput{OfficialName: "Ｋアリーナ横浜", GoogleMapID: "gm-other"})
-		if !errors.Is(err, ErrVenueAlreadyExists) || n != 1 || name != "" || gmap != "gm-other" {
-			t.Fatalf("unexpected: checks=%d name=%v gmap=%v err=%v", n, name, gmap, err)
-		}
-	})
 	t.Run("rename into another venue is blocked", func(t *testing.T) {
-		n, name, _, err := run(t, CreateVenueInput{OfficialName: "Other"})
+		n, name, err := run(t, CreateVenueInput{OfficialName: "Other"})
 		if !errors.Is(err, ErrVenueAlreadyExists) || n != 1 || name != "Other" {
 			t.Fatalf("unexpected: checks=%d name=%v err=%v", n, name, err)
 		}
