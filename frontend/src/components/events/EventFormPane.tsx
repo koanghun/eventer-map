@@ -35,6 +35,7 @@ import { useSessionStorageSync } from '../../hooks/useSessionStorageSync';
 import { useClickOutside } from '../../hooks/useClickOutside';
 import type { Artist, ArtistSummary, Event, EventCategory, EventInput, EventSummary, EventType, Venue, VenueSummary } from '../../api/generated/model';
 import { EVENT_CATEGORIES, toEventCategory } from '../../lib/eventCategory';
+import { TimeSelect } from './TimeSelect';
 
 const EVENT_FORM_DRAFT_KEY = 'eventer_map_event_form_draft';
 
@@ -1056,20 +1057,20 @@ function EventFormPaneContent({
                             {!isPeriod && (
                                 <div className="space-y-1 min-w-0">
                                     <Label htmlFor="doorsOpen" className="block truncate text-xs font-bold text-muted-foreground">{t('event.fields.doorsOpen', 'Doors Open')}</Label>
-                                    <Input type="time" id="doorsOpen" value={doorsOpen} onChange={(e) => setDoorsOpen(e.target.value)} className="h-8 text-xs px-2 bg-background border-input" disabled={isPending} />
+                                    <TimeSelect id="doorsOpen" value={doorsOpen} onChange={setDoorsOpen} className="h-8 text-xs px-2" disabled={isPending} />
                                 </div>
                             )}
                             <div className="space-y-1 min-w-0">
                                 <Label htmlFor="startTime" className="block truncate text-xs font-bold text-muted-foreground">
                                     {isPeriod ? t('event.fields.openTime', 'Opening Time') : t('event.fields.startTime', 'Start Time')}
                                 </Label>
-                                <Input type="time" id="startTime" value={startTime} onChange={(e) => setStartTime(e.target.value)} className="h-8 text-xs px-2 bg-background border-input" disabled={isPending} />
+                                <TimeSelect id="startTime" value={startTime} onChange={setStartTime} className="h-8 text-xs px-2" disabled={isPending} />
                             </div>
                             <div className="space-y-1 min-w-0">
                                 <Label htmlFor="endTime" className="block truncate text-xs font-bold text-muted-foreground">
                                     {isPeriod ? t('event.fields.closeTime', 'Closing Time') : t('event.fields.endTime', 'End Time')}
                                 </Label>
-                                <Input type="time" id="endTime" value={endTime} onChange={(e) => setEndTime(e.target.value)} className="h-8 text-xs px-2 bg-background border-input" disabled={isPending} />
+                                <TimeSelect id="endTime" value={endTime} onChange={setEndTime} className="h-8 text-xs px-2" disabled={isPending} />
                             </div>
                         </div>
 
