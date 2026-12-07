@@ -391,6 +391,31 @@ describe('EventFormPane', () => {
         expect(screen.getByLabelText('종연 시간')).toHaveClass('min-w-0');
     });
 
+    it('offers times in 10-minute steps and keeps an existing off-step time', () => {
+        sessionStorage.setItem(
+            EVENT_FORM_DRAFT_KEY,
+            JSON.stringify({ title: 'Live', date: '2026-12-20', doorsOpen: '', startTime: '18:15', endTime: '20:30' })
+        );
+
+        renderPane({ editingEvent: null });
+
+        const optionValues = (label: string) =>
+            Array.from((screen.getByLabelText(label) as HTMLSelectElement).options).map((o) => o.value);
+
+        const doorsOpenOptions = optionValues('개장 시간');
+        expect(doorsOpenOptions).toHaveLength(1 + 144);
+        expect(doorsOpenOptions.slice(0, 4)).toEqual(['', '00:00', '00:10', '00:20']);
+        expect(doorsOpenOptions.at(-1)).toBe('23:50');
+        expect(doorsOpenOptions.every((v) => v === '' || v.endsWith('0'))).toBe(true);
+
+        expect(screen.getByLabelText('개연 시간')).toHaveValue('18:15');
+        expect(optionValues('개연 시간')).toContain('18:15');
+        expect(screen.getByLabelText('종연 시간')).toHaveValue('20:30');
+
+        fireEvent.change(screen.getByLabelText('개장 시간'), { target: { value: '17:40' } });
+        expect(screen.getByLabelText('개장 시간')).toHaveValue('17:40');
+    });
+
     it('treats full-width and half-width venue names as exact match and hides add-venue button', async () => {
         mockVenueSearchResponse = {
             data: [{ id: 'v-karena', officialName: 'Ｋアリーナ横浜', address: 'Yokohama', status: 'APPROVED' }],
