@@ -326,6 +326,8 @@
             "deleteFailed": "删除评分失败。"
         },
         "searchByArtist": "按此出演者搜索（今天起）",
+        "showMoreArtists": "还有{{count}}位，展开",
+        "showFewerArtists": "收起",
         "searchByVenue": "按此会场搜索（今天起）",
         "share": {
             "copyLink": "复制链接",

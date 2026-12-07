@@ -284,6 +284,8 @@
             "deleteFailed": "평점 삭제에 실패했습니다."
         },
         "searchByArtist": "이 출연자로 검색 (오늘 이후)",
+        "showMoreArtists": "외 {{count}}명 더보기",
+        "showFewerArtists": "접기",
         "searchByVenue": "이 공연장으로 검색 (오늘 이후)",
         "share": {
             "copyLink": "링크 복사",

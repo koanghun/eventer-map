@@ -285,6 +285,8 @@
             "deleteFailed": "Failed to delete rating."
         },
         "searchByArtist": "Search by this performer (from today)",
+        "showMoreArtists": "+{{count}} more",
+        "showFewerArtists": "Show less",
         "searchByVenue": "Search by this venue (from today)",
         "share": {
             "copyLink": "Copy link",

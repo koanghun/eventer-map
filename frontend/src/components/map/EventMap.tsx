@@ -483,6 +483,7 @@ const defaultCenter = {
 
             return (
                 <SingleEventInfoWindow
+                    key={selectedEvent.id}
                     event={selectedEvent}
                     position={coords}
                     offsetPx={offsetPx}
