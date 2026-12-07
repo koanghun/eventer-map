@@ -191,24 +191,26 @@ type UserPointLedger struct {
 }
 
 type Venue struct {
-	ID              uuid.UUID
-	OfficialName    string
-	Address         string
-	Latitude        float64
-	Longitude       float64
-	RelatedLinks    []string
-	Capacity        sql.NullInt32
-	RatingSum       float64
-	RatingCount     int32
-	Status          string
-	AuthorID        uuid.NullUUID
-	CreatedAt       time.Time
-	UpdatedAt       time.Time
-	CreditScore     int32
-	CreditCount     int32
-	HighCreditSince sql.NullTime
-	LowCreditSince  sql.NullTime
-	NormalizedName  string
+	ID                    uuid.UUID
+	OfficialName          string
+	Address               string
+	Latitude              float64
+	Longitude             float64
+	RelatedLinks          []string
+	Capacity              sql.NullInt32
+	RatingSum             float64
+	RatingCount           int32
+	Status                string
+	AuthorID              uuid.NullUUID
+	CreatedAt             time.Time
+	UpdatedAt             time.Time
+	CreditScore           int32
+	CreditCount           int32
+	HighCreditSince       sql.NullTime
+	LowCreditSince        sql.NullTime
+	NormalizedName        string
+	EnglishName           sql.NullString
+	NormalizedEnglishName sql.NullString
 }
 
 type VenueCreditVote struct {

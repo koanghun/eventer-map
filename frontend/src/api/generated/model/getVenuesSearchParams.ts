@@ -7,7 +7,7 @@
 
 export type GetVenuesSearchParams = {
 /**
- * 공연장 이름 검색어 (전방 일치)
+ * 공연장 공식 이름 또는 영문 이름 검색어 (부분 일치)
  */
 query: string;
 /**

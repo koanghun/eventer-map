@@ -854,12 +854,14 @@ func TestVenueConflictReturns409WithExistingVenue(t *testing.T) {
 				"related_links", "capacity", "rating_sum", "rating_count", "status",
 				"author_id", "created_at", "updated_at", "credit_score", "credit_count",
 				"high_credit_since", "low_credit_since", "normalized_name",
+				"english_name", "normalized_english_name",
 			},
 			data: [][]driver.Value{{
 				id.String(), name, "Kanagawa, Yokohama", float64(35.464), float64(139.631),
 				"{}", nil, float64(0), int64(0), status,
 				userID.String(), now, now, int64(0), int64(0),
 				nil, nil, "kアリーナ横浜",
+				nil, nil,
 			}},
 		}
 	}

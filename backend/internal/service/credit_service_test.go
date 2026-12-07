@@ -95,17 +95,21 @@ func TestSplitProposedDataFields(t *testing.T) {
 		}
 
 		venueItems := splitProposedDataFields("VENUE", map[string]interface{}{
-			"officialName": "Tokyo Dome",
+			"officialName": "東京ドーム",
+			"englishName":  " Tokyo Dome ",
 			"address":      "Tokyo",
 			"capacity":     float64(55000),
 			"latitude":     35.7056,
 			"longitude":    139.7519,
 		})
-		if len(venueItems) != 4 {
-			t.Fatalf("expected 4 venue items (coordinates grouped), got %d: %+v", len(venueItems), venueItems)
+		if len(venueItems) != 5 {
+			t.Fatalf("expected 5 venue items (coordinates grouped), got %d: %+v", len(venueItems), venueItems)
 		}
-		if venueItems[2]["capacity"] != int32(55000) {
-			t.Fatalf("expected capacity int32(55000), got %T(%v)", venueItems[2]["capacity"], venueItems[2]["capacity"])
+		if venueItems[1]["englishName"] != "Tokyo Dome" {
+			t.Fatalf("expected trimmed englishName item, got %+v", venueItems[1])
+		}
+		if venueItems[3]["capacity"] != int32(55000) {
+			t.Fatalf("expected capacity int32(55000), got %T(%v)", venueItems[3]["capacity"], venueItems[3]["capacity"])
 		}
 	})
 

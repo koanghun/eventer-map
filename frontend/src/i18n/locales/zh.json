@@ -484,6 +484,8 @@
             "placeSearchError": "搜索地点时发生错误。请直接输入坐标或点击地图选择。",
             "officialName": "官方名称",
             "officialNamePlaceholder": "会场官方名称",
+            "englishName": "英文名称（可选）",
+            "englishNamePlaceholder": "例如：Tokyo Dome（用于搜索）",
             "address": "地址",
             "addressPlaceholder": "例: 東京都千代田区北の丸公園2-3",
             "coordinates": "坐标（纬度 / 经度）",
@@ -549,6 +551,7 @@
     },
     "venue": {
         "officialName": "场馆名称",
+        "englishName": "英文名称",
         "address": "地址",
         "capacity": "容纳人数"
     },

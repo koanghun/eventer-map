@@ -41,6 +41,7 @@ interface ModificationRequestsSectionProps {
         hiragana?: string;
         disambiguation?: string;
         gender?: string;
+        englishName?: string;
         address?: string;
         capacity?: number;
     };
@@ -187,6 +188,10 @@ function formatProposedEntries(
                     label = t('venue.officialName', 'Venue Name');
                     value = String(v ?? '');
                     break;
+                case 'englishName':
+                    label = t('venue.englishName', 'English Name');
+                    value = String(v ?? '') || '-';
+                    break;
                 case 'address':
                     label = t('venue.address', 'Address');
                     value = String(v ?? '') || '-';
@@ -238,6 +243,7 @@ function ModificationProposalForm({
     const [gender, setGender] = useState(initialValues?.gender ?? '');
     const [profileImage, setProfileImage] = useState<File | undefined>(undefined);
     const previewUrl = useObjectUrl(profileImage);
+    const [englishName, setEnglishName] = useState(initialValues?.englishName ?? '');
     const [address, setAddress] = useState(initialValues?.address ?? '');
     const [capacity, setCapacity] = useState(initialValues?.capacity ? String(initialValues.capacity) : '');
     const [reason, setReason] = useState('');
@@ -299,6 +305,9 @@ function ModificationProposalForm({
             } else {
                 if (officialName.trim() && officialName.trim() !== (initialValues?.officialName ?? '')) {
                     proposedData.officialName = officialName.trim();
+                }
+                if (englishName.trim() !== (initialValues?.englishName ?? '')) {
+                    proposedData.englishName = englishName.trim();
                 }
                 if (address.trim() !== (initialValues?.address ?? '')) {
                     proposedData.address = address.trim();
@@ -487,6 +496,12 @@ function ModificationProposalForm({
                                     {t('venue.officialName', 'Venue Name')}
                                 </label>
                                 <Input value={officialName} onChange={(e) => setOfficialName(e.target.value)} className="h-8 text-xs" />
+                            </div>
+                            <div>
+                                <label className="block text-[11px] font-medium text-muted-foreground mb-1">
+                                    {t('venue.englishName', 'English Name')}
+                                </label>
+                                <Input value={englishName} onChange={(e) => setEnglishName(e.target.value)} className="h-8 text-xs" />
                             </div>
                             <div className="grid grid-cols-2 gap-2">
                                 <div className="min-w-0">

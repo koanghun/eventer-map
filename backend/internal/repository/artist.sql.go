@@ -164,8 +164,15 @@ WHERE
         $3::varchar = ''
         OR LOWER(a.official_name) LIKE LOWER($3) || '%'
         OR a.hiragana LIKE $3 || '%'
+        -- Romaji query ("yonezu") converted in Go (convertRomajiReading); '' when not romaji.
+        -- The LIKE prefixes use idx_artists_hiragana_pattern; the regex only rechecks them.
+        OR (
+            $4::varchar != ''
+            AND (a.hiragana LIKE $5::varchar || '%' OR a.hiragana LIKE $6::varchar || '%')
+            AND a.hiragana ~ $4
+        )
     )
-    AND ($4::uuid = '00000000-0000-0000-0000-000000000000'::uuid OR a.id > $4)
+    AND ($7::uuid = '00000000-0000-0000-0000-000000000000'::uuid OR a.id > $7)
 ORDER BY
     CASE WHEN a.status = 'APPROVED' THEN 0 ELSE 1 END,
     a.official_name ASC
@@ -173,10 +180,13 @@ LIMIT $1
 `
 
 type ListArtistsParams struct {
-	Limit       int32
-	Status      string
-	NameKeyword string
-	CursorID    uuid.UUID
+	Limit          int32
+	Status         string
+	NameKeyword    string
+	ReadingPattern string
+	ReadingPrefixA string
+	ReadingPrefixB string
+	CursorID       uuid.UUID
 }
 
 func (q *Queries) ListArtists(ctx context.Context, arg ListArtistsParams) ([]Artist, error) {
@@ -184,6 +194,9 @@ func (q *Queries) ListArtists(ctx context.Context, arg ListArtistsParams) ([]Art
 		arg.Limit,
 		arg.Status,
 		arg.NameKeyword,
+		arg.ReadingPattern,
+		arg.ReadingPrefixA,
+		arg.ReadingPrefixB,
 		arg.CursorID,
 	)
 	if err != nil {

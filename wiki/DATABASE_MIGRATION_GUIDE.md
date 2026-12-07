@@ -80,6 +80,7 @@ DB의 스키마 변경 사항은 `backend/db/migration/` 폴더 안의 `.sql` �
 | `000036` | `000036_add_unknown_artist_gender` | `artists.gender` CHECK에 `UNKNOWN` 추가. 롤백(down)은 `UNKNOWN` 행이 남아 있으면 의도적으로 실패(데이터 손실 방지) |
 | `000037` | `000037_drop_mail_ingest` | 메일 자동 수집(#22) 계획 파기로 `000035`의 봇 사용자, `artists.normalized_name`·`idx_artists_normalized_name`, `event_source_refs`·`ingest_ai_daily_usage`·`inbound_emails` 제거(수집은 운영된 적 없음). `000036`의 `UNKNOWN` 성별은 유지. 롤백(down)은 `000035` 스키마와 봇 사용자를 다시 생성 |
 | `000038` | `000038_drop_venue_google_map_id` | 미사용 `venues.google_map_id`와 `idx_venues_google_map_id` 제거(공연장 위치는 OpenStreetMap 사용, 중복 검사는 정규화된 이름만). 롤백(down)은 컬럼을 빈 문자열로 다시 만들고 인덱스를 재생성하지만 삭제된 값은 복구되지 않음 |
+| `000039` | `000039_add_venue_english_name` | 영문 검색(#54)용 `venues.english_name`(`VARCHAR NULL`)과 같은 규칙(NFKC·소문자·공백 제거)의 생성 컬럼 `normalized_english_name`, 부분 일치용 `idx_venues_normalized_english_name_trgm`(GIN trigram, `status != 'REJECTED'`) 추가. 기존 공연장은 `NULL`(수정 요청으로 채움). 롤백(down)은 인덱스와 두 컬럼을 삭제 |
 
 ### 새 마이그레이션 파일 생성 명령어
 ```bash

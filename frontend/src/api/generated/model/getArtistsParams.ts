@@ -8,7 +8,7 @@ import type { GetArtistsStatus } from './getArtistsStatus';
 
 export type GetArtistsParams = {
 /**
- * 검색어 (초성, 영문, 히라가나 등)
+ * 검색어 (공식명·히라가나 전방 일치. 로마자 입력은 히라가나 읽기로도 검색, 예: yonezu → よねづ)
  */
 query?: string;
 /**

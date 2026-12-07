@@ -16,6 +16,13 @@ WHERE
         @name_keyword::varchar = ''
         OR LOWER(a.official_name) LIKE LOWER(@name_keyword) || '%'
         OR a.hiragana LIKE @name_keyword || '%'
+        -- Romaji query ("yonezu") converted in Go (convertRomajiReading); '' when not romaji.
+        -- The LIKE prefixes use idx_artists_hiragana_pattern; the regex only rechecks them.
+        OR (
+            @reading_pattern::varchar != ''
+            AND (a.hiragana LIKE @reading_prefix_a::varchar || '%' OR a.hiragana LIKE @reading_prefix_b::varchar || '%')
+            AND a.hiragana ~ @reading_pattern
+        )
     )
     AND (@cursor_id::uuid = '00000000-0000-0000-0000-000000000000'::uuid OR a.id > @cursor_id)
 ORDER BY

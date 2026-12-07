@@ -137,7 +137,8 @@ type Querier interface {
 	// 대상의 지급 내역을 지우고 잔액을 회수합니다. user_id가 NULL이면 대상 기준 전체 회수(콘텐츠 삭제).
 	// 이미 소모한 울트라 오렌지(tokens)는 음수 잔액(빚)으로 남아 다음 지급분에서 차감됩니다.
 	RevokeUserPoints(ctx context.Context, arg RevokeUserPointsParams) (int64, error)
-	// The term is normalized in SQL with the same expression as the venues.normalized_name generated column,
+	// Matches official_name or english_name. The term is normalized in SQL with the same expression as the
+	// venues.normalized_name / normalized_english_name generated columns,
 	// so matching never depends on Go vs. DB locale rules. LIKE metacharacters in the term are escaped.
 	SearchVenues(ctx context.Context, arg SearchVenuesParams) ([]SearchVenuesRow, error)
 	// 잔액이 충분할 때만 울트라 오렌지(tokens)를 차감합니다. 잔액 부족이면 0을 반환합니다.

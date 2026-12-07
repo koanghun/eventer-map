@@ -8,6 +8,8 @@
 export interface VenueInput {
   address?: string;
   capacity?: number;
+  /** 영문 이름 (검색용, 선택). PUT에서 빈 문자열은 값을 지운다. */
+  englishName?: string;
   latitude: number;
   longitude: number;
   officialName: string;

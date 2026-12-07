@@ -1,6 +1,6 @@
 -- name: CreateVenue :one
-INSERT INTO venues (official_name, address, latitude, longitude, related_links, capacity, status, author_id)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+INSERT INTO venues (official_name, english_name, address, latitude, longitude, related_links, capacity, status, author_id)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
 RETURNING *;
 
 -- name: GetVenue :one
@@ -8,7 +8,8 @@ SELECT * FROM venues
 WHERE id = $1 LIMIT 1;
 
 -- name: SearchVenues :many
--- The term is normalized in SQL with the same expression as the venues.normalized_name generated column,
+-- Matches official_name or english_name. The term is normalized in SQL with the same expression as the
+-- venues.normalized_name / normalized_english_name generated columns,
 -- so matching never depends on Go vs. DB locale rules. LIKE metacharacters in the term are escaped.
 WITH search_term AS (
     SELECT
@@ -21,6 +22,7 @@ WITH search_term AS (
 SELECT
     v.id,
     v.official_name,
+    v.english_name,
     v.address,
     v.latitude,
     v.longitude,
@@ -32,11 +34,14 @@ CROSS JOIN search_term st
 WHERE
     v.status != 'REJECTED'
     AND st.term != ''
-    AND v.normalized_name LIKE '%' || st.escaped || '%'
+    AND (
+        v.normalized_name LIKE '%' || st.escaped || '%'
+        OR v.normalized_english_name LIKE '%' || st.escaped || '%'
+    )
 ORDER BY
     CASE
-        WHEN v.normalized_name = st.term THEN 0
-        WHEN starts_with(v.normalized_name, st.term) THEN 1
+        WHEN v.normalized_name = st.term OR v.normalized_english_name = st.term THEN 0
+        WHEN starts_with(v.normalized_name, st.term) OR starts_with(v.normalized_english_name, st.term) THEN 1
         ELSE 2
     END,
     CASE WHEN v.status = 'APPROVED' THEN 0 ELSE 1 END,
@@ -62,6 +67,11 @@ SELECT pg_advisory_xact_lock(hashtext(sqlc.arg('lock_key')::text));
 -- name: UpdateVenue :one
 UPDATE venues
 SET official_name = COALESCE(sqlc.narg('official_name'), official_name),
+    -- NULL keeps the current value; an empty string clears it to NULL.
+    english_name = CASE
+        WHEN sqlc.narg('english_name')::varchar IS NULL THEN english_name
+        ELSE NULLIF(sqlc.narg('english_name')::varchar, '')
+    END,
     address = COALESCE(sqlc.narg('address'), address),
     latitude = COALESCE(sqlc.narg('latitude'), latitude),
     longitude = COALESCE(sqlc.narg('longitude'), longitude),

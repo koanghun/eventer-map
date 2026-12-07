@@ -492,6 +492,8 @@
             "placeSearchError": "An error occurred while searching for places. Please enter coordinates manually or click on the map.",
             "officialName": "Official Name",
             "officialNamePlaceholder": "Official venue name",
+            "englishName": "English Name (Optional)",
+            "englishNamePlaceholder": "e.g., Tokyo Dome (used for search)",
             "address": "Address",
             "addressPlaceholder": "e.g., 2-3 Kitanomarukoen, Chiyoda City, Tokyo",
             "coordinates": "Coordinates (Lat / Lng)",
@@ -552,6 +554,7 @@
     },
     "venue": {
         "officialName": "Venue Name",
+        "englishName": "English Name",
         "address": "Address",
         "capacity": "Capacity"
     },
