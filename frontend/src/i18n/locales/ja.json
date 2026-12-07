@@ -284,6 +284,8 @@
             "deleteFailed": "評価の削除に失敗しました。"
         },
         "searchByArtist": "この出演者で検索（今日以降）",
+        "showMoreArtists": "他{{count}}組を表示",
+        "showFewerArtists": "折りたたむ",
         "searchByVenue": "この会場で検索（今日以降）",
         "share": {
             "copyLink": "リンクをコピー",

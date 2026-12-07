@@ -1,10 +1,13 @@
+import { useState } from 'react';
 import LatLngOverlay from './LatLngOverlay';
 import EventCategoryBadge from '../events/EventCategoryBadge';
 import { useTranslation } from 'react-i18next';
 import { MapPin, Calendar, Users, Mic2, ExternalLink, X } from 'lucide-react';
 import { useGetEventsEventId } from '../../api/generated/events/events';
-import { formatEventPeriod, formatEventTimeRange } from '../../lib/utils';
+import { cn, formatEventPeriod, formatEventTimeRange } from '../../lib/utils';
 import type { EventSummary } from '../../api/generated/model';
+
+const COLLAPSED_ARTIST_COUNT = 6;
 
 interface SingleEventInfoWindowProps {
     event: EventSummary;
@@ -36,6 +39,10 @@ export default function SingleEventInfoWindow({
     const venueName = rawVenueName || t('eventDetail.venueUnknown', 'Venue TBD');
     const artists = eventData?.artists?.filter((a) => Boolean(a.officialName)) || [];
     const attendeeCount = eventData?.attendeeCount ?? event.attendeeCount;
+    const [artistsExpanded, setArtistsExpanded] = useState(false);
+    const hiddenArtistCount = artists.length - COLLAPSED_ARTIST_COUNT;
+    const canCollapseArtists = hiddenArtistCount > 0;
+    const visibleArtists = canCollapseArtists && !artistsExpanded ? artists.slice(0, COLLAPSED_ARTIST_COUNT) : artists;
 
     const date = eventData?.date ?? event.date;
     const startTime = eventData?.startTime ?? event.startTime;
@@ -128,8 +135,13 @@ export default function SingleEventInfoWindow({
                         {artists.length > 0 && (
                             <div className="flex items-start gap-2.5">
                                 <Mic2 className="w-4 h-4 text-primary/70 mt-0.5 shrink-0" />
-                                <div className="flex flex-wrap items-center gap-x-1.5 gap-y-1 min-w-0 flex-1">
-                                    {artists.map((a, idx) => {
+                                <div
+                                    className={cn(
+                                        'flex flex-wrap items-center gap-x-1.5 gap-y-1 min-w-0 flex-1',
+                                        artistsExpanded && 'max-h-48 overflow-y-auto overscroll-contain pr-1'
+                                    )}
+                                >
+                                    {visibleArtists.map((a, idx) => {
                                         const label = a.disambiguation
                                             ? `${a.officialName} (${a.disambiguation})`
                                             : a.officialName!;
@@ -152,12 +164,24 @@ export default function SingleEventInfoWindow({
                                                 ) : (
                                                     <span className="text-foreground font-medium min-w-0 break-words">{label}</span>
                                                 )}
-                                                {idx < artists.length - 1 && (
+                                                {(idx < visibleArtists.length - 1 || (canCollapseArtists && !artistsExpanded)) && (
                                                     <span className="text-muted-foreground shrink-0">,</span>
                                                 )}
                                             </span>
                                         );
                                     })}
+                                    {canCollapseArtists && (
+                                        <button
+                                            type="button"
+                                            onClick={() => setArtistsExpanded((v) => !v)}
+                                            aria-expanded={artistsExpanded}
+                                            className="text-xs font-medium text-primary hover:underline underline-offset-2 cursor-pointer shrink-0"
+                                        >
+                                            {artistsExpanded
+                                                ? t('eventDetail.showFewerArtists')
+                                                : t('eventDetail.showMoreArtists', { count: hiddenArtistCount })}
+                                        </button>
+                                    )}
                                 </div>
                             </div>
                         )}
