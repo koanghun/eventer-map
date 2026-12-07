@@ -491,6 +491,8 @@
             "placeSearchError": "장소 검색 중 오류가 발생했습니다. 좌표를 직접 입력하거나 지도를 클릭해 선택해주세요.",
             "officialName": "공식 이름",
             "officialNamePlaceholder": "회장 공식 표기명",
+            "englishName": "영문 이름 (선택)",
+            "englishNamePlaceholder": "예: Tokyo Dome (검색에 사용)",
             "address": "주소",
             "addressPlaceholder": "예: 東京都千代田区北の丸公園2-3",
             "coordinates": "좌표 (위도 / 경도)",
@@ -549,6 +551,7 @@
     },
     "venue": {
         "officialName": "공연장 이름",
+        "englishName": "영문 이름",
         "address": "주소",
         "capacity": "수용 인원"
     },

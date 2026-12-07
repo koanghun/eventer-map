@@ -917,9 +917,14 @@ interface ArtistDirectEditFormProps {
                     onClear={onClear}
                 >
                     <div className="space-y-2">
-                        <h4 className="text-sm font-bold text-foreground leading-snug break-words">
-                            {displayName}
-                        </h4>
+                        <div>
+                            <h4 className="text-sm font-bold text-foreground leading-snug break-words">
+                                {displayName}
+                            </h4>
+                            {venue?.englishName && venue.englishName !== displayName && (
+                                <p className="text-xs text-muted-foreground break-words">{venue.englishName}</p>
+                            )}
+                        </div>
 
                         <div className="space-y-1.5 text-xs text-muted-foreground">
                             <div className="flex items-start gap-2 min-w-0">
@@ -1007,6 +1012,7 @@ interface ArtistDirectEditFormProps {
                                 entityId={venue.id}
                                 initialValues={{
                                     officialName: venue.officialName,
+                                    englishName: venue.englishName ?? undefined,
                                     address: venue.address,
                                     capacity: venue.capacity,
                                 }}

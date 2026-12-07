@@ -41,6 +41,8 @@ func (e *VenueAlreadyExistsError) Unwrap() error {
 
 type CreateVenueInput struct {
 	OfficialName string
+	// EnglishName: nil keeps the current value; on update an empty string clears it.
+	EnglishName  *string
 	Address      string
 	Latitude     float64
 	Longitude    float64
@@ -159,6 +161,9 @@ func (s *VenueService) CreateVenue(ctx context.Context, input CreateVenueInput) 
 		AuthorID:     uuid.NullUUID{UUID: input.AuthorID, Valid: input.AuthorID != uuid.Nil},
 	}
 
+	if input.EnglishName != nil && strings.TrimSpace(*input.EnglishName) != "" {
+		params.EnglishName = sql.NullString{String: strings.TrimSpace(*input.EnglishName), Valid: true}
+	}
 	if input.Capacity != nil && *input.Capacity > 0 {
 		params.Capacity = sql.NullInt32{Int32: *input.Capacity, Valid: true}
 	}
@@ -219,6 +224,9 @@ func (s *VenueService) UpdateVenue(ctx context.Context, venueID uuid.UUID, input
 		Latitude:     sql.NullFloat64{Float64: input.Latitude, Valid: true},
 		Longitude:    sql.NullFloat64{Float64: input.Longitude, Valid: true},
 		RelatedLinks: input.RelatedLinks,
+	}
+	if input.EnglishName != nil {
+		params.EnglishName = sql.NullString{String: strings.TrimSpace(*input.EnglishName), Valid: true}
 	}
 	if input.Capacity != nil && *input.Capacity > 0 {
 		params.Capacity = sql.NullInt32{Int32: *input.Capacity, Valid: true}

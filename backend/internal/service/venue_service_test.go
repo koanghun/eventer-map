@@ -68,18 +68,25 @@ func venueStubRow(v repository.Venue) driver.Rows {
 	if v.AuthorID.Valid {
 		authorID = v.AuthorID.UUID.String()
 	}
+	var englishName, normalizedEnglishName driver.Value
+	if v.EnglishName.Valid {
+		englishName = v.EnglishName.String
+		normalizedEnglishName = normalizeVenueName(v.EnglishName.String)
+	}
 	return &stubRows{
 		cols: []string{
 			"id", "official_name", "address", "latitude", "longitude",
 			"related_links", "capacity", "rating_sum", "rating_count", "status",
 			"author_id", "created_at", "updated_at", "credit_score", "credit_count",
 			"high_credit_since", "low_credit_since", "normalized_name",
+			"english_name", "normalized_english_name",
 		},
 		data: [][]driver.Value{{
 			v.ID.String(), v.OfficialName, v.Address, v.Latitude, v.Longitude,
 			"{}", capacity, v.RatingSum, int64(v.RatingCount), v.Status,
 			authorID, now, now, int64(v.CreditScore), int64(v.CreditCount),
 			nil, nil, normalizeVenueName(v.OfficialName),
+			englishName, normalizedEnglishName,
 		}},
 	}
 }
@@ -112,15 +119,16 @@ func TestVenueServiceSearchVenuesNormalizationAndEscaping(t *testing.T) {
 		queryFn: func(query string, args []driver.NamedValue) (driver.Rows, error) {
 			queryCount++
 			if !strings.Contains(query, "normalize($2::text, NFKC)") ||
-				!strings.Contains(query, "v.normalized_name LIKE") {
-				t.Fatalf("expected SQL-side term normalization matched against normalized_name, got: %s", query)
+				!strings.Contains(query, "v.normalized_name LIKE") ||
+				!strings.Contains(query, "v.normalized_english_name LIKE") {
+				t.Fatalf("expected SQL-side term normalization matched against normalized_name and normalized_english_name, got: %s", query)
 			}
 			capturedLimit, _ = args[0].Value.(int64)
 			capturedQuery, _ = args[1].Value.(string)
 			return &stubRows{
-				cols: []string{"id", "official_name", "address", "latitude", "longitude", "rating_sum", "rating_count", "status"},
+				cols: []string{"id", "official_name", "english_name", "address", "latitude", "longitude", "rating_sum", "rating_count", "status"},
 				data: [][]driver.Value{{
-					uuid.NewString(), "Ｋアリーナ横浜", "Yokohama", float64(35.464), float64(139.631), float64(0), int64(0), "APPROVED",
+					uuid.NewString(), "Ｋアリーナ横浜", "K-Arena Yokohama", "Yokohama", float64(35.464), float64(139.631), float64(0), int64(0), "APPROVED",
 				}},
 			}, nil
 		},
@@ -140,7 +148,7 @@ func TestVenueServiceSearchVenuesNormalizationAndEscaping(t *testing.T) {
 	if err != nil {
 		t.Fatalf("SearchVenues returned error: %v", err)
 	}
-	if len(rows) != 1 || rows[0].OfficialName != "Ｋアリーナ横浜" {
+	if len(rows) != 1 || rows[0].OfficialName != "Ｋアリーナ横浜" || rows[0].EnglishName.String != "K-Arena Yokohama" {
 		t.Fatalf("unexpected rows: %+v", rows)
 	}
 	if capturedQuery != `Ｋ アリーナ_100%\横浜` {
@@ -494,4 +502,107 @@ func TestVenueModificationCollisionAtApplyDropsRequest(t *testing.T) {
 			t.Fatalf("unexpected calls: %+v", c)
 		}
 	})
+}
+
+func TestVenueServiceEnglishName(t *testing.T) {
+	ctx := context.Background()
+	user := repository.User{ID: uuid.New(), DisplayName: "alice", Role: "USER"}
+	target := repository.Venue{
+		ID: uuid.New(), OfficialName: "東京ドーム", Status: "PENDING",
+		EnglishName: sql.NullString{String: "Tokyo Dome", Valid: true},
+		AuthorID:    uuid.NullUUID{UUID: user.ID, Valid: true},
+	}
+	str := func(s string) *string { return &s }
+
+	// run returns the english_name argument ($2) sent with the INSERT or UPDATE.
+	run := func(t *testing.T, update bool, englishName *string) any {
+		t.Helper()
+		var got any = "not called"
+		db := sql.OpenDB(&venueStubConnector{
+			queryFn: func(query string, args []driver.NamedValue) (driver.Rows, error) {
+				switch {
+				case strings.Contains(query, "FROM users"):
+					return userStubRows(user), nil
+				case strings.Contains(query, "INSERT INTO venues"), strings.Contains(query, "UPDATE venues"):
+					got = args[1].Value
+					return venueStubRow(target), nil
+				case strings.Contains(query, "GetVenue"):
+					return venueStubRow(target), nil
+				default:
+					return &stubRows{}, nil
+				}
+			},
+		})
+		defer db.Close()
+		svc := NewVenueService(store.New(db))
+		input := CreateVenueInput{
+			OfficialName: "東京ドーム", EnglishName: englishName,
+			Latitude: 35.705, Longitude: 139.751, AuthorID: user.ID,
+		}
+		var err error
+		if update {
+			_, err = svc.UpdateVenue(ctx, target.ID, input)
+		} else {
+			_, err = svc.CreateVenue(ctx, input)
+		}
+		if err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		return got
+	}
+
+	cases := []struct {
+		name        string
+		update      bool
+		englishName *string
+		want        any
+	}{
+		{"create trims the English name", false, str("  Tokyo Dome "), "Tokyo Dome"},
+		{"create stores a blank English name as NULL", false, str("  "), nil},
+		{"update without englishName keeps the current value", true, nil, nil},
+		{"update with an empty englishName clears it", true, str(""), ""},
+		{"update trims the English name", true, str(" Tokyo Dome City "), "Tokyo Dome City"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			if got := run(t, c.update, c.englishName); got != c.want {
+				t.Fatalf("english_name arg = %#v, want %#v", got, c.want)
+			}
+		})
+	}
+}
+
+func TestApplyVenueModificationEnglishName(t *testing.T) {
+	ctx := context.Background()
+	venue := repository.Venue{ID: uuid.New(), OfficialName: "東京ドーム", Status: "APPROVED"}
+
+	cases := []struct {
+		name string
+		data map[string]interface{}
+		want any
+	}{
+		{"sets the trimmed English name", map[string]interface{}{"englishName": " Tokyo Dome "}, "Tokyo Dome"},
+		{"empty string clears it", map[string]interface{}{"englishName": ""}, ""},
+		{"absent key keeps it", map[string]interface{}{"address": "Bunkyo"}, nil},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			var got any = "not called"
+			db := sql.OpenDB(&venueStubConnector{
+				queryFn: func(query string, args []driver.NamedValue) (driver.Rows, error) {
+					if strings.Contains(query, "UPDATE venues") {
+						got = args[1].Value
+					}
+					return venueStubRow(venue), nil
+				},
+			})
+			defer db.Close()
+			if err := applyVenueModification(ctx, repository.New(db), venue.ID, c.data); err != nil {
+				t.Fatalf("unexpected error: %v", err)
+			}
+			if got != c.want {
+				t.Fatalf("english_name arg = %#v, want %#v", got, c.want)
+			}
+		})
+	}
 }

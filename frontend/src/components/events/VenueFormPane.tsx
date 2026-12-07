@@ -140,6 +140,7 @@ function VenueFormPaneContent({
     const [officialName, setOfficialName] = useState(initialName);
     const [debouncedOfficialName] = useDebounce(officialName.trim(), 300);
     const [conflictVenue, setConflictVenue] = useState<VenueSummary | null>(null);
+    const [englishName, setEnglishName] = useState('');
     const [capacity, setCapacity] = useState('');
     const [links, setLinks] = useState<string[]>(['']);
 
@@ -326,6 +327,7 @@ function VenueFormPaneContent({
 
         const payload: VenueInput = {
             officialName: trimmedName,
+            englishName: englishName.trim() || undefined,
             latitude: parsedLat,
             longitude: parsedLng,
             address: address.trim() || undefined,
@@ -539,6 +541,20 @@ function VenueFormPaneContent({
                                     </div>
                                 </div>
                             )}
+                        </div>
+
+                        <div className="space-y-1">
+                            <Label htmlFor="venue-english-name" className="text-xs font-bold text-muted-foreground">
+                                {t('venueForm.fields.englishName', 'English Name (Optional)')}
+                            </Label>
+                            <Input
+                                id="venue-english-name"
+                                value={englishName}
+                                onChange={(e) => setEnglishName(e.target.value)}
+                                placeholder={t('venueForm.fields.englishNamePlaceholder', 'e.g., Tokyo Dome (used for search)')}
+                                className="h-8 text-xs bg-background border-input"
+                                disabled={isPending}
+                            />
                         </div>
 
                         <div className="space-y-1">

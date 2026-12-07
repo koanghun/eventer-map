@@ -565,6 +565,9 @@ func splitProposedDataFields(entityType string, data map[string]interface{}) []m
 		if v, ok := data["officialName"].(string); ok && strings.TrimSpace(v) != "" {
 			items = append(items, map[string]interface{}{"officialName": strings.TrimSpace(v)})
 		}
+		if v, ok := data["englishName"].(string); ok {
+			items = append(items, map[string]interface{}{"englishName": strings.TrimSpace(v)})
+		}
 		if v, ok := data["address"].(string); ok {
 			items = append(items, map[string]interface{}{"address": strings.TrimSpace(v)})
 		}
@@ -1512,6 +1515,9 @@ func applyVenueModification(ctx context.Context, q repository.Querier, venueID u
 	params := repository.UpdateVenueParams{ID: venueID}
 	if v, ok := data["officialName"].(string); ok && strings.TrimSpace(v) != "" {
 		params.OfficialName = sql.NullString{String: strings.TrimSpace(v), Valid: true}
+	}
+	if v, ok := data["englishName"].(string); ok {
+		params.EnglishName = sql.NullString{String: strings.TrimSpace(v), Valid: true}
 	}
 	if v, ok := data["address"].(string); ok {
 		params.Address = sql.NullString{String: strings.TrimSpace(v), Valid: true}

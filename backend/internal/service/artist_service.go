@@ -59,12 +59,16 @@ func (s *ArtistService) ListArtists(ctx context.Context, limit int32, status str
 	}
 
 	trimmed := strings.TrimSpace(nameKeyword)
+	reading := convertRomajiReading(trimmed)
 
 	return s.repo.ListArtists(ctx, repository.ListArtistsParams{
-		Limit:       limit,
-		Status:      status,
-		NameKeyword: likeEscaper.Replace(trimmed),
-		CursorID:    cursorID,
+		Limit:          limit,
+		Status:         status,
+		NameKeyword:    likeEscaper.Replace(trimmed),
+		ReadingPrefixA: reading.PrefixA,
+		ReadingPrefixB: reading.PrefixB,
+		ReadingPattern: reading.Pattern,
+		CursorID:       cursorID,
 	})
 }
 

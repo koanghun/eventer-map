@@ -370,4 +370,20 @@ describe('VenueFormPane', () => {
         fireEvent.click(screen.getByRole('button', { name: '기존 회장 선택' }));
         expect(onConflictCreated).toHaveBeenCalledWith(existingVenue);
     });
+
+    it('sends the trimmed English name so the venue is searchable in English', async () => {
+        mockCreateVenue.mockResolvedValue({ id: 'v-dome', officialName: '東京ドーム' });
+        renderPane('');
+        fireEvent.change(screen.getByLabelText(/공식 이름/), { target: { value: '東京ドーム' } });
+        fireEvent.change(screen.getByLabelText(/영문 이름/), { target: { value: '  Tokyo Dome ' } });
+        fireEvent.change(screen.getByPlaceholderText(/위도/), { target: { value: '35.7056' } });
+        fireEvent.change(screen.getByPlaceholderText(/경도/), { target: { value: '139.7519' } });
+        fireEvent.click(screen.getByRole('button', { name: '등록하기' }));
+
+        await waitFor(() =>
+            expect(mockCreateVenue).toHaveBeenCalledWith({
+                data: expect.objectContaining({ officialName: '東京ドーム', englishName: 'Tokyo Dome' }),
+            })
+        );
+    });
 });

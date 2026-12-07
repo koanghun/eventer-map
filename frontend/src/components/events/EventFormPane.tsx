@@ -1157,7 +1157,12 @@ function EventFormPaneContent({
                                             )}
                                         >
                                             <div className="min-w-0 flex-1">
-                                                <div className="font-medium truncate">{venue.officialName}</div>
+                                                <div className="font-medium truncate">
+                                                    {venue.officialName}
+                                                    {venue.englishName && venue.englishName !== venue.officialName && (
+                                                        <span className="ml-1.5 font-normal text-muted-foreground">{venue.englishName}</span>
+                                                    )}
+                                                </div>
                                                 {venue.address && (
                                                     <div className="text-[10px] text-muted-foreground truncate">
                                                         {venue.address}

@@ -14,6 +14,11 @@ export interface VenueSummary {
   authorId?: string | null;
   creditCount?: number;
   creditScore?: number;
+  /**
+   * 영문 이름 (검색용, 선택)
+   * @nullable
+   */
+  englishName?: string | null;
   /** @nullable */
   highCreditSince?: string | null;
   /** 공연장 고유 식별자 */

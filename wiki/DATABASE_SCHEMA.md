@@ -86,6 +86,7 @@ erDiagram
     venues {
         UUID id PK
         VARCHAR official_name
+        VARCHAR english_name
         VARCHAR address
         DOUBLE latitude
         DOUBLE longitude
@@ -218,6 +219,8 @@ erDiagram
 | :--- | :--- | :--- | :--- | :--- |
 | `id` | `UUID` | `PRIMARY KEY` | `uuid_generate_v4()` | 공연장 고유 식별자 |
 | `official_name` | `VARCHAR` | `NOT NULL` | - | 공연장 공식 이름 |
+| `english_name` | `VARCHAR` | `NULL` (`000039`) | - | 영문 이름 (선택, 영문 자동완성 검색용) |
+| `normalized_english_name` | `TEXT` | `GENERATED ALWAYS ... STORED` (`000039`) | - | `english_name`을 NFKC·소문자·공백 제거한 값 (`normalized_name`과 같은 규칙, 검색 전용) |
 | `address` | `VARCHAR` | `NOT NULL` | - | 공연장 주소 |
 | `latitude` | `DOUBLE PRECISION` | `NOT NULL` | - | 위도 (`-90` ~ `90`) |
 | `longitude` | `DOUBLE PRECISION` | `NOT NULL` | - | 경도 (`-180` ~ `180`) |
@@ -238,6 +241,7 @@ erDiagram
 - `idx_venues_location`: `ON venues (latitude, longitude)`
 - `idx_venues_lower_name_pattern`: `ON venues (LOWER(official_name) varchar_pattern_ops)`
 - `idx_venues_pending_credit_lifecycle` (`000021`): `ON venues (high_credit_since, low_credit_since) WHERE status = 'PENDING'`
+- `idx_venues_normalized_english_name_trgm` (`000039`): `ON venues USING gin (normalized_english_name gin_trgm_ops) WHERE status != 'REJECTED'`
 
 #### 5) `events` — 이벤트(공연/행사) 정보
 > `000015`에서 미사용 `poster_image_url` 컬럼이 제거되었으며, `000021`에서 지속 시간 기반 신용 점수 컬럼이, `000026`에서 UO(울트라 오렌지) 효과 컬럼이, `000027`에서 `event_type`(단일/기간 이벤트) 컬럼이, `000034`에서 `category`(이벤트 카테고리) 컬럼이 추가되었습니다.

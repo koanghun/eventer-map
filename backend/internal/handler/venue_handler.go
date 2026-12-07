@@ -52,6 +52,7 @@ func mapRepositoryVenue(v *repository.Venue) Venue {
 	return Venue{
 		Id:              &id,
 		OfficialName:    &name,
+		EnglishName:     nullableNonEmptyStringPtr(v.EnglishName),
 		Address:         &addr,
 		Latitude:        &lat,
 		Longitude:       &lng,
@@ -93,6 +94,7 @@ func (s *Server) PostVenues(w http.ResponseWriter, r *http.Request) {
 
 	input := service.CreateVenueInput{
 		OfficialName: officialName,
+		EnglishName:  req.EnglishName,
 		Latitude:     req.Latitude,
 		Longitude:    req.Longitude,
 		AuthorID:     myID,
@@ -150,10 +152,12 @@ func (s *Server) GetVenuesSearch(w http.ResponseWriter, r *http.Request, params 
 
 	summaries := make([]VenueSummary, 0, len(rows))
 	for _, row := range rows {
-		summaries = append(summaries, mapVenueSummary(
+		summary := mapVenueSummary(
 			row.ID, row.OfficialName, row.Address, row.Latitude, row.Longitude,
 			row.RatingSum, row.RatingCount, row.Status,
-		))
+		)
+		summary.EnglishName = nullableNonEmptyStringPtr(row.EnglishName)
+		summaries = append(summaries, summary)
 	}
 
 	RespondJSON(w, http.StatusOK, summaries)
@@ -249,6 +253,7 @@ func (s *Server) PutVenuesVenueId(w http.ResponseWriter, r *http.Request, venueI
 	}
 	input := service.CreateVenueInput{
 		OfficialName: strings.TrimSpace(req.OfficialName),
+		EnglishName:  req.EnglishName,
 		Latitude:     req.Latitude,
 		Longitude:    req.Longitude,
 		AuthorID:     myID,

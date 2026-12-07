@@ -14,6 +14,11 @@ export interface Venue {
   capacity?: number;
   creditCount?: number;
   creditScore?: number;
+  /**
+   * 영문 이름 (검색용, 선택)
+   * @nullable
+   */
+  englishName?: string | null;
   /** @nullable */
   highCreditSince?: string | null;
   id?: string;

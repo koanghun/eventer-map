@@ -93,7 +93,7 @@ export const usePostVenues = <TError = void | VenueConflictError,
       return useMutation(mutationOptions);
     }
     /**
- * 검색어와 공연장 이름을 NFKC(전각/반각)·대소문자·공백 정규화한 뒤 전방 일치 및 부분 일치하는 공연장 요약 목록을 가볍게 조회합니다.
+ * 검색어와 공연장 공식 이름·영문 이름을 NFKC(전각/반각)·대소문자·공백 정규화한 뒤 전방 일치 및 부분 일치하는 공연장 요약 목록을 가볍게 조회합니다.
  * @summary 공연장 자동완성 검색
  */
 export const getVenuesSearch = (
