@@ -10,7 +10,7 @@ import {
 } from './googleCalendar';
 
 const EVENT_ID = '3F2504E0-4F89-11D3-9A0C-0305E82C3301';
-const DETAILS = { location: 'Zepp, Tokyo', url: 'https://example.com/e/1' };
+const DETAILS = { venueName: 'Zepp Haneda', address: 'Tokyo, Ota, Haneda Airport 1-1-4', url: 'https://example.com/e/1' };
 
 describe('toCalendarEventId', () => {
     it('produces a base32hex id that is stable per event', () => {
@@ -34,8 +34,8 @@ describe('buildCalendarEventBody', () => {
         );
         expect(body).toMatchObject({
             summary: 'Live',
-            location: 'Zepp, Tokyo',
-            description: DETAILS.url,
+            location: DETAILS.address,
+            description: `Zepp Haneda\n${DETAILS.url}`,
             start: { dateTime: '2026-12-24T18:00:00+09:00' },
             end: { dateTime: '2026-12-24T21:00:00+09:00' },
         });
@@ -72,6 +72,14 @@ describe('buildCalendarEventBody', () => {
         expect(body?.start).toEqual({ date: '2026-12-01' });
         expect(body?.end).toEqual({ date: '2026-12-11' });
         expect(body).not.toHaveProperty('location');
+    });
+
+    it('falls back to the venue name when the address is missing', () => {
+        const body = buildCalendarEventBody(
+            { id: EVENT_ID, date: '2026-12-24' },
+            { venueName: 'Zepp Haneda', url: DETAILS.url }
+        );
+        expect(body).toMatchObject({ location: 'Zepp Haneda', description: DETAILS.url });
     });
 
     it('returns null without a date', () => {

@@ -107,7 +107,7 @@ export function useGoogleCalendarSync() {
     /** `saved` resolves to whether the attendance change was saved; the calendar follows only on success. */
     const addEvent = (
         event: CalendarEventSource,
-        details: { location?: string; url: string },
+        details: { venueName?: string; address?: string; url: string },
         saved: Promise<boolean> = Promise.resolve(true)
     ) => {
         const body = buildCalendarEventBody(event, details);
