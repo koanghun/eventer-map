@@ -69,10 +69,14 @@ export default function RecapShareActions({ recap, avatarInitial }: RecapShareAc
         const topRegion = recap.topRegions[0];
         const text = buildRecapShareText({
             title: t('recap.title', { year: recap.year }),
-            statsLine: t('recap.gif.stats', counts),
-            topVenue: recap.topVenues[0]?.name,
-            topRegion: topRegion ? prefectureName(topRegion.prefectureCode, i18n.language) : undefined,
-            topArtist: recap.topArtists[0]?.name,
+            events: t('recap.share.events', { count: recap.eventCount }),
+            venues: { label: t('recap.share.venues', { count: recap.venueCount }), top: recap.topVenues[0]?.name },
+            regions: {
+                label: t('recap.share.regions', { count: recap.regionCount }),
+                top: topRegion ? prefectureName(topRegion.prefectureCode, i18n.language) : undefined,
+            },
+            artists: { label: t('recap.share.artists', { count: recap.artistCount }), top: recap.topArtists[0]?.name },
+            topLabel: t('recap.share.top'),
         });
         window.open(buildXPostIntentUrl(text, getShareOrigin()), '_blank', 'noopener,noreferrer');
         toast.info(t('recap.gif.attachHint'));

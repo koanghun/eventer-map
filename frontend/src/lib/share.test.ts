@@ -1,4 +1,5 @@
 import { buildEventShareText, buildEventShareUrl, buildRecapShareText, buildXPostIntentUrl, toHashtag } from './share';
+import i18n, { SUPPORTED_LANGUAGES } from '../i18n/config';
 
 describe('buildEventShareUrl', () => {
     it('points to the /e/ share preview path', () => {
@@ -37,21 +38,57 @@ describe('buildEventShareText', () => {
 });
 
 describe('buildRecapShareText', () => {
-    it('lists the stats and each top entry, tagging the top artist', () => {
+    it('puts each stat on its own line with the top entry, tagging the top artist', () => {
         expect(
             buildRecapShareText({
                 title: '2026年 リキャップ',
-                statsLine: 'イベント 12 · 会場 8 · 地域 3 · 出演者 20',
-                topVenue: '東京ビッグサイト',
-                topRegion: '東京都',
-                topArtist: '三木 眞一郎',
+                events: '参加したイベント 12件',
+                venues: { label: '行った会場 8か所', top: '東京ビッグサイト' },
+                regions: { label: '訪れた地域 3か所', top: '東京都' },
+                artists: { label: '会った出演者 20人', top: '三木 眞一郎' },
+                topLabel: '最多',
             })
-        ).toBe('2026年 リキャップ\nイベント 12 · 会場 8 · 地域 3 · 出演者 20\n🏟️ 東京ビッグサイト\n📍 東京都\n🎤 #三木眞一郎\n\n#EventerMap');
+        ).toBe(
+            '2026年 リキャップ\n🎫 参加したイベント 12件\n🏟️ 行った会場 8か所 · 最多 東京ビッグサイト\n📍 訪れた地域 3か所 · 最多 東京都\n🎤 会った出演者 20人 · 最多 #三木眞一郎\n\n#EventerMap'
+        );
     });
 
-    it('skips missing top entries and truncates long names', () => {
-        const text = buildRecapShareText({ title: 'T', statsLine: 'S', topVenue: 'あ'.repeat(40), topArtist: '123' });
-        expect(text).toBe(`T\nS\n🏟️ ${'あ'.repeat(23)}…\n🎤 123\n\n#EventerMap`);
+    it('omits missing top entries and truncates long names', () => {
+        const text = buildRecapShareText({
+            title: 'T',
+            events: 'E',
+            venues: { label: 'V', top: 'あ'.repeat(40) },
+            regions: { label: 'R' },
+            artists: { label: 'A', top: '123' },
+            topLabel: 'top:',
+        });
+        expect(text).toBe(`T\n🎫 E\n🏟️ V · top: ${'あ'.repeat(15)}…\n📍 R\n🎤 A · top: 123\n\n#EventerMap`);
+    });
+
+    // X weighted length: these ranges count 1, everything else (CJK, emoji) 2; the attached URL counts 23 plus a space.
+    const xWeight = (text: string) =>
+        [...text].reduce((sum, ch) => {
+            const cp = ch.codePointAt(0) ?? 0;
+            const light =
+                cp <= 0x10ff ||
+                (cp >= 0x2000 && cp <= 0x200d) ||
+                (cp >= 0x2010 && cp <= 0x201f) ||
+                (cp >= 0x2032 && cp <= 0x2037);
+            return sum + (light ? 1 : 2);
+        }, 0);
+
+    it.each(SUPPORTED_LANGUAGES)('stays within the X 280 limit with long names (%s)', (lng) => {
+        const t = i18n.getFixedT(lng);
+        const longName = '鬱'.repeat(40);
+        const text = buildRecapShareText({
+            title: t('recap.title', { year: 2026 }),
+            events: t('recap.share.events', { count: 9999 }),
+            venues: { label: t('recap.share.venues', { count: 9999 }), top: longName },
+            regions: { label: t('recap.share.regions', { count: 47 }), top: longName },
+            artists: { label: t('recap.share.artists', { count: 9999 }), top: longName },
+            topLabel: t('recap.share.top'),
+        });
+        expect(xWeight(text) + 1 + 23).toBeLessThanOrEqual(280);
     });
 });
 

@@ -794,6 +794,13 @@
             "attachHint": "GIF已保存。请在X的发帖页面中添加附件。",
             "previewAlt": "年度回顾GIF预览",
             "stats": "活动 {{events}} · 场馆 {{venues}} · 地区 {{regions}} · 演出者 {{artists}}"
+        },
+        "share": {
+            "events": "参加的活动 {{count}}场",
+            "venues": "去过的场馆 {{count}}个",
+            "regions": "去过的地区 {{count}}个",
+            "artists": "见过的演出者 {{count}}位",
+            "top": "最多"
         }
     }
 }

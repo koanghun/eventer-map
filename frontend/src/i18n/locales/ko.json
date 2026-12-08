@@ -794,6 +794,13 @@
             "attachHint": "GIF를 저장했습니다. X 작성 화면에서 첨부해 주세요.",
             "previewAlt": "리캡 GIF 미리보기",
             "stats": "이벤트 {{events}} · 공연장 {{venues}} · 지역 {{regions}} · 출연자 {{artists}}"
+        },
+        "share": {
+            "events": "참가한 이벤트 {{count}}개",
+            "venues": "가본 공연장 {{count}}곳",
+            "regions": "다녀온 지역 {{count}}곳",
+            "artists": "만난 출연자 {{count}}명",
+            "top": "최다"
         }
     }
 }

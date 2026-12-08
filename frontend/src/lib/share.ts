@@ -2,8 +2,8 @@ const X_POST_INTENT_URL = 'https://x.com/intent/post';
 const MAX_TITLE_LENGTH = 80;
 const MAX_SHARED_ARTISTS = 3;
 const SITE_HASHTAG = '#EventerMap';
-// X는 CJK 문자를 2자로 세므로(280자 제한) 리캡 1위 이름은 이 길이로 자른다.
-const MAX_RECAP_NAME_LENGTH = 24;
+// X는 CJK 문자를 2자로 세므로(280자 제한) 1위 이름 3개가 모두 길어도 넘지 않도록 이 길이로 자른다.
+const MAX_RECAP_NAME_LENGTH = 16;
 
 function truncate(text: string, max: number): string {
     return text.length > max ? `${text.slice(0, max - 1)}…` : text;
@@ -52,28 +52,36 @@ export function buildEventShareText({
         .join('\n');
 }
 
-interface RecapShareTextParts {
-    title: string;
-    statsLine: string;
-    topVenue?: string;
-    topRegion?: string;
-    topArtist?: string;
+interface RecapShareStat {
+    /** 번역된 통계 문구 (예: 「가본 공연장 8곳」) */
+    label: string;
+    top?: string;
 }
 
-/** 리캡 공유 문구: 제목, 통계 4개, 공연장·지역·출연자 1위. 나머지 정보는 첨부 GIF가 보여준다. */
-export function buildRecapShareText({ title, statsLine, topVenue, topRegion, topArtist }: RecapShareTextParts): string {
-    const artist = topArtist ? toHashtag(topArtist) ?? topArtist : undefined;
+interface RecapShareTextParts {
+    title: string;
+    events: string;
+    venues: RecapShareStat;
+    regions: RecapShareStat;
+    artists: RecapShareStat;
+    /** 1위 앞에 붙는 라벨 (예: 「최다」) */
+    topLabel: string;
+}
+
+/** 리캡 공유 문구: 제목과 항목별 통계 한 줄씩, 1위는 같은 줄 끝에 붙인다. 나머지 정보는 첨부 GIF가 보여준다. */
+export function buildRecapShareText({ title, events, venues, regions, artists, topLabel }: RecapShareTextParts): string {
+    const statLine = (emoji: string, { label, top }: RecapShareStat) =>
+        top ? `${emoji} ${label} · ${topLabel} ${truncate(top, MAX_RECAP_NAME_LENGTH)}` : `${emoji} ${label}`;
+    const artistTop = artists.top ? toHashtag(artists.top) ?? artists.top : undefined;
     return [
         title,
-        statsLine,
-        topVenue ? `🏟️ ${truncate(topVenue, MAX_RECAP_NAME_LENGTH)}` : null,
-        topRegion ? `📍 ${topRegion}` : null,
-        artist ? `🎤 ${truncate(artist, MAX_RECAP_NAME_LENGTH)}` : null,
+        `🎫 ${events}`,
+        statLine('🏟️', venues),
+        statLine('📍', regions),
+        statLine('🎤', { ...artists, top: artistTop }),
         '',
         SITE_HASHTAG,
-    ]
-        .filter((line): line is string => line !== null)
-        .join('\n');
+    ].join('\n');
 }
 
 /** X 해시태그는 문자·숫자·`_`만 인식하므로 공백·기호를 제거한다. 숫자만 남으면 태그가 되지 않아 제외한다. */
