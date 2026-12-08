@@ -179,7 +179,7 @@ func (s *VenueService) CreateVenue(ctx context.Context, input CreateVenueInput) 
 			return err
 		}
 		venue = created
-		return awardPoints(ctx, q, input.AuthorID, PointCreateVenue, created.ID)
+		return awardPoints(ctx, q, input.AuthorID, PointCreateVenue)
 	})
 	if err != nil {
 		return nil, err
@@ -272,10 +272,15 @@ func (s *VenueService) DeleteVenue(ctx context.Context, venueID, userID uuid.UUI
 		return ErrEntityInUse
 	}
 	return s.repo.InTx(ctx, func(q repository.Querier) error {
-		if err := q.DeleteVenue(ctx, venueID); err != nil {
+		deleted, err := q.DeleteVenue(ctx, venueID)
+		if err != nil {
 			return err
 		}
-		return revokeTargetPoints(ctx, q, PointCreateVenue, venueID)
+		// 승인된 공연장은 관리자가 삭제해도 작성 포인트를 회수하지 않습니다.
+		if deleted.Status != "PENDING" {
+			return nil
+		}
+		return revokeAuthorPoints(ctx, q, PointCreateVenue, deleted.AuthorID)
 	})
 }
 

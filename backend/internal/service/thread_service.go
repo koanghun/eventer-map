@@ -249,7 +249,7 @@ func (s *ThreadService) CreateThread(ctx context.Context, eventID, authorID uuid
 		if err != nil {
 			return err
 		}
-		return awardPoints(ctx, q, authorID, PointCreateThread, created.ID)
+		return awardPoints(ctx, q, authorID, PointCreateThread)
 	}); err != nil {
 		return nil, err
 	}
@@ -296,7 +296,7 @@ func (s *ThreadService) DeleteThread(ctx context.Context, threadID, userID uuid.
 		if affected == 0 {
 			return ErrThreadNotFound
 		}
-		return revokeTargetPoints(ctx, q, PointCreateThread, threadID)
+		return revokeAuthorPoints(ctx, q, PointCreateThread, thread.AuthorID)
 	})
 }
 
@@ -356,9 +356,9 @@ func (s *ThreadService) SetRecommendation(ctx context.Context, threadID, userID 
 			return err
 		}
 		if recommend {
-			return awardPoints(ctx, q, userID, PointRecommendThread, threadID)
+			return awardPoints(ctx, q, userID, PointRecommendThread)
 		}
-		return revokeUserPoints(ctx, q, userID, PointRecommendThread, threadID)
+		return revokePoints(ctx, q, PointRecommendThread, userID)
 	})
 	if err != nil {
 		return 0, err

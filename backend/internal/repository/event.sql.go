@@ -96,6 +96,28 @@ func (q *Queries) ApproveEvent(ctx context.Context, id uuid.UUID) (Event, error)
 	return i, err
 }
 
+const attendEvent = `-- name: AttendEvent :execrows
+INSERT INTO event_user_actions (user_id, event_id, status)
+VALUES ($1, $2, 2)
+ON CONFLICT (user_id, event_id)
+DO UPDATE SET status = EXCLUDED.status
+WHERE event_user_actions.status <> EXCLUDED.status
+`
+
+type AttendEventParams struct {
+	UserID  uuid.UUID
+	EventID uuid.UUID
+}
+
+// 참가(status=2)로 바꿉니다. 새로 참가 상태가 된 경우에만 1을 반환합니다(포인트 지급 기준).
+func (q *Queries) AttendEvent(ctx context.Context, arg AttendEventParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, attendEvent, arg.UserID, arg.EventID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
 const clearArtistsFromEvent = `-- name: ClearArtistsFromEvent :exec
 DELETE FROM event_artists
 WHERE event_id = $1
@@ -177,14 +199,22 @@ func (q *Queries) CreateEvent(ctx context.Context, arg CreateEventParams) (Event
 	return i, err
 }
 
-const deleteEvent = `-- name: DeleteEvent :exec
+const deleteEvent = `-- name: DeleteEvent :one
 DELETE FROM events
 WHERE id = $1
+RETURNING status, author_id
 `
 
-func (q *Queries) DeleteEvent(ctx context.Context, id uuid.UUID) error {
-	_, err := q.db.ExecContext(ctx, deleteEvent, id)
-	return err
+type DeleteEventRow struct {
+	Status   string
+	AuthorID uuid.NullUUID
+}
+
+func (q *Queries) DeleteEvent(ctx context.Context, id uuid.UUID) (DeleteEventRow, error) {
+	row := q.db.QueryRowContext(ctx, deleteEvent, id)
+	var i DeleteEventRow
+	err := row.Scan(&i.Status, &i.AuthorID)
+	return i, err
 }
 
 const deleteUserEventAction = `-- name: DeleteUserEventAction :exec
@@ -202,9 +232,10 @@ func (q *Queries) DeleteUserEventAction(ctx context.Context, arg DeleteUserEvent
 	return err
 }
 
-const deleteUserEventRating = `-- name: DeleteUserEventRating :exec
+const deleteUserEventRating = `-- name: DeleteUserEventRating :one
 DELETE FROM user_event_ratings
 WHERE user_id = $1 AND event_id = $2
+RETURNING score
 `
 
 type DeleteUserEventRatingParams struct {
@@ -212,9 +243,11 @@ type DeleteUserEventRatingParams struct {
 	EventID uuid.UUID
 }
 
-func (q *Queries) DeleteUserEventRating(ctx context.Context, arg DeleteUserEventRatingParams) error {
-	_, err := q.db.ExecContext(ctx, deleteUserEventRating, arg.UserID, arg.EventID)
-	return err
+func (q *Queries) DeleteUserEventRating(ctx context.Context, arg DeleteUserEventRatingParams) (int32, error) {
+	row := q.db.QueryRowContext(ctx, deleteUserEventRating, arg.UserID, arg.EventID)
+	var score int32
+	err := row.Scan(&score)
+	return score, err
 }
 
 const getArtistsForEvent = `-- name: GetArtistsForEvent :many
@@ -431,6 +464,26 @@ func (q *Queries) GetUserRatingForEvent(ctx context.Context, arg GetUserRatingFo
 	var i UserEventRating
 	err := row.Scan(&i.UserID, &i.EventID, &i.Score)
 	return i, err
+}
+
+const leaveEventAttendance = `-- name: LeaveEventAttendance :execrows
+UPDATE event_user_actions
+SET status = 1
+WHERE user_id = $1 AND event_id = $2 AND status = 2
+`
+
+type LeaveEventAttendanceParams struct {
+	UserID  uuid.UUID
+	EventID uuid.UUID
+}
+
+// 참가(status=2) 중이면 관심(status=1)으로 내립니다. 참가 중이었던 경우에만 1을 반환합니다(포인트 회수 기준).
+func (q *Queries) LeaveEventAttendance(ctx context.Context, arg LeaveEventAttendanceParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, leaveEventAttendance, arg.UserID, arg.EventID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
 }
 
 const listEvents = `-- name: ListEvents :many
@@ -1469,10 +1522,27 @@ func (q *Queries) ListUserEventActions(ctx context.Context, userID uuid.UUID) ([
 	return items, nil
 }
 
-const rateEvent = `-- name: RateEvent :exec
+const lockUserEventAction = `-- name: LockUserEventAction :exec
+SELECT pg_advisory_xact_lock(hashtext('event_action:' || $1::uuid::text || ':' || $2::uuid::text))
+`
+
+type LockUserEventActionParams struct {
+	UserID  uuid.UUID
+	EventID uuid.UUID
+}
+
+// 같은 (유저, 이벤트)의 참가·평가 변경을 트랜잭션 끝까지 직렬화합니다.
+// 상태 판정과 덮어쓰기 사이에 다른 요청이 끼어들어 포인트가 이중 지급되는 것을 막습니다.
+func (q *Queries) LockUserEventAction(ctx context.Context, arg LockUserEventActionParams) error {
+	_, err := q.db.ExecContext(ctx, lockUserEventAction, arg.UserID, arg.EventID)
+	return err
+}
+
+const rateEvent = `-- name: RateEvent :one
 INSERT INTO user_event_ratings (user_id, event_id, score)
 VALUES ($1, $2, $3)
 ON CONFLICT (user_id, event_id) DO UPDATE SET score = EXCLUDED.score
+RETURNING (xmax = 0)::boolean AS inserted
 `
 
 type RateEventParams struct {
@@ -1481,9 +1551,12 @@ type RateEventParams struct {
 	Score   int32
 }
 
-func (q *Queries) RateEvent(ctx context.Context, arg RateEventParams) error {
-	_, err := q.db.ExecContext(ctx, rateEvent, arg.UserID, arg.EventID, arg.Score)
-	return err
+// 새로 평가한 경우 inserted = true (기존 평가 수정이면 false).
+func (q *Queries) RateEvent(ctx context.Context, arg RateEventParams) (bool, error) {
+	row := q.db.QueryRowContext(ctx, rateEvent, arg.UserID, arg.EventID, arg.Score)
+	var inserted bool
+	err := row.Scan(&inserted)
+	return inserted, err
 }
 
 const recalculateArtistRatingFromEvents = `-- name: RecalculateArtistRatingFromEvents :exec

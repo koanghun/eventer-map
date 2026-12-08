@@ -93,9 +93,10 @@ SET status = 'APPROVED', high_credit_since = NULL, low_credit_since = NULL, upda
 WHERE id = $1
 RETURNING *;
 
--- name: DeleteVenue :exec
+-- name: DeleteVenue :one
 DELETE FROM venues
-WHERE id = $1;
+WHERE id = $1
+RETURNING status, author_id;
 
 -- name: ListNearbyVenues :many
 -- Haversine distance; the latitude band prefilter keeps the scan cheap without an extension.

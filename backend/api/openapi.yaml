@@ -1067,6 +1067,8 @@ paths:
           description: 권한 없음 (작성자 본인 또는 밴 당한 유저)
         "404":
           description: 아티스트를 찾을 수 없음
+        "409":
+          description: 승인 전(PENDING) 데이터가 아니라 투표를 받지 않음
   /artists/{artistId}/profile-image-requests:
     post:
       tags:
@@ -1445,6 +1447,8 @@ paths:
           description: 권한 없음 (작성자 본인 또는 밴 당한 유저)
         "404":
           description: 공연장을 찾을 수 없음
+        "409":
+          description: 승인 전(PENDING) 데이터가 아니라 투표를 받지 않음
 
   /events:
     get:
@@ -1724,6 +1728,8 @@ paths:
           description: 권한 없음 (작성자 본인 또는 밴 당한 유저)
         "404":
           description: 이벤트를 찾을 수 없음
+        "409":
+          description: 승인 전(PENDING) 데이터가 아니라 투표를 받지 않음
   /events/{eventId}/attendees:
     get:
       tags:

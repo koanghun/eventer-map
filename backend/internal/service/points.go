@@ -8,7 +8,14 @@ import (
 	"github.com/google/uuid"
 )
 
-// PointAction 은 포인트 지급 원장(user_point_ledger)의 action 값입니다.
+// PointAction 은 포인트를 지급하는 유저 액션입니다. 별도 원장 없이 원본 행으로 지급 여부를 판정합니다.
+//   - 작성(CREATE_*): 생성 시 지급. PENDING 상태에서 삭제(본인·관리자·투표)되거나, 스레드가 삭제되거나,
+//     수정 리퀘스트가 거부(신뢰 투표 하한·작성자/관리자 삭제)되면 행의 author_id에서 회수합니다.
+//     승인된 콘텐츠 삭제, 수정 리퀘스트 반영·만료·적용 불가는 회수하지 않습니다.
+//   - 참가·평가·투표·추천: 원본 행이 새로 생기면 지급, 사용자가 취소해 행이 사라지면 회수합니다.
+//     대상 삭제로 CASCADE 삭제될 때는 회수하지 않습니다.
+//
+// 회수량은 회수 시점의 pointRewards 이므로, 지급량을 바꾸면 이미 지급된 분과 회수량이 달라집니다.
 type PointAction string
 
 const (
@@ -38,39 +45,35 @@ var pointRewards = map[PointAction]int32{
 	PointRecommendThread:           1,
 }
 
-// awardPoints 는 (user, action, target)당 한 번만 포인트를 지급합니다.
-func awardPoints(ctx context.Context, q repository.Querier, userID uuid.UUID, action PointAction, targetID uuid.UUID) error {
-	amount := pointRewards[action]
-	_, err := q.AwardUserPoints(ctx, repository.AwardUserPointsParams{
-		UserID:     userID,
-		Action:     string(action),
-		TargetID:   targetID,
-		ExpDelta:   amount,
-		TokenDelta: amount,
+// awardPoints 는 액션 1회분의 포인트를 지급합니다. 원본 행이 새로 생긴 경우에만 호출합니다.
+func awardPoints(ctx context.Context, q repository.Querier, userID uuid.UUID, action PointAction) error {
+	return q.AwardUserPoints(ctx, repository.AwardUserPointsParams{
+		Amount: pointRewards[action],
+		UserID: userID,
 	})
-	return err
 }
 
-// revokeUserPoints 는 특정 유저가 대상에 대해 받은 포인트를 회수합니다 (액션 취소).
-func revokeUserPoints(ctx context.Context, q repository.Querier, userID uuid.UUID, action PointAction, targetID uuid.UUID) error {
-	_, err := q.RevokeUserPoints(ctx, repository.RevokeUserPointsParams{
-		Action:    string(action),
-		TargetIds: []uuid.UUID{targetID},
-		UserID:    uuid.NullUUID{UUID: userID, Valid: true},
-	})
-	return err
-}
-
-// revokeTargetPoints 는 대상(콘텐츠) 삭제 시 해당 대상으로 지급된 포인트를 모두 회수합니다.
-func revokeTargetPoints(ctx context.Context, q repository.Querier, action PointAction, targetIDs ...uuid.UUID) error {
-	if len(targetIDs) == 0 {
+// revokePoints 는 userIDs 항목마다 액션 1회분의 포인트를 회수합니다. 원본 행이 실제로 사라진 경우에만 호출합니다.
+func revokePoints(ctx context.Context, q repository.Querier, action PointAction, userIDs ...uuid.UUID) error {
+	if len(userIDs) == 0 {
 		return nil
 	}
-	_, err := q.RevokeUserPoints(ctx, repository.RevokeUserPointsParams{
-		Action:    string(action),
-		TargetIds: targetIDs,
+	return q.RevokeUserPoints(ctx, repository.RevokeUserPointsParams{
+		UserIds: userIDs,
+		Amount:  pointRewards[action],
 	})
-	return err
+}
+
+// revokeAuthorPoints 는 삭제된 작성 콘텐츠의 작성자들에게서 작성 포인트를 회수합니다.
+// 탈퇴로 author_id가 NULL이 된 콘텐츠는 건너뜁니다.
+func revokeAuthorPoints(ctx context.Context, q repository.Querier, action PointAction, authorIDs ...uuid.NullUUID) error {
+	ids := make([]uuid.UUID, 0, len(authorIDs))
+	for _, a := range authorIDs {
+		if a.Valid {
+			ids = append(ids, a.UUID)
+		}
+	}
+	return revokePoints(ctx, q, action, ids...)
 }
 
 // LevelExperienceStep 기준으로 레벨 L 도달에 필요한 누적 경험치는 Step·L·(L−1) 입니다.

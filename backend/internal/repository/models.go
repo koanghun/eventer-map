@@ -181,15 +181,6 @@ type UserFollow struct {
 	CreatedAt  time.Time
 }
 
-type UserPointLedger struct {
-	UserID     uuid.UUID
-	Action     string
-	TargetID   uuid.UUID
-	ExpDelta   int32
-	TokenDelta int32
-	CreatedAt  time.Time
-}
-
 type Venue struct {
 	ID                    uuid.UUID
 	OfficialName          string

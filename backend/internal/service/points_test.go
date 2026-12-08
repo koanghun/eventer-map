@@ -4,6 +4,8 @@ import (
 	"context"
 	"database/sql"
 	"database/sql/driver"
+	"errors"
+	"fmt"
 	"math"
 	"strings"
 	"testing"
@@ -48,10 +50,21 @@ func TestEveryPointActionHasReward(t *testing.T) {
 }
 
 type pointCall struct {
-	op     string // award | revoke
-	action string
-	userID driver.Value
+	op     string       // award | revoke
+	users  driver.Value // award: user id; revoke: postgres uuid array literal
 	amount driver.Value
+}
+
+func awardCall(action PointAction, userID uuid.UUID) pointCall {
+	return pointCall{op: "award", users: userID.String(), amount: int64(pointRewards[action])}
+}
+
+func revokeCall(action PointAction, userIDs ...uuid.UUID) pointCall {
+	ids := make([]string, len(userIDs))
+	for i, id := range userIDs {
+		ids[i] = `"` + id.String() + `"`
+	}
+	return pointCall{op: "revoke", users: "{" + strings.Join(ids, ",") + "}", amount: int64(pointRewards[action])}
 }
 
 // pointRecorder captures AwardUserPoints / RevokeUserPoints executions issued through the stub DB.
@@ -59,9 +72,9 @@ func pointRecorder(calls *[]pointCall) func(string, []driver.NamedValue) {
 	return func(query string, args []driver.NamedValue) {
 		switch {
 		case strings.Contains(query, "name: AwardUserPoints"):
-			*calls = append(*calls, pointCall{op: "award", userID: args[0].Value, action: args[1].Value.(string), amount: args[3].Value})
+			*calls = append(*calls, pointCall{op: "award", amount: args[0].Value, users: args[1].Value})
 		case strings.Contains(query, "name: RevokeUserPoints"):
-			*calls = append(*calls, pointCall{op: "revoke", action: args[0].Value.(string), userID: args[2].Value})
+			*calls = append(*calls, pointCall{op: "revoke", amount: args[0].Value, users: args[1].Value})
 		}
 	}
 }
@@ -83,12 +96,8 @@ func expectSinglePointCall(t *testing.T, calls []pointCall, want pointCall) {
 	if len(calls) != 1 {
 		t.Fatalf("expected exactly one point call, got %+v", calls)
 	}
-	got := calls[0]
-	if got.op != want.op || got.action != want.action || got.userID != want.userID {
-		t.Fatalf("point call = %+v, want %+v", got, want)
-	}
-	if want.amount != nil && got.amount != want.amount {
-		t.Fatalf("point amount = %v, want %v", got.amount, want.amount)
+	if calls[0] != want {
+		t.Fatalf("point call = %+v, want %+v", calls[0], want)
 	}
 }
 
@@ -116,7 +125,7 @@ func TestThreadRecommendationPoints(t *testing.T) {
 		if _, err := svc.SetRecommendation(context.Background(), threadID, userID, true); err != nil {
 			t.Fatalf("SetRecommendation: %v", err)
 		}
-		expectSinglePointCall(t, calls, pointCall{op: "award", action: string(PointRecommendThread), userID: userID.String(), amount: int64(pointRewards[PointRecommendThread])})
+		expectSinglePointCall(t, calls, awardCall(PointRecommendThread, userID))
 		if state.committed != 1 {
 			t.Fatalf("expected one committed tx, got %+v", state)
 		}
@@ -130,7 +139,7 @@ func TestThreadRecommendationPoints(t *testing.T) {
 		if _, err := svc.SetRecommendation(context.Background(), threadID, userID, false); err != nil {
 			t.Fatalf("SetRecommendation: %v", err)
 		}
-		expectSinglePointCall(t, calls, pointCall{op: "revoke", action: string(PointRecommendThread), userID: userID.String()})
+		expectSinglePointCall(t, calls, revokeCall(PointRecommendThread, userID))
 	})
 
 	t.Run("banned user cannot recommend and earns nothing", func(t *testing.T) {
@@ -166,8 +175,7 @@ func TestDeleteThreadRevokesAuthorPoints(t *testing.T) {
 	if err := svc.DeleteThread(context.Background(), threadID, authorID); err != nil {
 		t.Fatalf("DeleteThread: %v", err)
 	}
-	// Revocation is by target (user_id NULL) so it applies regardless of who deletes.
-	expectSinglePointCall(t, calls, pointCall{op: "revoke", action: string(PointCreateThread), userID: nil})
+	expectSinglePointCall(t, calls, revokeCall(PointCreateThread, authorID))
 }
 
 func TestPutEventActionAttendPoints(t *testing.T) {
@@ -178,9 +186,9 @@ func TestPutEventActionAttendPoints(t *testing.T) {
 		status int32
 		want   pointCall
 	}{
-		{"attending awards ATTEND_EVENT", 2, pointCall{op: "award", action: string(PointAttendEvent), userID: userID.String(), amount: int64(pointRewards[PointAttendEvent])}},
-		{"clearing attendance revokes ATTEND_EVENT", 0, pointCall{op: "revoke", action: string(PointAttendEvent), userID: userID.String()}},
-		{"switching to interested revokes ATTEND_EVENT", 1, pointCall{op: "revoke", action: string(PointAttendEvent), userID: userID.String()}},
+		{"attending awards ATTEND_EVENT", 2, awardCall(PointAttendEvent, userID)},
+		{"clearing attendance revokes ATTEND_EVENT", 0, revokeCall(PointAttendEvent, userID)},
+		{"switching to interested revokes ATTEND_EVENT", 1, revokeCall(PointAttendEvent, userID)},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -193,6 +201,276 @@ func TestPutEventActionAttendPoints(t *testing.T) {
 				t.Fatalf("PutEventAction: %v", err)
 			}
 			expectSinglePointCall(t, calls, c.want)
+		})
+	}
+}
+
+func TestPutEventActionAlreadyAttendingAwardsNothing(t *testing.T) {
+	var calls []pointCall
+	db := sql.OpenDB(&stubConnector{
+		execFn: pointRecorder(&calls),
+		rowsAffectedFn: func(query string) int64 {
+			if strings.Contains(query, "name: AttendEvent") {
+				return 0 // already attending: no state change
+			}
+			return 1
+		},
+	})
+	svc := NewEventService(store.New(db))
+
+	if err := svc.PutEventAction(context.Background(), uuid.New(), uuid.New(), 2); err != nil {
+		t.Fatalf("PutEventAction: %v", err)
+	}
+	if len(calls) != 0 {
+		t.Fatalf("re-attending must not award points again, got %+v", calls)
+	}
+}
+
+func artistCreditStubRows(id uuid.UUID, status string) driver.Rows {
+	return &stubRows{
+		cols: []string{"id", "status", "credit_score", "credit_count", "high_credit_since", "low_credit_since"},
+		data: [][]driver.Value{{id.String(), status, int64(1), int64(1), nil, nil}},
+	}
+}
+
+func TestArtistCreditVotePoints(t *testing.T) {
+	voterID, authorID, artistID := uuid.New(), uuid.New(), uuid.New()
+
+	cases := []struct {
+		name           string
+		artistStatus   string
+		afterRecalc    string
+		score          int32
+		inserted       bool
+		deletedRows    int64
+		wantErr        error
+		want           []pointCall
+		wantRolledBack bool
+	}{
+		{name: "new vote on a pending artist awards VOTE_CREDIT", artistStatus: "PENDING", afterRecalc: "PENDING", score: 1, inserted: true, want: []pointCall{awardCall(PointVoteCredit, voterID)}},
+		{name: "changing an existing vote awards nothing", artistStatus: "PENDING", afterRecalc: "PENDING", score: -1, inserted: false},
+		{name: "cancelling a vote revokes VOTE_CREDIT", artistStatus: "PENDING", afterRecalc: "PENDING", score: 0, deletedRows: 1, want: []pointCall{revokeCall(PointVoteCredit, voterID)}},
+		{name: "cancelling without a vote revokes nothing", artistStatus: "PENDING", afterRecalc: "PENDING", score: 0, deletedRows: 0},
+		{name: "approved artist rejects votes", artistStatus: "APPROVED", score: 1, inserted: true, wantErr: ErrCreditVoteClosed},
+		{name: "artist approved before the vote locks it rolls back", artistStatus: "PENDING", afterRecalc: "APPROVED", score: 1, inserted: true, wantErr: ErrCreditVoteClosed, want: []pointCall{}, wantRolledBack: true},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			var calls []pointCall
+			state := &stubTxState{}
+			db := sql.OpenDB(&stubConnector{
+				state:  state,
+				execFn: pointRecorder(&calls),
+				rowsAffectedFn: func(query string) int64 {
+					if strings.Contains(query, "name: DeleteArtistCreditVote") {
+						return c.deletedRows
+					}
+					return 1
+				},
+				queryFn: func(query string, _ []driver.NamedValue) (driver.Rows, error) {
+					switch {
+					case strings.Contains(query, "name: GetUserByID"):
+						return userStubRows(repository.User{ID: voterID, Role: "USER"}), nil
+					case strings.Contains(query, "name: GetArtist :one"):
+						return artistStubRows(repository.Artist{ID: artistID, OfficialName: "A", Gender: "UNKNOWN", Status: c.artistStatus, AuthorID: uuid.NullUUID{UUID: authorID, Valid: true}}), nil
+					case strings.Contains(query, "name: UpsertArtistCreditVote"):
+						return &stubRows{cols: []string{"inserted"}, data: [][]driver.Value{{c.inserted}}}, nil
+					case strings.Contains(query, "name: RecalculateArtistCredit"):
+						return artistCreditStubRows(artistID, c.afterRecalc), nil
+					}
+					return &stubRows{}, nil
+				},
+			})
+			svc := NewCreditService(store.New(db), nil)
+			svc.lastLifecycleRun.Store(time.Now().UnixNano())
+
+			_, err := svc.VoteEntityCredit(context.Background(), "ARTIST", artistID, voterID, c.score)
+			if !errors.Is(err, c.wantErr) {
+				t.Fatalf("err = %v, want %v", err, c.wantErr)
+			}
+			if c.wantRolledBack {
+				if state.rolledBack != 1 || state.committed != 0 {
+					t.Fatalf("expected rollback, got %+v", state)
+				}
+				return // points executed inside a rolled-back tx do not persist
+			}
+			if len(calls) != len(c.want) {
+				t.Fatalf("point calls = %+v, want %+v", calls, c.want)
+			}
+			for i := range c.want {
+				if calls[i] != c.want[i] {
+					t.Fatalf("point call = %+v, want %+v", calls[i], c.want[i])
+				}
+			}
+		})
+	}
+}
+
+func TestDeleteArtistRevokesOnlyPendingAuthorPoints(t *testing.T) {
+	adminID, authorID, artistID := uuid.New(), uuid.New(), uuid.New()
+
+	for _, status := range []string{"PENDING", "APPROVED"} {
+		t.Run(status, func(t *testing.T) {
+			var calls []pointCall
+			db := newPointStubDB(&calls, nil, func(query string, _ []driver.NamedValue) (driver.Rows, error) {
+				switch {
+				case strings.Contains(query, "name: GetUserByID"):
+					return userStubRows(repository.User{ID: adminID, Role: "ADMIN"}), nil
+				case strings.Contains(query, "name: GetArtist :one"):
+					return artistStubRows(repository.Artist{ID: artistID, OfficialName: "A", Gender: "UNKNOWN", Status: status, AuthorID: uuid.NullUUID{UUID: authorID, Valid: true}}), nil
+				case strings.Contains(query, "name: CheckArtistInEvent"):
+					return &stubRows{cols: []string{"exists"}, data: [][]driver.Value{{false}}}, nil
+				case strings.Contains(query, "name: DeleteArtist :one"):
+					return &stubRows{cols: []string{"status", "author_id"}, data: [][]driver.Value{{status, authorID.String()}}}, nil
+				}
+				return &stubRows{}, nil
+			})
+			svc := NewArtistService(store.New(db), nil)
+
+			if err := svc.DeleteArtist(context.Background(), artistID, adminID); err != nil {
+				t.Fatalf("DeleteArtist: %v", err)
+			}
+			if status == "PENDING" {
+				expectSinglePointCall(t, calls, revokeCall(PointCreateArtist, authorID))
+			} else if len(calls) != 0 {
+				t.Fatalf("approved artist deletion must not revoke points, got %+v", calls)
+			}
+		})
+	}
+}
+
+func TestPutEventActionSerializesBeforeReadingAttendance(t *testing.T) {
+	for _, status := range []int32{0, 1, 2} {
+		t.Run(fmt.Sprintf("status %d", status), func(t *testing.T) {
+			var execs []string
+			db := sql.OpenDB(&stubConnector{execFn: func(query string, _ []driver.NamedValue) {
+				for _, name := range []string{"LockUserEventAction", "AttendEvent", "LeaveEventAttendance"} {
+					if strings.Contains(query, "name: "+name+" ") {
+						execs = append(execs, name)
+					}
+				}
+			}})
+			if err := NewEventService(store.New(db)).PutEventAction(context.Background(), uuid.New(), uuid.New(), status); err != nil {
+				t.Fatalf("PutEventAction: %v", err)
+			}
+			if len(execs) < 2 || execs[0] != "LockUserEventAction" {
+				t.Fatalf("the (user, event) lock must come before the attendance transition, got %v", execs)
+			}
+		})
+	}
+}
+
+func TestPutEventActionNotAttendingRevokesNothing(t *testing.T) {
+	var calls []pointCall
+	db := sql.OpenDB(&stubConnector{
+		execFn: pointRecorder(&calls),
+		rowsAffectedFn: func(query string) int64 {
+			if strings.Contains(query, "name: LeaveEventAttendance") {
+				return 0 // was only bookmarked (or had no row)
+			}
+			return 1
+		},
+	})
+	if err := NewEventService(store.New(db)).PutEventAction(context.Background(), uuid.New(), uuid.New(), 0); err != nil {
+		t.Fatalf("PutEventAction: %v", err)
+	}
+	if len(calls) != 0 {
+		t.Fatalf("leaving without attending must not revoke, got %+v", calls)
+	}
+}
+
+func TestRateEventAwardsOnlyFirstRating(t *testing.T) {
+	userID, eventID := uuid.New(), uuid.New()
+	for _, inserted := range []bool{true, false} {
+		t.Run(fmt.Sprintf("inserted=%v", inserted), func(t *testing.T) {
+			var calls []pointCall
+			db := newPointStubDB(&calls, nil, func(query string, _ []driver.NamedValue) (driver.Rows, error) {
+				switch {
+				case strings.Contains(query, "name: GetEventForUpdate"):
+					return eventStubRows(eventID, time.Now().Add(-time.Hour), "APPROVED"), nil
+				case strings.Contains(query, "name: GetUserEventAction"):
+					return &stubRows{cols: []string{"status"}, data: [][]driver.Value{{int64(2)}}}, nil
+				case strings.Contains(query, "name: RateEvent"):
+					return &stubRows{cols: []string{"inserted"}, data: [][]driver.Value{{inserted}}}, nil
+				}
+				return &stubRows{}, nil
+			})
+			if err := NewEventService(store.New(db)).RateEvent(context.Background(), eventID, userID, 4); err != nil {
+				t.Fatalf("RateEvent: %v", err)
+			}
+			if inserted {
+				expectSinglePointCall(t, calls, awardCall(PointRateEvent, userID))
+			} else if len(calls) != 0 {
+				t.Fatalf("changing a rating must not award again, got %+v", calls)
+			}
+		})
+	}
+}
+
+func TestDeleteEventRevokesOnlyPendingAuthorPoints(t *testing.T) {
+	adminID, authorID, eventID := uuid.New(), uuid.New(), uuid.New()
+	for _, status := range []string{"PENDING", "APPROVED"} {
+		t.Run(status, func(t *testing.T) {
+			var calls []pointCall
+			db := newPointStubDB(&calls, nil, func(query string, _ []driver.NamedValue) (driver.Rows, error) {
+				switch {
+				case strings.Contains(query, "name: GetUserByID"):
+					return userStubRows(repository.User{ID: adminID, Role: "ADMIN"}), nil
+				case strings.Contains(query, "name: GetEvent :one"):
+					return eventStubRows(eventID, time.Now().Add(time.Hour), status), nil
+				case strings.Contains(query, "name: DeleteEvent :one"):
+					return &stubRows{cols: []string{"status", "author_id"}, data: [][]driver.Value{{status, authorID.String()}}}, nil
+				}
+				return &stubRows{}, nil
+			})
+			if err := NewEventService(store.New(db)).DeleteEvent(context.Background(), eventID, adminID); err != nil {
+				t.Fatalf("DeleteEvent: %v", err)
+			}
+			if status == "PENDING" {
+				expectSinglePointCall(t, calls, revokeCall(PointCreateEvent, authorID))
+			} else if len(calls) != 0 {
+				t.Fatalf("approved event deletion must not revoke points, got %+v", calls)
+			}
+		})
+	}
+}
+
+func TestDeleteModificationRequestRevokesOnce(t *testing.T) {
+	adminID, authorID := uuid.New(), uuid.New()
+	req := repository.ModificationRequest{
+		ID: uuid.New(), EntityType: "VENUE", EntityID: uuid.New(),
+		AuthorID:     uuid.NullUUID{UUID: authorID, Valid: true},
+		ProposedData: []byte(`{"officialName":"X"}`), Status: "PENDING",
+	}
+	for _, deleted := range []int64{1, 0} {
+		t.Run(fmt.Sprintf("deleted=%d", deleted), func(t *testing.T) {
+			var calls []pointCall
+			db := sql.OpenDB(&stubConnector{
+				execFn: pointRecorder(&calls),
+				rowsAffectedFn: func(query string) int64 {
+					if strings.Contains(query, "name: DeleteModificationRequest ") {
+						return deleted // 0: a concurrent request already removed it
+					}
+					return 1
+				},
+				queryFn: func(query string, _ []driver.NamedValue) (driver.Rows, error) {
+					switch {
+					case strings.Contains(query, "name: GetUserByID"):
+						return userStubRows(repository.User{ID: adminID, Role: "ADMIN"}), nil
+					case strings.Contains(query, "name: GetModificationRequest :one"):
+						return modificationRequestStubRows(req, true), nil
+					}
+					return &stubRows{}, nil
+				},
+			})
+			if err := NewCreditService(store.New(db), nil).DeleteModificationRequest(context.Background(), req.ID, adminID); err != nil {
+				t.Fatalf("DeleteModificationRequest: %v", err)
+			}
+			if deleted == 1 {
+				expectSinglePointCall(t, calls, revokeCall(PointCreateModificationRequest, authorID))
+			} else if len(calls) != 0 {
+				t.Fatalf("a request deleted by someone else must not be revoked twice, got %+v", calls)
+			}
 		})
 	}
 }

@@ -433,13 +433,11 @@ func TestVenueModificationCollisionAtApplyDropsRequest(t *testing.T) {
 			state: state,
 			execFn: func(query string, args []driver.NamedValue) (driver.Result, error) {
 				switch {
-				case strings.Contains(query, "name: DeleteModificationRequest :exec"):
+				case strings.Contains(query, "name: DeleteModificationRequest :execrows"):
 					if args[0].Value != req.ID.String() {
 						t.Fatalf("unexpected delete id %v", args[0].Value)
 					}
 					c.deleted = true
-				case strings.Contains(query, "name: UpsertModificationRequestVote"):
-					c.voteUpserted = true
 				case strings.Contains(query, "pg_advisory_xact_lock"):
 					c.locks = append(c.locks, args[0].Value.(string))
 				}
@@ -449,6 +447,9 @@ func TestVenueModificationCollisionAtApplyDropsRequest(t *testing.T) {
 				switch {
 				case strings.Contains(query, "FROM users"):
 					return userStubRows(voter), nil
+				case strings.Contains(query, "name: UpsertModificationRequestVote"):
+					c.voteUpserted = true
+					return &stubRows{cols: []string{"inserted"}, data: [][]driver.Value{{true}}}, nil
 				case strings.Contains(query, "name: GetModificationRequest :one"):
 					return modificationRequestStubRows(req, true), nil
 				case strings.Contains(query, "name: RecalculateModificationRequestTrust"):

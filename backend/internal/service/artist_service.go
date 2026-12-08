@@ -111,7 +111,7 @@ func (s *ArtistService) CreateArtist(ctx context.Context, input CreateArtistInpu
 		if err != nil {
 			return err
 		}
-		return awardPoints(ctx, q, input.AuthorID, PointCreateArtist, artist.ID)
+		return awardPoints(ctx, q, input.AuthorID, PointCreateArtist)
 	}); err != nil {
 		return nil, err
 	}
@@ -291,10 +291,15 @@ func (s *ArtistService) DeleteArtist(ctx context.Context, artistID, userID uuid.
 		return ErrEntityInUse
 	}
 	return s.repo.InTx(ctx, func(q repository.Querier) error {
-		if err := q.DeleteArtist(ctx, artistID); err != nil {
+		deleted, err := q.DeleteArtist(ctx, artistID)
+		if err != nil {
 			return err
 		}
-		return revokeTargetPoints(ctx, q, PointCreateArtist, artistID)
+		// 승인된 아티스트는 관리자가 삭제해도 작성 포인트를 회수하지 않습니다.
+		if deleted.Status != "PENDING" {
+			return nil
+		}
+		return revokeAuthorPoints(ctx, q, PointCreateArtist, deleted.AuthorID)
 	})
 }
 

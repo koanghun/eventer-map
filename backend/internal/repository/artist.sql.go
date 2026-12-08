@@ -116,14 +116,22 @@ func (q *Queries) CreateArtist(ctx context.Context, arg CreateArtistParams) (Art
 	return i, err
 }
 
-const deleteArtist = `-- name: DeleteArtist :exec
+const deleteArtist = `-- name: DeleteArtist :one
 DELETE FROM artists
 WHERE id = $1
+RETURNING status, author_id
 `
 
-func (q *Queries) DeleteArtist(ctx context.Context, id uuid.UUID) error {
-	_, err := q.db.ExecContext(ctx, deleteArtist, id)
-	return err
+type DeleteArtistRow struct {
+	Status   string
+	AuthorID uuid.NullUUID
+}
+
+func (q *Queries) DeleteArtist(ctx context.Context, id uuid.UUID) (DeleteArtistRow, error) {
+	row := q.db.QueryRowContext(ctx, deleteArtist, id)
+	var i DeleteArtistRow
+	err := row.Scan(&i.Status, &i.AuthorID)
+	return i, err
 }
 
 const getArtist = `-- name: GetArtist :one

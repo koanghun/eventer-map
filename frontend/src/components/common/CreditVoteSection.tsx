@@ -81,6 +81,8 @@ export function CreditVoteSection({
         venueCreditMutation.isPending;
 
     const isAuthor = Boolean(user?.id && authorId && user.id === authorId);
+    // 크레딧 투표는 승인 전(PENDING) 데이터에만 받습니다.
+    const isVotingOpen = status === 'PENDING';
 
     const handleVote = (targetScore: 1 | -1) => {
         if (!isAuthenticated) {
@@ -125,32 +127,34 @@ export function CreditVoteSection({
                     </span>
                 </div>
 
-                <div className="flex items-center gap-1 shrink-0">
-                    <Button
-                        type="button"
-                        size="sm"
-                        variant={myCreditScore === 1 ? 'default' : 'outline'}
-                        disabled={isPending || isAuthor}
-                        onClick={() => handleVote(1)}
-                        className="h-7 px-2 text-xs gap-1"
-                        title={isAuthor ? t('credit.selfVoteNotAllowed', 'Authors cannot vote on their own submission.') : undefined}
-                    >
-                        <ThumbsUp className="w-3 h-3" />
-                        <span>+1</span>
-                    </Button>
-                    <Button
-                        type="button"
-                        size="sm"
-                        variant={myCreditScore === -1 ? 'destructive' : 'outline'}
-                        disabled={isPending || isAuthor}
-                        onClick={() => handleVote(-1)}
-                        className="h-7 px-2 text-xs gap-1"
-                        title={isAuthor ? t('credit.selfVoteNotAllowed', 'Authors cannot vote on their own submission.') : undefined}
-                    >
-                        <ThumbsDown className="w-3 h-3" />
-                        <span>-1</span>
-                    </Button>
-                </div>
+                {isVotingOpen && (
+                    <div className="flex items-center gap-1 shrink-0">
+                        <Button
+                            type="button"
+                            size="sm"
+                            variant={myCreditScore === 1 ? 'default' : 'outline'}
+                            disabled={isPending || isAuthor}
+                            onClick={() => handleVote(1)}
+                            className="h-7 px-2 text-xs gap-1"
+                            title={isAuthor ? t('credit.selfVoteNotAllowed', 'Authors cannot vote on their own submission.') : undefined}
+                        >
+                            <ThumbsUp className="w-3 h-3" />
+                            <span>+1</span>
+                        </Button>
+                        <Button
+                            type="button"
+                            size="sm"
+                            variant={myCreditScore === -1 ? 'destructive' : 'outline'}
+                            disabled={isPending || isAuthor}
+                            onClick={() => handleVote(-1)}
+                            className="h-7 px-2 text-xs gap-1"
+                            title={isAuthor ? t('credit.selfVoteNotAllowed', 'Authors cannot vote on their own submission.') : undefined}
+                        >
+                            <ThumbsDown className="w-3 h-3" />
+                            <span>-1</span>
+                        </Button>
+                    </div>
+                )}
             </div>
 
             {status === 'PENDING' && highCreditSince && (

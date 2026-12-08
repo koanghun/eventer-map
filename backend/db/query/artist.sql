@@ -53,9 +53,10 @@ SET status = 'APPROVED', high_credit_since = NULL, low_credit_since = NULL, upda
 WHERE id = $1
 RETURNING *;
 
--- name: DeleteArtist :exec
+-- name: DeleteArtist :one
 DELETE FROM artists
-WHERE id = $1;
+WHERE id = $1
+RETURNING status, author_id;
 
 -- name: ClearArtistProfileImage :exec
 UPDATE artists
