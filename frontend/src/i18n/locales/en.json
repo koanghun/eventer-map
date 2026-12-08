@@ -797,6 +797,17 @@
             "attachHint": "GIF saved. Attach it in the X post composer.",
             "previewAlt": "Recap GIF preview",
             "stats": "Events {{events}} · Venues {{venues}} · Regions {{regions}} · Performers {{artists}}"
+        },
+        "share": {
+            "events_one": "{{count}} event attended",
+            "events_other": "{{count}} events attended",
+            "venues_one": "{{count}} venue visited",
+            "venues_other": "{{count}} venues visited",
+            "regions_one": "{{count}} region visited",
+            "regions_other": "{{count}} regions visited",
+            "artists_one": "{{count}} performer seen",
+            "artists_other": "{{count}} performers seen",
+            "top": "top:"
         }
     }
 }

@@ -794,6 +794,13 @@
             "attachHint": "GIFを保存しました。Xの投稿画面で添付してください。",
             "previewAlt": "リキャップGIFのプレビュー",
             "stats": "イベント {{events}} · 会場 {{venues}} · 地域 {{regions}} · 出演者 {{artists}}"
+        },
+        "share": {
+            "events": "参加したイベント {{count}}件",
+            "venues": "行った会場 {{count}}か所",
+            "regions": "訪れた地域 {{count}}か所",
+            "artists": "会った出演者 {{count}}人",
+            "top": "最多"
         }
     }
 }

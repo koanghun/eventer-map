@@ -91,6 +91,6 @@ describe('RecapShareActions', () => {
         expect(click).toHaveBeenCalled();
         expect(open).toHaveBeenCalledWith(expect.stringContaining('https://x.com/intent/post?'), '_blank', 'noopener,noreferrer');
         const text = new URL(String(open.mock.calls[0][0])).searchParams.get('text');
-        expect(text).toBe('2026 Recap\nEvents 2 · Venues 1 · Regions 1 · Performers 1\n🏟️ Big Sight\n📍 Tokyo\n🎤 #SomeBand\n\n#EventerMap');
+        expect(text).toBe('2026 Recap\n🎫 2 events attended\n🏟️ 1 venue visited · top: Big Sight\n📍 1 region visited · top: Tokyo\n🎤 1 performer seen · top: #SomeBand\n\n#EventerMap');
     });
 });
