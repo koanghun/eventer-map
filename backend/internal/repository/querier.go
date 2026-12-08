@@ -20,8 +20,10 @@ type Querier interface {
 	ApproveArtist(ctx context.Context, id uuid.UUID) (Artist, error)
 	ApproveEvent(ctx context.Context, id uuid.UUID) (Event, error)
 	ApproveVenue(ctx context.Context, id uuid.UUID) (Venue, error)
-	// (user_id, action, target_id)당 1회만 지급합니다. 이미 지급된 경우 0을 반환합니다.
-	AwardUserPoints(ctx context.Context, arg AwardUserPointsParams) (int64, error)
+	// 참가(status=2)로 바꿉니다. 새로 참가 상태가 된 경우에만 1을 반환합니다(포인트 지급 기준).
+	AttendEvent(ctx context.Context, arg AttendEventParams) (int64, error)
+	// 경험치와 토큰(UO)을 같은 양만큼 지급합니다.
+	AwardUserPoints(ctx context.Context, arg AwardUserPointsParams) error
 	BlockUser(ctx context.Context, arg BlockUserParams) error
 	CheckArtistInEvent(ctx context.Context, artistID uuid.UUID) (bool, error)
 	CheckBlockExists(ctx context.Context, arg CheckBlockExistsParams) (bool, error)
@@ -43,27 +45,27 @@ type Querier interface {
 	CreateUser(ctx context.Context, arg CreateUserParams) (User, error)
 	CreateVenue(ctx context.Context, arg CreateVenueParams) (Venue, error)
 	CreateVerificationToken(ctx context.Context, arg CreateVerificationTokenParams) (VerificationToken, error)
-	DeleteArtist(ctx context.Context, id uuid.UUID) error
-	DeleteArtistCreditVote(ctx context.Context, arg DeleteArtistCreditVoteParams) error
-	DeleteEvent(ctx context.Context, id uuid.UUID) error
-	DeleteEventCreditVote(ctx context.Context, arg DeleteEventCreditVoteParams) error
+	DeleteArtist(ctx context.Context, id uuid.UUID) (DeleteArtistRow, error)
+	DeleteArtistCreditVote(ctx context.Context, arg DeleteArtistCreditVoteParams) (int64, error)
+	DeleteEvent(ctx context.Context, id uuid.UUID) (DeleteEventRow, error)
+	DeleteEventCreditVote(ctx context.Context, arg DeleteEventCreditVoteParams) (int64, error)
 	DeleteEventThread(ctx context.Context, id uuid.UUID) (int64, error)
 	DeleteExpiredModificationRequests(ctx context.Context, createdAt time.Time) ([]ModificationRequest, error)
-	DeleteModificationRequest(ctx context.Context, id uuid.UUID) error
-	DeleteModificationRequestVote(ctx context.Context, arg DeleteModificationRequestVoteParams) error
+	DeleteModificationRequest(ctx context.Context, id uuid.UUID) (int64, error)
+	DeleteModificationRequestVote(ctx context.Context, arg DeleteModificationRequestVoteParams) (int64, error)
 	DeleteMutualFollows(ctx context.Context, arg DeleteMutualFollowsParams) error
-	DeleteSustainedLowCreditArtists(ctx context.Context, lowCreditSince sql.NullTime) ([]uuid.UUID, error)
+	DeleteSustainedLowCreditArtists(ctx context.Context, lowCreditSince sql.NullTime) ([]DeleteSustainedLowCreditArtistsRow, error)
 	// 삭제 전 스냅샷 기준으로 venue_id / 참가 아티스트를 함께 반환해 평점 재계산에 사용합니다.
 	// (같은 문장의 CTE 밖 SELECT 는 CASCADE 로 지워지기 전의 event_artists 를 봅니다.)
 	DeleteSustainedLowCreditEvents(ctx context.Context, lowCreditSince sql.NullTime) ([]DeleteSustainedLowCreditEventsRow, error)
-	DeleteSustainedLowCreditVenues(ctx context.Context, lowCreditSince sql.NullTime) ([]uuid.UUID, error)
+	DeleteSustainedLowCreditVenues(ctx context.Context, lowCreditSince sql.NullTime) ([]DeleteSustainedLowCreditVenuesRow, error)
 	DeleteSustainedLowTrustModificationRequests(ctx context.Context, lowTrustSince sql.NullTime) ([]ModificationRequest, error)
 	DeleteThreadRecommendation(ctx context.Context, arg DeleteThreadRecommendationParams) (int64, error)
 	DeleteUser(ctx context.Context, id uuid.UUID) error
 	DeleteUserEventAction(ctx context.Context, arg DeleteUserEventActionParams) error
-	DeleteUserEventRating(ctx context.Context, arg DeleteUserEventRatingParams) error
-	DeleteVenue(ctx context.Context, id uuid.UUID) error
-	DeleteVenueCreditVote(ctx context.Context, arg DeleteVenueCreditVoteParams) error
+	DeleteUserEventRating(ctx context.Context, arg DeleteUserEventRatingParams) (int32, error)
+	DeleteVenue(ctx context.Context, id uuid.UUID) (DeleteVenueRow, error)
+	DeleteVenueCreditVote(ctx context.Context, arg DeleteVenueCreditVoteParams) (int64, error)
 	DeleteVerificationToken(ctx context.Context, email string) error
 	FindDuplicateVenue(ctx context.Context, arg FindDuplicateVenueParams) (Venue, error)
 	FollowArtist(ctx context.Context, arg FollowArtistParams) error
@@ -94,6 +96,8 @@ type Querier interface {
 	IncrementUserTokenVersion(ctx context.Context, id uuid.UUID) error
 	IncrementVerificationAttempts(ctx context.Context, email string) (int32, error)
 	InsertThreadRecommendation(ctx context.Context, arg InsertThreadRecommendationParams) (int64, error)
+	// 참가(status=2) 중이면 관심(status=1)으로 내립니다. 참가 중이었던 경우에만 1을 반환합니다(포인트 회수 기준).
+	LeaveEventAttendance(ctx context.Context, arg LeaveEventAttendanceParams) (int64, error)
 	ListArtistFollowers(ctx context.Context, arg ListArtistFollowersParams) ([]ListArtistFollowersRow, error)
 	ListArtists(ctx context.Context, arg ListArtistsParams) ([]Artist, error)
 	// 추천수 내림차순 → 최신순 → id 순 정렬, 복합 커서 기반 페이지네이션.
@@ -117,12 +121,16 @@ type Querier interface {
 	ListUserAttendedArtistCountsInRange(ctx context.Context, arg ListUserAttendedArtistCountsInRangeParams) ([]ListUserAttendedArtistCountsInRangeRow, error)
 	ListUserAttendedEventsInRange(ctx context.Context, arg ListUserAttendedEventsInRangeParams) ([]ListUserAttendedEventsInRangeRow, error)
 	ListUserEventActions(ctx context.Context, userID uuid.UUID) ([]ListUserEventActionsRow, error)
+	// 같은 (유저, 이벤트)의 참가·평가 변경을 트랜잭션 끝까지 직렬화합니다.
+	// 상태 판정과 덮어쓰기 사이에 다른 요청이 끼어들어 포인트가 이중 지급되는 것을 막습니다.
+	LockUserEventAction(ctx context.Context, arg LockUserEventActionParams) error
 	LockVenueRegistration(ctx context.Context, lockKey string) error
 	PromoteSustainedArtists(ctx context.Context, highCreditSince sql.NullTime) error
 	// Sustained Lifecycle Transitions (Promote / Delete after sustained duration)
 	PromoteSustainedEvents(ctx context.Context, highCreditSince sql.NullTime) error
 	PromoteSustainedVenues(ctx context.Context, highCreditSince sql.NullTime) error
-	RateEvent(ctx context.Context, arg RateEventParams) error
+	// 새로 평가한 경우 inserted = true (기존 평가 수정이면 false).
+	RateEvent(ctx context.Context, arg RateEventParams) (bool, error)
 	RecalculateArtistCredit(ctx context.Context, arg RecalculateArtistCreditParams) (RecalculateArtistCreditRow, error)
 	RecalculateArtistRatingFromEvents(ctx context.Context, id uuid.UUID) error
 	RecalculateEventArtistsRatingFromEvents(ctx context.Context, eventID uuid.UUID) error
@@ -134,9 +142,9 @@ type Querier interface {
 	RecordFailedLogin(ctx context.Context, arg RecordFailedLoginParams) (sql.NullTime, error)
 	// Affects no row while locked, so a correct guess racing a concurrent lockout is refused.
 	ResetFailedLogins(ctx context.Context, id uuid.UUID) (int64, error)
-	// 대상의 지급 내역을 지우고 잔액을 회수합니다. user_id가 NULL이면 대상 기준 전체 회수(콘텐츠 삭제).
-	// 이미 소모한 울트라 오렌지(tokens)는 음수 잔액(빚)으로 남아 다음 지급분에서 차감됩니다.
-	RevokeUserPoints(ctx context.Context, arg RevokeUserPointsParams) (int64, error)
+	// user_ids의 항목마다 amount씩 회수합니다(같은 유저가 여러 번 나오면 그 횟수만큼).
+	// 경험치는 0 아래로 내려가지 않고, 이미 소모한 UO(tokens)는 음수 잔액(빚)으로 남아 다음 지급분에서 차감됩니다.
+	RevokeUserPoints(ctx context.Context, arg RevokeUserPointsParams) error
 	// Matches official_name or english_name. The term is normalized in SQL with the same expression as the
 	// venues.normalized_name / normalized_english_name generated columns,
 	// so matching never depends on Go vs. DB locale rules. LIKE metacharacters in the term are escaped.
@@ -158,13 +166,17 @@ type Querier interface {
 	UpdateUserXAccount(ctx context.Context, arg UpdateUserXAccountParams) error
 	UpdateVenue(ctx context.Context, arg UpdateVenueParams) (Venue, error)
 	// Artist Credit Votes
-	UpsertArtistCreditVote(ctx context.Context, arg UpsertArtistCreditVoteParams) error
+	// 새 투표면 inserted = true (기존 투표의 점수 변경이면 false).
+	UpsertArtistCreditVote(ctx context.Context, arg UpsertArtistCreditVoteParams) (bool, error)
 	// Event Credit Votes
-	UpsertEventCreditVote(ctx context.Context, arg UpsertEventCreditVoteParams) error
-	UpsertModificationRequestVote(ctx context.Context, arg UpsertModificationRequestVoteParams) error
+	// 새 투표면 inserted = true (기존 투표의 점수 변경이면 false).
+	UpsertEventCreditVote(ctx context.Context, arg UpsertEventCreditVoteParams) (bool, error)
+	// 새 투표면 inserted = true (기존 투표의 점수 변경이면 false).
+	UpsertModificationRequestVote(ctx context.Context, arg UpsertModificationRequestVoteParams) (bool, error)
 	UpsertUserEventAction(ctx context.Context, arg UpsertUserEventActionParams) error
 	// Venue Credit Votes
-	UpsertVenueCreditVote(ctx context.Context, arg UpsertVenueCreditVoteParams) error
+	// 새 투표면 inserted = true (기존 투표의 점수 변경이면 false).
+	UpsertVenueCreditVote(ctx context.Context, arg UpsertVenueCreditVoteParams) (bool, error)
 	// Marks the token used and reports whether its first use falls within the grace window
 	// (true on first use and for concurrent refreshes from several tabs; false on reuse).
 	UseRefreshToken(ctx context.Context, arg UseRefreshTokenParams) (bool, error)

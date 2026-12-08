@@ -54,7 +54,7 @@ Eventer Map은 초기 마이그레이션(`000008`~`000009`)에서 아티스트·
 | **직접 수정 (`PUT`)** | **작성자 본인 또는 관리자** | **관리자만 가능** (`403 Forbidden`) | 일반 유저가 공인 이벤트 수정 폼 저장 시 자동으로 `POST /modification-requests`로 우회 등록 |
 | **직접 삭제 (`DELETE`)** | **작성자 본인 또는 관리자** | **관리자만 가능** (`403 Forbidden`) | 아티스트(`CheckArtistInEvent`)·공연장(`CheckVenueInEvent`)이 이벤트에서 참조 중이면 **`409 Conflict` (`ErrEntityInUse`)** 반환 |
 | **관리자 즉시 승격 (`POST .../approve`)** | 관리자 전용 (`APPROVED` 전환 + `high/low_credit_since = NULL` 초기화) | - (`ADMIN`만 `403` 없이 통과) | `ApproveEvent`, `ApproveArtist`, `ApproveVenue` |
-| **신용 점수 투표 (`PUT .../credit`)** | 작성자 제외 모든 활성 유저 | 작성자 제외 모든 활성 유저 | `APPROVED` 상태는 점수가 낮아져도 `low_credit_since`가 기록되지 않아 자동 삭제 대상에서 제외 |
+| **신용 점수 투표 (`PUT .../credit`)** | 작성자 제외 모든 활성 유저 | **불가** (`409 Conflict`, `ErrCreditVoteClosed`) | 승인 후에는 기존 투표도 변경·취소할 수 없음(투표 시점에 엔티티 행을 잠근 뒤 상태를 다시 확인). UI는 `PENDING`이 아니면 투표 버튼을 숨김 |
 | **수정 리퀘스트 등록 (`POST /modification-requests`)** | **불가** (`400 Bad Request`, `ErrEntityNotOfficial`) | **모든 활성 유저 가능** | `APPROVED` 상태 엔티티에 대해서만 허용, **변경된 필드별로 개별 항목 분리 저장** |
 
 > [!IMPORTANT]
@@ -297,9 +297,9 @@ flowchart LR
 
 | Method & Path | `operationId` | 인증/권한 | 주요 상태 코드 및 의미 |
 | :--- | :--- | :---: | :--- |
-| `PUT /events/{eventId}/credit` | `putEventsEventIdCredit` | 🟢 활성 유저 | `200` (`CreditVoteResponse`), `400` (잘못된 점수), `403` (본인 투표/정지 계정), `404` |
-| `PUT /artists/{artistId}/credit` | `putArtistsArtistIdCredit` | 🟢 활성 유저 | `200` (`CreditVoteResponse`), `400`, `403`, `404` |
-| `PUT /venues/{venueId}/credit` | `putVenuesVenueIdCredit` | 🟢 활성 유저 | `200` (`CreditVoteResponse`), `400`, `403`, `404` |
+| `PUT /events/{eventId}/credit` | `putEventsEventIdCredit` | 🟢 활성 유저 | `200` (`CreditVoteResponse`), `400` (잘못된 점수), `403` (본인 투표/정지 계정), `404`, `409` (`PENDING` 아님) |
+| `PUT /artists/{artistId}/credit` | `putArtistsArtistIdCredit` | 🟢 활성 유저 | `200` (`CreditVoteResponse`), `400`, `403`, `404`, `409` |
+| `PUT /venues/{venueId}/credit` | `putVenuesVenueIdCredit` | 🟢 활성 유저 | `200` (`CreditVoteResponse`), `400`, `403`, `404`, `409` |
 | `POST /events/{eventId}/approve` | `postEventsEventIdApprove` | 🟢 `ADMIN` | `200` (`Event`), `403`, `404` |
 | `POST /artists/{artistId}/approve` | `postArtistsArtistIdApprove` | 🟢 `ADMIN` | `200` (`Artist`), `403`, `404` |
 | `POST /venues/{venueId}/approve` | `postVenuesVenueIdApprove` | 🟢 `ADMIN` | `200` (`Venue`), `403`, `404` |

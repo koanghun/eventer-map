@@ -28,17 +28,19 @@ WHERE mr.entity_type = @entity_type::varchar
   AND (@status::varchar = '' OR mr.status = @status)
 ORDER BY mr.created_at DESC;
 
--- name: DeleteModificationRequest :exec
+-- name: DeleteModificationRequest :execrows
 DELETE FROM modification_requests
 WHERE id = $1;
 
--- name: UpsertModificationRequestVote :exec
+-- name: UpsertModificationRequestVote :one
+-- 새 투표면 inserted = true (기존 투표의 점수 변경이면 false).
 INSERT INTO modification_request_votes (user_id, request_id, score)
 VALUES ($1, $2, $3)
 ON CONFLICT (user_id, request_id)
-DO UPDATE SET score = EXCLUDED.score, updated_at = NOW();
+DO UPDATE SET score = EXCLUDED.score, updated_at = NOW()
+RETURNING (xmax = 0)::boolean AS inserted;
 
--- name: DeleteModificationRequestVote :exec
+-- name: DeleteModificationRequestVote :execrows
 DELETE FROM modification_request_votes
 WHERE user_id = $1 AND request_id = $2;
 

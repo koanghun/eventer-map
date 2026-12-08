@@ -30,6 +30,8 @@ func (s *Server) handleCreditVote(w http.ResponseWriter, r *http.Request, entity
 		switch {
 		case errors.Is(err, service.ErrInvalidCreditScore):
 			RespondError(w, http.StatusBadRequest, err.Error())
+		case errors.Is(err, service.ErrCreditVoteClosed):
+			RespondError(w, http.StatusConflict, err.Error())
 		case errors.Is(err, service.ErrUserBanned), errors.Is(err, service.ErrSelfVoteNotAllowed):
 			RespondError(w, http.StatusForbidden, err.Error())
 		case errors.Is(err, service.ErrNotFound):

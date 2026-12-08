@@ -1,11 +1,13 @@
 -- Event Credit Votes
--- name: UpsertEventCreditVote :exec
+-- name: UpsertEventCreditVote :one
+-- 새 투표면 inserted = true (기존 투표의 점수 변경이면 false).
 INSERT INTO event_credit_votes (user_id, event_id, score)
 VALUES ($1, $2, $3)
 ON CONFLICT (user_id, event_id)
-DO UPDATE SET score = EXCLUDED.score, updated_at = NOW();
+DO UPDATE SET score = EXCLUDED.score, updated_at = NOW()
+RETURNING (xmax = 0)::boolean AS inserted;
 
--- name: DeleteEventCreditVote :exec
+-- name: DeleteEventCreditVote :execrows
 DELETE FROM event_credit_votes
 WHERE user_id = $1 AND event_id = $2;
 
@@ -37,13 +39,15 @@ WHERE id = @id::uuid
 RETURNING id, status, credit_score, credit_count, high_credit_since, low_credit_since;
 
 -- Artist Credit Votes
--- name: UpsertArtistCreditVote :exec
+-- name: UpsertArtistCreditVote :one
+-- 새 투표면 inserted = true (기존 투표의 점수 변경이면 false).
 INSERT INTO artist_credit_votes (user_id, artist_id, score)
 VALUES ($1, $2, $3)
 ON CONFLICT (user_id, artist_id)
-DO UPDATE SET score = EXCLUDED.score, updated_at = NOW();
+DO UPDATE SET score = EXCLUDED.score, updated_at = NOW()
+RETURNING (xmax = 0)::boolean AS inserted;
 
--- name: DeleteArtistCreditVote :exec
+-- name: DeleteArtistCreditVote :execrows
 DELETE FROM artist_credit_votes
 WHERE user_id = $1 AND artist_id = $2;
 
@@ -75,13 +79,15 @@ WHERE id = @id::uuid
 RETURNING id, status, credit_score, credit_count, high_credit_since, low_credit_since;
 
 -- Venue Credit Votes
--- name: UpsertVenueCreditVote :exec
+-- name: UpsertVenueCreditVote :one
+-- 새 투표면 inserted = true (기존 투표의 점수 변경이면 false).
 INSERT INTO venue_credit_votes (user_id, venue_id, score)
 VALUES ($1, $2, $3)
 ON CONFLICT (user_id, venue_id)
-DO UPDATE SET score = EXCLUDED.score, updated_at = NOW();
+DO UPDATE SET score = EXCLUDED.score, updated_at = NOW()
+RETURNING (xmax = 0)::boolean AS inserted;
 
--- name: DeleteVenueCreditVote :exec
+-- name: DeleteVenueCreditVote :execrows
 DELETE FROM venue_credit_votes
 WHERE user_id = $1 AND venue_id = $2;
 
@@ -128,9 +134,9 @@ WITH deleted AS (
     WHERE status = 'PENDING'
       AND low_credit_since IS NOT NULL
       AND low_credit_since <= $1
-    RETURNING id, venue_id
+    RETURNING id, venue_id, author_id
 )
-SELECT d.id, d.venue_id, ea.artist_id
+SELECT d.id, d.venue_id, d.author_id, ea.artist_id
 FROM deleted d
 LEFT JOIN event_artists ea ON ea.event_id = d.id;
 
@@ -146,7 +152,7 @@ DELETE FROM artists
 WHERE status = 'PENDING'
   AND low_credit_since IS NOT NULL
   AND low_credit_since <= $1
-RETURNING id;
+RETURNING id, author_id;
 
 -- name: PromoteSustainedVenues :exec
 UPDATE venues
@@ -160,4 +166,4 @@ DELETE FROM venues
 WHERE status = 'PENDING'
   AND low_credit_since IS NOT NULL
   AND low_credit_since <= $1
-RETURNING id;
+RETURNING id, author_id;

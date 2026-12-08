@@ -39,6 +39,7 @@ var (
 	ErrEntityNotOfficial           = errors.New("modification requests are only allowed on approved entities")
 	ErrInvalidEventSchedule        = errors.New("proposed schedule must end after it starts")
 	ErrModificationAlreadyResolved = errors.New("modification request is already resolved")
+	ErrCreditVoteClosed            = errors.New("credit votes are only accepted while the entity is pending")
 	ErrForbidden                   = errors.New("forbidden")
 	ErrInvalidEntityType           = errors.New("entityType must be EVENT, ARTIST, or VENUE")
 	ErrEmptyModification           = errors.New("proposedData must not be empty")
@@ -155,16 +156,26 @@ func (s *CreditService) ProcessSustainedLifecycle(ctx context.Context) error {
 	}
 	creditCutoff := sql.NullTime{Time: time.Now().UTC().Add(-SustainedCreditDuration), Valid: true}
 	_ = s.repo.PromoteSustainedEvents(ctx, creditCutoff)
-	s.deleteLowCreditAndRevoke(ctx, "events", PointCreateEvent, func(q repository.Querier) ([]uuid.UUID, error) {
+	s.deleteLowCreditAndRevoke(ctx, "events", PointCreateEvent, func(q repository.Querier) ([]uuid.NullUUID, error) {
 		return deleteLowCreditEventsAndRecalcRatings(ctx, q, creditCutoff)
 	})
 	_ = s.repo.PromoteSustainedArtists(ctx, creditCutoff)
-	s.deleteLowCreditAndRevoke(ctx, "artists", PointCreateArtist, func(q repository.Querier) ([]uuid.UUID, error) {
-		return q.DeleteSustainedLowCreditArtists(ctx, creditCutoff)
+	s.deleteLowCreditAndRevoke(ctx, "artists", PointCreateArtist, func(q repository.Querier) ([]uuid.NullUUID, error) {
+		rows, err := q.DeleteSustainedLowCreditArtists(ctx, creditCutoff)
+		authors := make([]uuid.NullUUID, 0, len(rows))
+		for _, r := range rows {
+			authors = append(authors, r.AuthorID)
+		}
+		return authors, err
 	})
 	_ = s.repo.PromoteSustainedVenues(ctx, creditCutoff)
-	s.deleteLowCreditAndRevoke(ctx, "venues", PointCreateVenue, func(q repository.Querier) ([]uuid.UUID, error) {
-		return q.DeleteSustainedLowCreditVenues(ctx, creditCutoff)
+	s.deleteLowCreditAndRevoke(ctx, "venues", PointCreateVenue, func(q repository.Querier) ([]uuid.NullUUID, error) {
+		rows, err := q.DeleteSustainedLowCreditVenues(ctx, creditCutoff)
+		authors := make([]uuid.NullUUID, 0, len(rows))
+		for _, r := range rows {
+			authors = append(authors, r.AuthorID)
+		}
+		return authors, err
 	})
 
 	trustCutoff := sql.NullTime{Time: time.Now().UTC().Add(-SustainedTrustDuration), Valid: true}
@@ -174,7 +185,7 @@ func (s *CreditService) ProcessSustainedLifecycle(ctx context.Context) error {
 				if errors.Is(err, ErrVenueAlreadyExists) {
 					// The proposal became unappliable after reaching high trust; drop it like a rejected request.
 					log.Printf("[ProcessSustainedLifecycle] dropping request %s: %v", req.ID, err)
-					if err := s.repo.DeleteModificationRequest(ctx, req.ID); err != nil {
+					if _, err := s.repo.DeleteModificationRequest(ctx, req.ID); err != nil {
 						log.Printf("[ProcessSustainedLifecycle] DeleteModificationRequest %s error: %v", req.ID, err)
 					}
 					continue
@@ -190,11 +201,11 @@ func (s *CreditService) ProcessSustainedLifecycle(ctx context.Context) error {
 		if err != nil {
 			return err
 		}
-		ids := make([]uuid.UUID, 0, len(lowTrustRows))
+		authors := make([]uuid.NullUUID, 0, len(lowTrustRows))
 		for _, r := range lowTrustRows {
-			ids = append(ids, r.ID)
+			authors = append(authors, r.AuthorID)
 		}
-		return revokeTargetPoints(ctx, q, PointCreateModificationRequest, ids...)
+		return revokeAuthorPoints(ctx, q, PointCreateModificationRequest, authors...)
 	}); err != nil {
 		log.Printf("[ProcessSustainedLifecycle] DeleteSustainedLowTrustModificationRequests error: %v", err)
 	} else {
@@ -208,22 +219,22 @@ func (s *CreditService) ProcessSustainedLifecycle(ctx context.Context) error {
 	return nil
 }
 
-// deleteLowCreditEventsAndRecalcRatings 는 저신뢰 PENDING 이벤트를 삭제하고,
+// deleteLowCreditEventsAndRecalcRatings 는 저신뢰 PENDING 이벤트를 삭제하고 작성자 목록(이벤트당 1개)을 반환하며,
 // 삭제된 이벤트가 속했던 공연장/출연자의 평점을 남은 이벤트 기준으로 재계산합니다.
 // 재계산하지 않으면 삭제된 이벤트의 평점이 공연장/출연자 평점에 계속 남습니다.
-func deleteLowCreditEventsAndRecalcRatings(ctx context.Context, q repository.Querier, cutoff sql.NullTime) ([]uuid.UUID, error) {
+func deleteLowCreditEventsAndRecalcRatings(ctx context.Context, q repository.Querier, cutoff sql.NullTime) ([]uuid.NullUUID, error) {
 	rows, err := q.DeleteSustainedLowCreditEvents(ctx, cutoff)
 	if err != nil {
 		return nil, err
 	}
-	eventIDs := make([]uuid.UUID, 0, len(rows))
+	authors := make([]uuid.NullUUID, 0, len(rows))
 	seenEvents := make(map[uuid.UUID]struct{}, len(rows))
 	venueIDs := make(map[uuid.UUID]struct{})
 	artistIDs := make(map[uuid.UUID]struct{})
 	for _, r := range rows {
 		if _, ok := seenEvents[r.ID]; !ok {
 			seenEvents[r.ID] = struct{}{}
-			eventIDs = append(eventIDs, r.ID)
+			authors = append(authors, r.AuthorID)
 		}
 		if r.VenueID.Valid {
 			venueIDs[r.VenueID.UUID] = struct{}{}
@@ -242,17 +253,17 @@ func deleteLowCreditEventsAndRecalcRatings(ctx context.Context, q repository.Que
 			return nil, err
 		}
 	}
-	return eventIDs, nil
+	return authors, nil
 }
 
 // deleteLowCreditAndRevoke 는 투표로 삭제된 PENDING 엔티티의 작성자 포인트를 같은 트랜잭션에서 회수합니다.
-func (s *CreditService) deleteLowCreditAndRevoke(ctx context.Context, label string, action PointAction, del func(q repository.Querier) ([]uuid.UUID, error)) {
+func (s *CreditService) deleteLowCreditAndRevoke(ctx context.Context, label string, action PointAction, del func(q repository.Querier) ([]uuid.NullUUID, error)) {
 	if err := s.repo.InTx(ctx, func(q repository.Querier) error {
-		ids, err := del(q)
+		authors, err := del(q)
 		if err != nil {
 			return err
 		}
-		return revokeTargetPoints(ctx, q, action, ids...)
+		return revokeAuthorPoints(ctx, q, action, authors...)
 	}); err != nil {
 		log.Printf("[ProcessSustainedLifecycle] delete low-credit %s error: %v", label, err)
 	}
@@ -268,29 +279,33 @@ func (s *CreditService) VoteEntityCredit(ctx context.Context, entityType string,
 	}
 
 	var authorID uuid.NullUUID
+	var status string
 	switch entityType {
 	case "EVENT":
 		ev, err := s.repo.GetEvent(ctx, entityID)
 		if err != nil {
 			return nil, err
 		}
-		authorID = ev.AuthorID
+		authorID, status = ev.AuthorID, ev.Status
 	case "ARTIST":
 		ar, err := s.repo.GetArtist(ctx, entityID)
 		if err != nil {
 			return nil, err
 		}
-		authorID = ar.AuthorID
+		authorID, status = ar.AuthorID, ar.Status
 	case "VENUE":
 		ve, err := s.repo.GetVenue(ctx, entityID)
 		if err != nil {
 			return nil, err
 		}
-		authorID = ve.AuthorID
+		authorID, status = ve.AuthorID, ve.Status
 	default:
 		return nil, ErrInvalidEntityType
 	}
 
+	if status != "PENDING" {
+		return nil, ErrCreditVoteClosed
+	}
 	if authorID.Valid && authorID.UUID == userID {
 		return nil, ErrSelfVoteNotAllowed
 	}
@@ -317,15 +332,18 @@ func (s *CreditService) VoteEntityCredit(ctx context.Context, entityType string,
 
 	runVote := func(q repository.Querier) error {
 		var err error
+		var voteAdded, voteRemoved bool
 		switch entityType {
 		case "EVENT":
 			if score == 0 {
-				err = q.DeleteEventCreditVote(ctx, repository.DeleteEventCreditVoteParams{
+				var deleted int64
+				deleted, err = q.DeleteEventCreditVote(ctx, repository.DeleteEventCreditVoteParams{
 					UserID:  userID,
 					EventID: entityID,
 				})
+				voteRemoved = deleted == 1
 			} else {
-				err = q.UpsertEventCreditVote(ctx, repository.UpsertEventCreditVoteParams{
+				voteAdded, err = q.UpsertEventCreditVote(ctx, repository.UpsertEventCreditVoteParams{
 					UserID:  userID,
 					EventID: entityID,
 					Score:   score,
@@ -346,12 +364,14 @@ func (s *CreditService) VoteEntityCredit(ctx context.Context, entityType string,
 			setCreditState(state.ID, state.Status, state.CreditScore, state.CreditCount, state.HighCreditSince, state.LowCreditSince)
 		case "ARTIST":
 			if score == 0 {
-				err = q.DeleteArtistCreditVote(ctx, repository.DeleteArtistCreditVoteParams{
+				var deleted int64
+				deleted, err = q.DeleteArtistCreditVote(ctx, repository.DeleteArtistCreditVoteParams{
 					UserID:   userID,
 					ArtistID: entityID,
 				})
+				voteRemoved = deleted == 1
 			} else {
-				err = q.UpsertArtistCreditVote(ctx, repository.UpsertArtistCreditVoteParams{
+				voteAdded, err = q.UpsertArtistCreditVote(ctx, repository.UpsertArtistCreditVoteParams{
 					UserID:   userID,
 					ArtistID: entityID,
 					Score:    score,
@@ -372,12 +392,14 @@ func (s *CreditService) VoteEntityCredit(ctx context.Context, entityType string,
 			setCreditState(state.ID, state.Status, state.CreditScore, state.CreditCount, state.HighCreditSince, state.LowCreditSince)
 		case "VENUE":
 			if score == 0 {
-				err = q.DeleteVenueCreditVote(ctx, repository.DeleteVenueCreditVoteParams{
+				var deleted int64
+				deleted, err = q.DeleteVenueCreditVote(ctx, repository.DeleteVenueCreditVoteParams{
 					UserID:  userID,
 					VenueID: entityID,
 				})
+				voteRemoved = deleted == 1
 			} else {
-				err = q.UpsertVenueCreditVote(ctx, repository.UpsertVenueCreditVoteParams{
+				voteAdded, err = q.UpsertVenueCreditVote(ctx, repository.UpsertVenueCreditVoteParams{
 					UserID:  userID,
 					VenueID: entityID,
 					Score:   score,
@@ -397,10 +419,17 @@ func (s *CreditService) VoteEntityCredit(ctx context.Context, entityType string,
 			}
 			setCreditState(state.ID, state.Status, state.CreditScore, state.CreditCount, state.HighCreditSince, state.LowCreditSince)
 		}
-		if score == 0 {
-			return revokeUserPoints(ctx, q, userID, PointVoteCredit, entityID)
+		// 재계산이 엔티티 행을 잠근 뒤의 상태로, 사전 검사 후 승인·삭제된 경우를 막습니다(롤백).
+		if res.Status != "PENDING" {
+			return ErrCreditVoteClosed
 		}
-		return awardPoints(ctx, q, userID, PointVoteCredit, entityID)
+		switch {
+		case voteAdded:
+			return awardPoints(ctx, q, userID, PointVoteCredit)
+		case voteRemoved:
+			return revokePoints(ctx, q, PointVoteCredit, userID)
+		}
+		return nil
 	}
 
 	if err := s.repo.InTx(ctx, runVote); err != nil {
@@ -842,7 +871,7 @@ func (s *CreditService) CreateModificationRequest(ctx context.Context, input Cre
 			if err != nil {
 				return nil, err
 			}
-			if err := awardPoints(ctx, q, input.AuthorID, PointCreateModificationRequest, mr.ID); err != nil {
+			if err := awardPoints(ctx, q, input.AuthorID, PointCreateModificationRequest); err != nil {
 				return nil, err
 			}
 			created = append(created, mr)
@@ -960,7 +989,7 @@ func (s *CreditService) CreateArtistProfileImageModificationRequest(
 		if err != nil {
 			return err
 		}
-		return awardPoints(ctx, q, authorID, PointCreateModificationRequest, created.ID)
+		return awardPoints(ctx, q, authorID, PointCreateModificationRequest)
 	}); err != nil {
 		s.deleteProfileImageBestEffort(ctx, imageURL)
 		return nil, err
@@ -1010,10 +1039,11 @@ func (s *CreditService) DeleteModificationRequest(ctx context.Context, requestID
 		return err
 	}
 	if err := s.repo.InTx(ctx, func(q repository.Querier) error {
-		if err := q.DeleteModificationRequest(ctx, requestID); err != nil {
+		deleted, err := q.DeleteModificationRequest(ctx, requestID)
+		if err != nil || deleted == 0 {
 			return err
 		}
-		return revokeTargetPoints(ctx, q, PointCreateModificationRequest, requestID)
+		return revokeAuthorPoints(ctx, q, PointCreateModificationRequest, req.AuthorID)
 	}); err != nil {
 		return err
 	}
@@ -1049,24 +1079,24 @@ func (s *CreditService) VoteModificationRequestTrust(ctx context.Context, reques
 	runTrustVote := func(q repository.Querier) error {
 		var err error
 		if score == 0 {
-			err = q.DeleteModificationRequestVote(ctx, repository.DeleteModificationRequestVoteParams{
+			var deleted int64
+			deleted, err = q.DeleteModificationRequestVote(ctx, repository.DeleteModificationRequestVoteParams{
 				UserID:    userID,
 				RequestID: requestID,
 			})
+			if err == nil && deleted == 1 {
+				err = revokePoints(ctx, q, PointVoteModificationRequest, userID)
+			}
 		} else {
-			err = q.UpsertModificationRequestVote(ctx, repository.UpsertModificationRequestVoteParams{
+			var inserted bool
+			inserted, err = q.UpsertModificationRequestVote(ctx, repository.UpsertModificationRequestVoteParams{
 				UserID:    userID,
 				RequestID: requestID,
 				Score:     score,
 			})
-		}
-		if err != nil {
-			return err
-		}
-		if score == 0 {
-			err = revokeUserPoints(ctx, q, userID, PointVoteModificationRequest, requestID)
-		} else {
-			err = awardPoints(ctx, q, userID, PointVoteModificationRequest, requestID)
+			if err == nil && inserted {
+				err = awardPoints(ctx, q, userID, PointVoteModificationRequest)
+			}
 		}
 		if err != nil {
 			return err
@@ -1086,12 +1116,13 @@ func (s *CreditService) VoteModificationRequestTrust(ctx context.Context, reques
 				if errors.Is(err, ErrVenueAlreadyExists) {
 					// The proposal became unappliable after creation; drop it like a rejected request.
 					log.Printf("[VoteModificationRequestTrust] dropping request %s: %v", requestID, err)
-					return q.DeleteModificationRequest(ctx, requestID)
+					_, err := q.DeleteModificationRequest(ctx, requestID)
+					return err
 				}
 				if err != nil {
 					return err
 				}
-				if err := q.DeleteModificationRequest(ctx, requestID); err != nil {
+				if _, err := q.DeleteModificationRequest(ctx, requestID); err != nil {
 					return err
 				}
 				now := time.Now().UTC()
@@ -1100,10 +1131,10 @@ func (s *CreditService) VoteModificationRequestTrust(ctx context.Context, reques
 				updated.LowTrustSince = sql.NullTime{}
 				updated.ResolvedAt = sql.NullTime{Time: now, Valid: true}
 			} else if updated.TrustScore <= RejectTrustThreshold {
-				if err := q.DeleteModificationRequest(ctx, requestID); err != nil {
+				if _, err := q.DeleteModificationRequest(ctx, requestID); err != nil {
 					return err
 				}
-				if err := revokeTargetPoints(ctx, q, PointCreateModificationRequest, requestID); err != nil {
+				if err := revokeAuthorPoints(ctx, q, PointCreateModificationRequest, updated.AuthorID); err != nil {
 					return err
 				}
 				rejectedMediaURL = extractProposedProfileImageURL(updated.ProposedData)
@@ -1196,7 +1227,8 @@ func (s *CreditService) applyModificationRequest(ctx context.Context, req reposi
 		if err != nil {
 			return err
 		}
-		return q.DeleteModificationRequest(ctx, req.ID)
+		_, err = q.DeleteModificationRequest(ctx, req.ID)
+		return err
 	}); err != nil {
 		return err
 	}

@@ -12,7 +12,7 @@ import (
 	"github.com/google/uuid"
 )
 
-const deleteArtistCreditVote = `-- name: DeleteArtistCreditVote :exec
+const deleteArtistCreditVote = `-- name: DeleteArtistCreditVote :execrows
 DELETE FROM artist_credit_votes
 WHERE user_id = $1 AND artist_id = $2
 `
@@ -22,12 +22,15 @@ type DeleteArtistCreditVoteParams struct {
 	ArtistID uuid.UUID
 }
 
-func (q *Queries) DeleteArtistCreditVote(ctx context.Context, arg DeleteArtistCreditVoteParams) error {
-	_, err := q.db.ExecContext(ctx, deleteArtistCreditVote, arg.UserID, arg.ArtistID)
-	return err
+func (q *Queries) DeleteArtistCreditVote(ctx context.Context, arg DeleteArtistCreditVoteParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, deleteArtistCreditVote, arg.UserID, arg.ArtistID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
 }
 
-const deleteEventCreditVote = `-- name: DeleteEventCreditVote :exec
+const deleteEventCreditVote = `-- name: DeleteEventCreditVote :execrows
 DELETE FROM event_credit_votes
 WHERE user_id = $1 AND event_id = $2
 `
@@ -37,9 +40,12 @@ type DeleteEventCreditVoteParams struct {
 	EventID uuid.UUID
 }
 
-func (q *Queries) DeleteEventCreditVote(ctx context.Context, arg DeleteEventCreditVoteParams) error {
-	_, err := q.db.ExecContext(ctx, deleteEventCreditVote, arg.UserID, arg.EventID)
-	return err
+func (q *Queries) DeleteEventCreditVote(ctx context.Context, arg DeleteEventCreditVoteParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, deleteEventCreditVote, arg.UserID, arg.EventID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
 }
 
 const deleteSustainedLowCreditArtists = `-- name: DeleteSustainedLowCreditArtists :many
@@ -47,22 +53,27 @@ DELETE FROM artists
 WHERE status = 'PENDING'
   AND low_credit_since IS NOT NULL
   AND low_credit_since <= $1
-RETURNING id
+RETURNING id, author_id
 `
 
-func (q *Queries) DeleteSustainedLowCreditArtists(ctx context.Context, lowCreditSince sql.NullTime) ([]uuid.UUID, error) {
+type DeleteSustainedLowCreditArtistsRow struct {
+	ID       uuid.UUID
+	AuthorID uuid.NullUUID
+}
+
+func (q *Queries) DeleteSustainedLowCreditArtists(ctx context.Context, lowCreditSince sql.NullTime) ([]DeleteSustainedLowCreditArtistsRow, error) {
 	rows, err := q.db.QueryContext(ctx, deleteSustainedLowCreditArtists, lowCreditSince)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var items []uuid.UUID
+	var items []DeleteSustainedLowCreditArtistsRow
 	for rows.Next() {
-		var id uuid.UUID
-		if err := rows.Scan(&id); err != nil {
+		var i DeleteSustainedLowCreditArtistsRow
+		if err := rows.Scan(&i.ID, &i.AuthorID); err != nil {
 			return nil, err
 		}
-		items = append(items, id)
+		items = append(items, i)
 	}
 	if err := rows.Close(); err != nil {
 		return nil, err
@@ -79,9 +90,9 @@ WITH deleted AS (
     WHERE status = 'PENDING'
       AND low_credit_since IS NOT NULL
       AND low_credit_since <= $1
-    RETURNING id, venue_id
+    RETURNING id, venue_id, author_id
 )
-SELECT d.id, d.venue_id, ea.artist_id
+SELECT d.id, d.venue_id, d.author_id, ea.artist_id
 FROM deleted d
 LEFT JOIN event_artists ea ON ea.event_id = d.id
 `
@@ -89,6 +100,7 @@ LEFT JOIN event_artists ea ON ea.event_id = d.id
 type DeleteSustainedLowCreditEventsRow struct {
 	ID       uuid.UUID
 	VenueID  uuid.NullUUID
+	AuthorID uuid.NullUUID
 	ArtistID uuid.NullUUID
 }
 
@@ -103,7 +115,12 @@ func (q *Queries) DeleteSustainedLowCreditEvents(ctx context.Context, lowCreditS
 	var items []DeleteSustainedLowCreditEventsRow
 	for rows.Next() {
 		var i DeleteSustainedLowCreditEventsRow
-		if err := rows.Scan(&i.ID, &i.VenueID, &i.ArtistID); err != nil {
+		if err := rows.Scan(
+			&i.ID,
+			&i.VenueID,
+			&i.AuthorID,
+			&i.ArtistID,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -122,22 +139,27 @@ DELETE FROM venues
 WHERE status = 'PENDING'
   AND low_credit_since IS NOT NULL
   AND low_credit_since <= $1
-RETURNING id
+RETURNING id, author_id
 `
 
-func (q *Queries) DeleteSustainedLowCreditVenues(ctx context.Context, lowCreditSince sql.NullTime) ([]uuid.UUID, error) {
+type DeleteSustainedLowCreditVenuesRow struct {
+	ID       uuid.UUID
+	AuthorID uuid.NullUUID
+}
+
+func (q *Queries) DeleteSustainedLowCreditVenues(ctx context.Context, lowCreditSince sql.NullTime) ([]DeleteSustainedLowCreditVenuesRow, error) {
 	rows, err := q.db.QueryContext(ctx, deleteSustainedLowCreditVenues, lowCreditSince)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var items []uuid.UUID
+	var items []DeleteSustainedLowCreditVenuesRow
 	for rows.Next() {
-		var id uuid.UUID
-		if err := rows.Scan(&id); err != nil {
+		var i DeleteSustainedLowCreditVenuesRow
+		if err := rows.Scan(&i.ID, &i.AuthorID); err != nil {
 			return nil, err
 		}
-		items = append(items, id)
+		items = append(items, i)
 	}
 	if err := rows.Close(); err != nil {
 		return nil, err
@@ -148,7 +170,7 @@ func (q *Queries) DeleteSustainedLowCreditVenues(ctx context.Context, lowCreditS
 	return items, nil
 }
 
-const deleteVenueCreditVote = `-- name: DeleteVenueCreditVote :exec
+const deleteVenueCreditVote = `-- name: DeleteVenueCreditVote :execrows
 DELETE FROM venue_credit_votes
 WHERE user_id = $1 AND venue_id = $2
 `
@@ -158,9 +180,12 @@ type DeleteVenueCreditVoteParams struct {
 	VenueID uuid.UUID
 }
 
-func (q *Queries) DeleteVenueCreditVote(ctx context.Context, arg DeleteVenueCreditVoteParams) error {
-	_, err := q.db.ExecContext(ctx, deleteVenueCreditVote, arg.UserID, arg.VenueID)
-	return err
+func (q *Queries) DeleteVenueCreditVote(ctx context.Context, arg DeleteVenueCreditVoteParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, deleteVenueCreditVote, arg.UserID, arg.VenueID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
 }
 
 const getUserArtistCreditVote = `-- name: GetUserArtistCreditVote :one
@@ -431,11 +456,12 @@ func (q *Queries) RecalculateVenueCredit(ctx context.Context, arg RecalculateVen
 	return i, err
 }
 
-const upsertArtistCreditVote = `-- name: UpsertArtistCreditVote :exec
+const upsertArtistCreditVote = `-- name: UpsertArtistCreditVote :one
 INSERT INTO artist_credit_votes (user_id, artist_id, score)
 VALUES ($1, $2, $3)
 ON CONFLICT (user_id, artist_id)
 DO UPDATE SET score = EXCLUDED.score, updated_at = NOW()
+RETURNING (xmax = 0)::boolean AS inserted
 `
 
 type UpsertArtistCreditVoteParams struct {
@@ -445,16 +471,20 @@ type UpsertArtistCreditVoteParams struct {
 }
 
 // Artist Credit Votes
-func (q *Queries) UpsertArtistCreditVote(ctx context.Context, arg UpsertArtistCreditVoteParams) error {
-	_, err := q.db.ExecContext(ctx, upsertArtistCreditVote, arg.UserID, arg.ArtistID, arg.Score)
-	return err
+// 새 투표면 inserted = true (기존 투표의 점수 변경이면 false).
+func (q *Queries) UpsertArtistCreditVote(ctx context.Context, arg UpsertArtistCreditVoteParams) (bool, error) {
+	row := q.db.QueryRowContext(ctx, upsertArtistCreditVote, arg.UserID, arg.ArtistID, arg.Score)
+	var inserted bool
+	err := row.Scan(&inserted)
+	return inserted, err
 }
 
-const upsertEventCreditVote = `-- name: UpsertEventCreditVote :exec
+const upsertEventCreditVote = `-- name: UpsertEventCreditVote :one
 INSERT INTO event_credit_votes (user_id, event_id, score)
 VALUES ($1, $2, $3)
 ON CONFLICT (user_id, event_id)
 DO UPDATE SET score = EXCLUDED.score, updated_at = NOW()
+RETURNING (xmax = 0)::boolean AS inserted
 `
 
 type UpsertEventCreditVoteParams struct {
@@ -464,16 +494,20 @@ type UpsertEventCreditVoteParams struct {
 }
 
 // Event Credit Votes
-func (q *Queries) UpsertEventCreditVote(ctx context.Context, arg UpsertEventCreditVoteParams) error {
-	_, err := q.db.ExecContext(ctx, upsertEventCreditVote, arg.UserID, arg.EventID, arg.Score)
-	return err
+// 새 투표면 inserted = true (기존 투표의 점수 변경이면 false).
+func (q *Queries) UpsertEventCreditVote(ctx context.Context, arg UpsertEventCreditVoteParams) (bool, error) {
+	row := q.db.QueryRowContext(ctx, upsertEventCreditVote, arg.UserID, arg.EventID, arg.Score)
+	var inserted bool
+	err := row.Scan(&inserted)
+	return inserted, err
 }
 
-const upsertVenueCreditVote = `-- name: UpsertVenueCreditVote :exec
+const upsertVenueCreditVote = `-- name: UpsertVenueCreditVote :one
 INSERT INTO venue_credit_votes (user_id, venue_id, score)
 VALUES ($1, $2, $3)
 ON CONFLICT (user_id, venue_id)
 DO UPDATE SET score = EXCLUDED.score, updated_at = NOW()
+RETURNING (xmax = 0)::boolean AS inserted
 `
 
 type UpsertVenueCreditVoteParams struct {
@@ -483,7 +517,10 @@ type UpsertVenueCreditVoteParams struct {
 }
 
 // Venue Credit Votes
-func (q *Queries) UpsertVenueCreditVote(ctx context.Context, arg UpsertVenueCreditVoteParams) error {
-	_, err := q.db.ExecContext(ctx, upsertVenueCreditVote, arg.UserID, arg.VenueID, arg.Score)
-	return err
+// 새 투표면 inserted = true (기존 투표의 점수 변경이면 false).
+func (q *Queries) UpsertVenueCreditVote(ctx context.Context, arg UpsertVenueCreditVoteParams) (bool, error) {
+	row := q.db.QueryRowContext(ctx, upsertVenueCreditVote, arg.UserID, arg.VenueID, arg.Score)
+	var inserted bool
+	err := row.Scan(&inserted)
+	return inserted, err
 }

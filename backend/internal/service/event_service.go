@@ -525,7 +525,7 @@ func (s *EventService) CreateEvent(ctx context.Context, input CreateEventInput) 
 				return err
 			}
 		}
-		return awardPoints(ctx, q, input.AuthorID, PointCreateEvent, createdEvent.ID)
+		return awardPoints(ctx, q, input.AuthorID, PointCreateEvent)
 	}); err != nil {
 		return nil, err
 	}
@@ -636,6 +636,10 @@ func (s *EventService) RateEvent(ctx context.Context, eventID, userID uuid.UUID,
 	}
 
 	return s.repo.InTx(ctx, func(q repository.Querier) error {
+		// 잠금 순서: (유저, 이벤트) advisory lock → 이벤트 행. PutEventAction·DeleteEventRating과 같은 순서여야 데드락이 없습니다.
+		if err := q.LockUserEventAction(ctx, repository.LockUserEventActionParams{UserID: userID, EventID: eventID}); err != nil {
+			return err
+		}
 		event, err := q.GetEventForUpdate(ctx, eventID)
 		if err != nil {
 			return err
@@ -669,11 +673,12 @@ func (s *EventService) RateEvent(ctx context.Context, eventID, userID uuid.UUID,
 			countDelta = 0
 		}
 
-		if err := q.RateEvent(ctx, repository.RateEventParams{
+		inserted, err := q.RateEvent(ctx, repository.RateEventParams{
 			UserID:  userID,
 			EventID: eventID,
 			Score:   score,
-		}); err != nil {
+		})
+		if err != nil {
 			return err
 		}
 
@@ -699,12 +704,15 @@ func (s *EventService) RateEvent(ctx context.Context, eventID, userID uuid.UUID,
 			}
 		}
 
-		return awardPoints(ctx, q, userID, PointRateEvent, eventID)
+		if !inserted {
+			return nil
+		}
+		return awardPoints(ctx, q, userID, PointRateEvent)
 	})
 }
 
 func removeUserEventRatingTx(ctx context.Context, q repository.Querier, eventID, userID uuid.UUID) error {
-	prevRating, err := q.GetUserRatingForEvent(ctx, repository.GetUserRatingForEventParams{
+	prevScore, err := q.DeleteUserEventRating(ctx, repository.DeleteUserEventRatingParams{
 		UserID:  userID,
 		EventID: eventID,
 	})
@@ -715,22 +723,15 @@ func removeUserEventRatingTx(ctx context.Context, q repository.Querier, eventID,
 		return err
 	}
 
-	if err := q.DeleteUserEventRating(ctx, repository.DeleteUserEventRatingParams{
-		UserID:  userID,
-		EventID: eventID,
-	}); err != nil {
-		return err
-	}
-
 	if err := q.UpdateEventRating(ctx, repository.UpdateEventRatingParams{
-		ScoreDelta: -float64(prevRating.Score),
+		ScoreDelta: -float64(prevScore),
 		CountDelta: -1,
 		ID:         eventID,
 	}); err != nil {
 		return err
 	}
 
-	if err := revokeUserPoints(ctx, q, userID, PointRateEvent, eventID); err != nil {
+	if err := revokePoints(ctx, q, PointRateEvent, userID); err != nil {
 		return err
 	}
 
@@ -747,18 +748,36 @@ func removeUserEventRatingTx(ctx context.Context, q repository.Querier, eventID,
 
 func (s *EventService) DeleteEventRating(ctx context.Context, eventID, userID uuid.UUID) error {
 	return s.repo.InTx(ctx, func(q repository.Querier) error {
+		if err := q.LockUserEventAction(ctx, repository.LockUserEventActionParams{UserID: userID, EventID: eventID}); err != nil {
+			return err
+		}
 		return removeUserEventRatingTx(ctx, q, eventID, userID)
 	})
 }
 
 func (s *EventService) PutEventAction(ctx context.Context, userID, eventID uuid.UUID, status int32) error {
 	return s.repo.InTx(ctx, func(q repository.Querier) error {
-		// '참가' 상태(status=2)에서 해제(status=0)하거나 다른 상태로 변경 시 평점도 삭제
-		if status != 2 {
-			if err := removeUserEventRatingTx(ctx, q, eventID, userID); err != nil {
+		if err := q.LockUserEventAction(ctx, repository.LockUserEventActionParams{UserID: userID, EventID: eventID}); err != nil {
+			return err
+		}
+		if status == 2 {
+			started, err := q.AttendEvent(ctx, repository.AttendEventParams{UserID: userID, EventID: eventID})
+			if err != nil || started == 0 {
 				return err
 			}
-			if err := revokeUserPoints(ctx, q, userID, PointAttendEvent, eventID); err != nil {
+			return awardPoints(ctx, q, userID, PointAttendEvent)
+		}
+
+		// '참가' 상태(status=2)에서 해제(status=0)하거나 다른 상태로 변경 시 평점도 삭제
+		if err := removeUserEventRatingTx(ctx, q, eventID, userID); err != nil {
+			return err
+		}
+		left, err := q.LeaveEventAttendance(ctx, repository.LeaveEventAttendanceParams{UserID: userID, EventID: eventID})
+		if err != nil {
+			return err
+		}
+		if left == 1 {
+			if err := revokePoints(ctx, q, PointAttendEvent, userID); err != nil {
 				return err
 			}
 		}
@@ -769,17 +788,11 @@ func (s *EventService) PutEventAction(ctx context.Context, userID, eventID uuid.
 				EventID: eventID,
 			})
 		}
-		if err := q.UpsertUserEventAction(ctx, repository.UpsertUserEventActionParams{
+		return q.UpsertUserEventAction(ctx, repository.UpsertUserEventActionParams{
 			UserID:  userID,
 			EventID: eventID,
 			Status:  status,
-		}); err != nil {
-			return err
-		}
-		if status == 2 {
-			return awardPoints(ctx, q, userID, PointAttendEvent, eventID)
-		}
-		return nil
+		})
 	})
 }
 
@@ -809,11 +822,15 @@ func (s *EventService) DeleteEvent(ctx context.Context, eventID, userID uuid.UUI
 	return s.repo.InTx(ctx, func(q repository.Querier) error {
 		oldArtists, _ := q.GetArtistsForEvent(ctx, eventID)
 
-		if err := q.DeleteEvent(ctx, eventID); err != nil {
+		deleted, err := q.DeleteEvent(ctx, eventID)
+		if err != nil {
 			return err
 		}
-		if err := revokeTargetPoints(ctx, q, PointCreateEvent, eventID); err != nil {
-			return err
+		// 승인된 이벤트는 관리자가 삭제해도 작성 포인트를 회수하지 않습니다.
+		if deleted.Status == "PENDING" {
+			if err := revokeAuthorPoints(ctx, q, PointCreateEvent, deleted.AuthorID); err != nil {
+				return err
+			}
 		}
 
 		if ev.VenueID.Valid {

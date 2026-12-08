@@ -101,17 +101,20 @@ func (q *Queries) DeleteExpiredModificationRequests(ctx context.Context, created
 	return items, nil
 }
 
-const deleteModificationRequest = `-- name: DeleteModificationRequest :exec
+const deleteModificationRequest = `-- name: DeleteModificationRequest :execrows
 DELETE FROM modification_requests
 WHERE id = $1
 `
 
-func (q *Queries) DeleteModificationRequest(ctx context.Context, id uuid.UUID) error {
-	_, err := q.db.ExecContext(ctx, deleteModificationRequest, id)
-	return err
+func (q *Queries) DeleteModificationRequest(ctx context.Context, id uuid.UUID) (int64, error) {
+	result, err := q.db.ExecContext(ctx, deleteModificationRequest, id)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
 }
 
-const deleteModificationRequestVote = `-- name: DeleteModificationRequestVote :exec
+const deleteModificationRequestVote = `-- name: DeleteModificationRequestVote :execrows
 DELETE FROM modification_request_votes
 WHERE user_id = $1 AND request_id = $2
 `
@@ -121,9 +124,12 @@ type DeleteModificationRequestVoteParams struct {
 	RequestID uuid.UUID
 }
 
-func (q *Queries) DeleteModificationRequestVote(ctx context.Context, arg DeleteModificationRequestVoteParams) error {
-	_, err := q.db.ExecContext(ctx, deleteModificationRequestVote, arg.UserID, arg.RequestID)
-	return err
+func (q *Queries) DeleteModificationRequestVote(ctx context.Context, arg DeleteModificationRequestVoteParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, deleteModificationRequestVote, arg.UserID, arg.RequestID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
 }
 
 const deleteSustainedLowTrustModificationRequests = `-- name: DeleteSustainedLowTrustModificationRequests :many
@@ -422,11 +428,12 @@ func (q *Queries) RecalculateModificationRequestTrust(ctx context.Context, arg R
 	return i, err
 }
 
-const upsertModificationRequestVote = `-- name: UpsertModificationRequestVote :exec
+const upsertModificationRequestVote = `-- name: UpsertModificationRequestVote :one
 INSERT INTO modification_request_votes (user_id, request_id, score)
 VALUES ($1, $2, $3)
 ON CONFLICT (user_id, request_id)
 DO UPDATE SET score = EXCLUDED.score, updated_at = NOW()
+RETURNING (xmax = 0)::boolean AS inserted
 `
 
 type UpsertModificationRequestVoteParams struct {
@@ -435,7 +442,10 @@ type UpsertModificationRequestVoteParams struct {
 	Score     int32
 }
 
-func (q *Queries) UpsertModificationRequestVote(ctx context.Context, arg UpsertModificationRequestVoteParams) error {
-	_, err := q.db.ExecContext(ctx, upsertModificationRequestVote, arg.UserID, arg.RequestID, arg.Score)
-	return err
+// 새 투표면 inserted = true (기존 투표의 점수 변경이면 false).
+func (q *Queries) UpsertModificationRequestVote(ctx context.Context, arg UpsertModificationRequestVoteParams) (bool, error) {
+	row := q.db.QueryRowContext(ctx, upsertModificationRequestVote, arg.UserID, arg.RequestID, arg.Score)
+	var inserted bool
+	err := row.Scan(&inserted)
+	return inserted, err
 }

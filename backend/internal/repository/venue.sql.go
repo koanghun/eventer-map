@@ -117,14 +117,22 @@ func (q *Queries) CreateVenue(ctx context.Context, arg CreateVenueParams) (Venue
 	return i, err
 }
 
-const deleteVenue = `-- name: DeleteVenue :exec
+const deleteVenue = `-- name: DeleteVenue :one
 DELETE FROM venues
 WHERE id = $1
+RETURNING status, author_id
 `
 
-func (q *Queries) DeleteVenue(ctx context.Context, id uuid.UUID) error {
-	_, err := q.db.ExecContext(ctx, deleteVenue, id)
-	return err
+type DeleteVenueRow struct {
+	Status   string
+	AuthorID uuid.NullUUID
+}
+
+func (q *Queries) DeleteVenue(ctx context.Context, id uuid.UUID) (DeleteVenueRow, error) {
+	row := q.db.QueryRowContext(ctx, deleteVenue, id)
+	var i DeleteVenueRow
+	err := row.Scan(&i.Status, &i.AuthorID)
+	return i, err
 }
 
 const findDuplicateVenue = `-- name: FindDuplicateVenue :one

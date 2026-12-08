@@ -426,15 +426,18 @@ erDiagram
 ## 8. 🏅 `000023` 유저 포인트(경험치·토큰) 내역
 
 1. **`users.experience` / `users.tokens`**: 액션마다 같은 양이 쌓입니다. 경험치는 소모되지 않고, 레벨은 서버에서 `25·L·(L−1)` 누적 경험치 기준으로 계산합니다(`service.LevelForExperience`).
-2. **`user_point_ledger`** — 현재 유효한 지급 내역
-   | 컬럼명 | 데이터 타입 | 제약 조건 | 설명 |
-   | :--- | :--- | :--- | :--- |
-   | `user_id` | `UUID` | `PK`, `FK users ON DELETE CASCADE` | 지급 대상 유저 |
-   | `action` | `VARCHAR` | `PK` | `CREATE_EVENT`, `CREATE_ARTIST`, `CREATE_VENUE`, `CREATE_MODIFICATION_REQUEST`, `CREATE_THREAD`, `ATTEND_EVENT`, `RATE_EVENT`, `VOTE_MODIFICATION_REQUEST`, `VOTE_CREDIT`, `RECOMMEND_THREAD` |
-   | `target_id` | `UUID` | `PK` | 액션 대상 ID (FK 없음, 다형) |
-   | `exp_delta` / `token_delta` | `INTEGER` | `NOT NULL` | 지급량 |
-   | `created_at` | `TIMESTAMPTZ` | `NOT NULL` | 지급 시각 |
-3. **정책**: `(user, action, target)`당 1회만 지급합니다(`AwardUserPoints`, `ON CONFLICT DO NOTHING`). 액션을 취소하면(추천 취소, 투표 0, 참가 해제, 평가 삭제) 회수하고, 작성 콘텐츠가 본인·관리자·투표에 의해 삭제돼도 회수합니다(`RevokeUserPoints`). 경험치는 0 아래로 내려가지 않지만, 토큰(UO)은 `000026`부터 이미 소모한 만큼 음수(빚)로 남아 다음 지급분에서 차감됩니다(참가→사용→참가 취소 반복 파밍 방지). 수정 리퀘스트가 반영(APPLIED)되거나 기간 만료, 적용 불가로 정리될 때는 회수하지 않습니다.
+2. **지급 원장 없음** (`000023`의 `user_point_ledger`는 `000040`에서 삭제): 지급·회수는 원본 행의 생성·삭제·상태 전환이 일어난 같은 트랜잭션에서 `AwardUserPoints`(1회분 지급)와 `RevokeUserPoints`(유저 목록 × 1회분 회수)로 처리합니다. 원본 행이 있으면 지급된 것으로 봅니다(`service/points.go`).
+   | 액션 | 지급 | 회수 |
+   | :--- | :--- | :--- |
+   | 작성 `CREATE_EVENT`·`CREATE_ARTIST`·`CREATE_VENUE` (30/20/20) | 생성 시 | `PENDING` 상태에서 삭제될 때(본인·관리자 삭제, 투표 삭제) `author_id`에서. **승인된 콘텐츠는 관리자가 삭제해도 회수하지 않음** |
+   | `CREATE_THREAD` (5) | 생성 시 | 스레드 삭제 시 `author_id`에서 (이벤트 삭제로 CASCADE될 때는 회수 안 함) |
+   | `CREATE_MODIFICATION_REQUEST` (10) | 생성 시 | 거부(신뢰 투표 하한, 본인·관리자 삭제) 시 `author_id`에서. 반영(APPLIED)·기간 만료·적용 불가는 회수 안 함 |
+   | `ATTEND_EVENT` (5) | `event_user_actions.status`가 새로 2가 될 때(`AttendEvent` 영향 행 1) | 2에서 벗어날 때(`LeaveEventAttendance` 영향 행 1) |
+   | `RATE_EVENT` (3) | 새 평가(`RateEvent`의 `inserted`) | 평가 삭제(`DeleteUserEventRating`이 행 반환) |
+   | `VOTE_CREDIT`·`VOTE_MODIFICATION_REQUEST` (2) | 새 투표(`Upsert*Vote`의 `inserted`, 점수 변경은 지급 없음) | 투표 취소(삭제 영향 행 1) |
+   | `RECOMMEND_THREAD` (1) | 추천 행 삽입 | 추천 행 삭제 |
+
+3. **정책**: 대상이 삭제돼 원본 행이 CASCADE로 사라질 때는 회수하지 않습니다. 경험치는 0 아래로 내려가지 않지만, 토큰(UO)은 `000026`부터 이미 소모한 만큼 음수(빚)로 남아 다음 지급분에서 차감됩니다(참가→사용→참가 취소 반복 파밍 방지). 회수량은 회수 시점의 `pointRewards`이므로 지급량을 바꾸면 이미 지급된 양과 회수량이 달라질 수 있습니다. 크레딧 투표는 `PENDING` 엔티티에만 받습니다(그 외 `409`).
 
 ## 9. 🍊 `000026` UO(울트라 오렌지)
 

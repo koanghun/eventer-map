@@ -12,76 +12,47 @@ import (
 	"github.com/lib/pq"
 )
 
-const awardUserPoints = `-- name: AwardUserPoints :execrows
-WITH inserted AS (
-    INSERT INTO user_point_ledger (user_id, action, target_id, exp_delta, token_delta)
-    VALUES ($1, $2, $3, $4, $5)
-    ON CONFLICT (user_id, action, target_id) DO NOTHING
-    RETURNING user_id, exp_delta, token_delta
-)
-UPDATE users u
-SET experience = u.experience + i.exp_delta,
-    tokens = u.tokens + i.token_delta
-FROM inserted i
-WHERE u.id = i.user_id
+const awardUserPoints = `-- name: AwardUserPoints :exec
+UPDATE users
+SET experience = experience + $1::int,
+    tokens = tokens + $1::int
+WHERE id = $2
 `
 
 type AwardUserPointsParams struct {
-	UserID     uuid.UUID
-	Action     string
-	TargetID   uuid.UUID
-	ExpDelta   int32
-	TokenDelta int32
+	Amount int32
+	UserID uuid.UUID
 }
 
-// (user_id, action, target_id)당 1회만 지급합니다. 이미 지급된 경우 0을 반환합니다.
-func (q *Queries) AwardUserPoints(ctx context.Context, arg AwardUserPointsParams) (int64, error) {
-	result, err := q.db.ExecContext(ctx, awardUserPoints,
-		arg.UserID,
-		arg.Action,
-		arg.TargetID,
-		arg.ExpDelta,
-		arg.TokenDelta,
-	)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected()
+// 경험치와 토큰(UO)을 같은 양만큼 지급합니다.
+func (q *Queries) AwardUserPoints(ctx context.Context, arg AwardUserPointsParams) error {
+	_, err := q.db.ExecContext(ctx, awardUserPoints, arg.Amount, arg.UserID)
+	return err
 }
 
-const revokeUserPoints = `-- name: RevokeUserPoints :execrows
-WITH removed AS (
-    DELETE FROM user_point_ledger l
-    WHERE l.action = $1
-      AND l.target_id = ANY($2::uuid[])
-      AND ($3::uuid IS NULL OR l.user_id = $3::uuid)
-    RETURNING l.user_id, l.exp_delta, l.token_delta
-), totals AS (
-    SELECT user_id, SUM(exp_delta)::int AS exp_total, SUM(token_delta)::int AS token_total
-    FROM removed
-    GROUP BY user_id
+const revokeUserPoints = `-- name: RevokeUserPoints :exec
+WITH totals AS (
+    SELECT r.user_id, COUNT(*)::int AS times
+    FROM unnest($2::uuid[]) AS r(user_id)
+    GROUP BY r.user_id
 )
 UPDATE users u
-SET experience = GREATEST(u.experience - t.exp_total, 0),
-    tokens = u.tokens - t.token_total
+SET experience = GREATEST(u.experience - $1::int * t.times, 0),
+    tokens = u.tokens - $1::int * t.times
 FROM totals t
 WHERE u.id = t.user_id
 `
 
 type RevokeUserPointsParams struct {
-	Action    string
-	TargetIds []uuid.UUID
-	UserID    uuid.NullUUID
+	Amount  int32
+	UserIds []uuid.UUID
 }
 
-// 대상의 지급 내역을 지우고 잔액을 회수합니다. user_id가 NULL이면 대상 기준 전체 회수(콘텐츠 삭제).
-// 이미 소모한 울트라 오렌지(tokens)는 음수 잔액(빚)으로 남아 다음 지급분에서 차감됩니다.
-func (q *Queries) RevokeUserPoints(ctx context.Context, arg RevokeUserPointsParams) (int64, error) {
-	result, err := q.db.ExecContext(ctx, revokeUserPoints, arg.Action, pq.Array(arg.TargetIds), arg.UserID)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected()
+// user_ids의 항목마다 amount씩 회수합니다(같은 유저가 여러 번 나오면 그 횟수만큼).
+// 경험치는 0 아래로 내려가지 않고, 이미 소모한 UO(tokens)는 음수 잔액(빚)으로 남아 다음 지급분에서 차감됩니다.
+func (q *Queries) RevokeUserPoints(ctx context.Context, arg RevokeUserPointsParams) error {
+	_, err := q.db.ExecContext(ctx, revokeUserPoints, arg.Amount, pq.Array(arg.UserIds))
+	return err
 }
 
 const spendUserTokens = `-- name: SpendUserTokens :execrows
