@@ -20,7 +20,8 @@ export interface CalendarEventSource {
 }
 
 interface CalendarEventDetails {
-    location?: string;
+    venueName?: string;
+    address?: string;
     url: string;
 }
 
@@ -81,10 +82,13 @@ function nextDay(date: string): string {
     return d.toISOString().slice(0, 10);
 }
 
-/** 기간 이벤트나 시각 미지정(초=59) 이벤트는 종일 일정, 그 외는 시작~종료 시각 일정으로 만든다. */
+/**
+ * 기간 이벤트나 시각 미지정(초=59) 이벤트는 종일 일정, 그 외는 시작~종료 시각 일정으로 만든다.
+ * location은 주소만 둔다: iOS 캘린더는 CalDAV로 받은 문자열을 지오코딩하므로 장소명이 섞이면 지도 위치로 인식하지 못한다.
+ */
 export function buildCalendarEventBody(
     event: CalendarEventSource,
-    { location, url }: CalendarEventDetails
+    { venueName, address, url }: CalendarEventDetails
 ): CalendarEventBody | null {
     if (!event.date) return null;
 
@@ -105,8 +109,8 @@ export function buildCalendarEventBody(
         id: toCalendarEventId(event.id),
         status: 'confirmed',
         summary: event.title ?? '',
-        ...(location ? { location } : {}),
-        description: url,
+        ...(address || venueName ? { location: address || venueName } : {}),
+        description: address && venueName ? `${venueName}\n${url}` : url,
         start,
         end,
         source: { title: 'Eventer Map', url },

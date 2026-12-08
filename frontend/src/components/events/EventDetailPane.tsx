@@ -426,10 +426,7 @@ export default function EventDetailPane({
         if (!eventId) return;
         googleCalendar.addEvent(
             { ...displayEvent, id: eventId },
-            {
-                location: [venueName, venueAddress].filter(Boolean).join(', ') || undefined,
-                url: shareUrl,
-            },
+            { venueName: venueName || undefined, address: venueAddress || undefined, url: shareUrl },
             saved
         );
     };
