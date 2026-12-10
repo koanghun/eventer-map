@@ -519,6 +519,24 @@ func (e UserEventActionStatus) Valid() bool {
 	}
 }
 
+// Defines values for UserNotificationKind.
+const (
+	MENTION     UserNotificationKind = "MENTION"
+	THREADREPLY UserNotificationKind = "THREAD_REPLY"
+)
+
+// Valid indicates whether the value is a known member of the UserNotificationKind enum.
+func (e UserNotificationKind) Valid() bool {
+	switch e {
+	case MENTION:
+		return true
+	case THREADREPLY:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for UserProfileRole.
 const (
 	ADMIN UserProfileRole = "ADMIN"
@@ -1051,9 +1069,12 @@ type EventThread struct {
 	IsMine bool `json:"isMine"`
 
 	// IsRecommended 현재 조회자의 추천 여부 (비로그인 시 false)
-	IsRecommended  bool      `json:"isRecommended"`
-	RecommendCount int       `json:"recommendCount"`
-	UpdatedAt      time.Time `json:"updatedAt"`
+	IsRecommended  bool `json:"isRecommended"`
+	RecommendCount int  `json:"recommendCount"`
+
+	// ReplyCount 답글 수
+	ReplyCount int       `json:"replyCount"`
+	UpdatedAt  time.Time `json:"updatedAt"`
 }
 
 // EventThreadAuthor defines model for EventThreadAuthor.
@@ -1081,6 +1102,26 @@ type EventThreadListResponse struct {
 	// NextCursor 다음 페이지 커서 (마지막 페이지면 null)
 	NextCursor *string       `json:"nextCursor,omitempty"`
 	Threads    []EventThread `json:"threads"`
+}
+
+// EventThreadReply defines model for EventThreadReply.
+type EventThreadReply struct {
+	// Author 탈퇴한 유저의 답글은 null
+	Author    *EventThreadAuthor `json:"author,omitempty"`
+	Content   string             `json:"content"`
+	CreatedAt time.Time          `json:"createdAt"`
+	Id        openapi_types.UUID `json:"id"`
+
+	// IsMine 현재 조회자의 작성 여부 (비로그인 시 false)
+	IsMine   bool               `json:"isMine"`
+	ThreadId openapi_types.UUID `json:"threadId"`
+}
+
+// EventThreadReplyListResponse defines model for EventThreadReplyListResponse.
+type EventThreadReplyListResponse struct {
+	// NextCursor 다음 페이지 커서 (마지막 페이지면 null)
+	NextCursor *string            `json:"nextCursor,omitempty"`
+	Replies    []EventThreadReply `json:"replies"`
 }
 
 // EventType SINGLE: 라이브 등 단일 이벤트, PERIOD: 전시회·팝업 스토어 등 기간 이벤트 (등록 후 변경 불가. 입력에서 생략하면 SINGLE로 간주하므로 PERIOD 이벤트 수정 시 반드시 PERIOD를 보내야 함)
@@ -1174,6 +1215,11 @@ type LocalLoginRequest struct {
 
 	// Password 사용자의 비밀번호
 	Password string `json:"password"`
+}
+
+// MarkNotificationsReadInput defines model for MarkNotificationsReadInput.
+type MarkNotificationsReadInput struct {
+	ReadBefore *time.Time `json:"readBefore,omitempty"`
 }
 
 // ModificationEntityType defines model for ModificationEntityType.
@@ -1376,6 +1422,43 @@ type UserEventAction struct {
 
 // UserEventActionStatus 1: 체크(북마크), 2: 참가
 type UserEventActionStatus int
+
+// UserNotification defines model for UserNotification.
+type UserNotification struct {
+	// Actor 알림을 만든 유저 (탈퇴 시 null)
+	Actor *EventThreadAuthor `json:"actor,omitempty"`
+
+	// Content 알림을 만든 답글 또는 스레드의 본문
+	Content    string             `json:"content"`
+	CreatedAt  time.Time          `json:"createdAt"`
+	EventId    openapi_types.UUID `json:"eventId"`
+	EventTitle string             `json:"eventTitle"`
+	Id         openapi_types.UUID `json:"id"`
+	IsRead     bool               `json:"isRead"`
+
+	// Kind THREAD_REPLY: 내 스레드에 답글, MENTION: 스레드 또는 답글에서 나를 멘션
+	Kind UserNotificationKind `json:"kind"`
+
+	// ReplyId 답글에서 생긴 알림이면 답글 ID, 스레드 본문 멘션이면 null
+	ReplyId  *openapi_types.UUID `json:"replyId,omitempty"`
+	ThreadId openapi_types.UUID  `json:"threadId"`
+}
+
+// UserNotificationKind THREAD_REPLY: 내 스레드에 답글, MENTION: 스레드 또는 답글에서 나를 멘션
+type UserNotificationKind string
+
+// UserNotificationListResponse defines model for UserNotificationListResponse.
+type UserNotificationListResponse struct {
+	// FetchedAt 서버 조회 기준 시각 (읽음 처리 시 readBefore로 사용)
+	FetchedAt time.Time `json:"fetchedAt"`
+
+	// NextCursor 다음 페이지 커서 (마지막 페이지면 null)
+	NextCursor    *string            `json:"nextCursor,omitempty"`
+	Notifications []UserNotification `json:"notifications"`
+
+	// UnreadCount 읽지 않은 알림 수
+	UnreadCount int `json:"unreadCount"`
+}
 
 // UserProfile defines model for UserProfile.
 type UserProfile struct {
@@ -1615,6 +1698,13 @@ type PostAuthRefreshParams struct {
 	RefreshToken string `form:"refreshToken" json:"refreshToken"`
 }
 
+// ListEventThreadRepliesParams defines parameters for ListEventThreadReplies.
+type ListEventThreadRepliesParams struct {
+	// Cursor 이전 응답의 nextCursor 값 (불투명 문자열)
+	Cursor *string `form:"cursor,omitempty" json:"cursor,omitempty"`
+	Limit  *int    `form:"limit,omitempty" json:"limit,omitempty"`
+}
+
 // GetEventsParams defines parameters for GetEvents.
 type GetEventsParams struct {
 	// MinLat 최소 위도 (남쪽 경계)
@@ -1728,6 +1818,15 @@ type GetUsersMeFollowingEventsParams struct {
 	Offset *int `form:"offset,omitempty" json:"offset,omitempty"`
 }
 
+// ListMyNotificationsParams defines parameters for ListMyNotifications.
+type ListMyNotificationsParams struct {
+	Limit *int `form:"limit,omitempty" json:"limit,omitempty"`
+
+	// Cursor 이전 응답의 nextCursor 값 (불투명 문자열)
+	Cursor     *string `form:"cursor,omitempty" json:"cursor,omitempty"`
+	UnreadOnly *bool   `form:"unreadOnly,omitempty" json:"unreadOnly,omitempty"`
+}
+
 // GetUsersMeRecapParams defines parameters for GetUsersMeRecap.
 type GetUsersMeRecapParams struct {
 	// Year 대상 연도 (생략 시 Asia/Tokyo 기준 올해)
@@ -1791,6 +1890,9 @@ type PostAuthSignupVerifyJSONRequestBody = VerifyEmailRequest
 // PostAuthXLoginJSONRequestBody defines body for PostAuthXLogin for application/json ContentType.
 type PostAuthXLoginJSONRequestBody = XOAuthCallbackRequest
 
+// CreateEventThreadReplyJSONRequestBody defines body for CreateEventThreadReply for application/json ContentType.
+type CreateEventThreadReplyJSONRequestBody = EventThreadInput
+
 // PostEventsMultipartRequestBody defines body for PostEvents for multipart/form-data ContentType.
 type PostEventsMultipartRequestBody = EventInput
 
@@ -1832,6 +1934,9 @@ type PostUsersMeLinkGoogleJSONRequestBody = LinkGoogleRequest
 
 // PostUsersMeLinkXJSONRequestBody defines body for PostUsersMeLinkX for application/json ContentType.
 type PostUsersMeLinkXJSONRequestBody = XOAuthCallbackRequest
+
+// MarkMyNotificationsReadJSONRequestBody defines body for MarkMyNotificationsRead for application/json ContentType.
+type MarkMyNotificationsReadJSONRequestBody = MarkNotificationsReadInput
 
 // PutUsersMePasswordJSONRequestBody defines body for PutUsersMePassword for application/json ContentType.
 type PutUsersMePasswordJSONRequestBody = UpdatePasswordRequest
@@ -2146,6 +2251,11 @@ type ClientInterface interface {
 	// Corresponds with POST /auth/x/login (the `PostAuthXLogin` operationId).
 	PostAuthXLogin(ctx context.Context, body PostAuthXLoginJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// DeleteEventThreadReply 답글 삭제 (작성자 또는 관리자)
+	//
+	// Corresponds with DELETE /event-thread-replies/{replyId} (the `DeleteEventThreadReply` operationId).
+	DeleteEventThreadReply(ctx context.Context, replyId openapi_types.UUID, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// DeleteEventThread 스레드 삭제 (작성자 또는 관리자)
 	//
 	// Corresponds with DELETE /event-threads/{threadId} (the `DeleteEventThread` operationId).
@@ -2160,6 +2270,34 @@ type ClientInterface interface {
 	//
 	// Corresponds with PUT /event-threads/{threadId}/recommend (the `RecommendEventThread` operationId).
 	RecommendEventThread(ctx context.Context, threadId openapi_types.UUID, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ListEventThreadReplies 스레드 답글 목록 조회
+	//
+	// 오래된 순으로 정렬된 답글을 커서 기반으로 조회합니다.
+	// 조회자와 차단 관계인 작성자의 답글은 제외됩니다.
+	//
+	// Corresponds with GET /event-threads/{threadId}/replies (the `ListEventThreadReplies` operationId).
+	ListEventThreadReplies(ctx context.Context, threadId openapi_types.UUID, params *ListEventThreadRepliesParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CreateEventThreadReplyWithBody 스레드 답글 작성
+	//
+	// 본문의 @닉네임 멘션과 스레드 작성자에게 알림을 보냅니다.
+	// 봇 계정은 24시간 답글 상한과, 같은 스레드에서 같은 유저와 주고받는 연속 답글 상한이 있습니다.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /event-threads/{threadId}/replies (the `CreateEventThreadReply` operationId).
+	CreateEventThreadReplyWithBody(ctx context.Context, threadId openapi_types.UUID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CreateEventThreadReply 스레드 답글 작성
+	//
+	// 본문의 @닉네임 멘션과 스레드 작성자에게 알림을 보냅니다.
+	// 봇 계정은 24시간 답글 상한과, 같은 스레드에서 같은 유저와 주고받는 연속 답글 상한이 있습니다.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /event-threads/{threadId}/replies (the `CreateEventThreadReply` operationId).
+	CreateEventThreadReply(ctx context.Context, threadId openapi_types.UUID, body CreateEventThreadReplyJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// GetEvents 이벤트 목록 조회 (지도 좌표 범위 및 참가자 순 정렬 지원)
 	//
@@ -2504,6 +2642,32 @@ type ClientInterface interface {
 	//
 	// Corresponds with POST /users/me/link-x/authorize (the `PostUsersMeLinkXAuthorize` operationId).
 	PostUsersMeLinkXAuthorize(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ListMyNotifications 내 답글·멘션 알림 목록
+	//
+	// 내 스레드에 달린 답글(THREAD_REPLY)과 스레드·답글 본문의 @닉네임 멘션(MENTION)을 최신순으로 반환합니다.
+	// 나와 차단 관계인 유저가 만든 알림은 제외됩니다.
+	//
+	// Corresponds with GET /users/me/notifications (the `ListMyNotifications` operationId).
+	ListMyNotifications(ctx context.Context, params *ListMyNotificationsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// MarkMyNotificationsReadWithBody 내 답글·멘션 알림 읽음 처리
+	//
+	// readBefore(생략 시 현재 시각) 이전에 만들어진 읽지 않은 알림을 모두 읽음 처리합니다.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /users/me/notifications/read (the `MarkMyNotificationsRead` operationId).
+	MarkMyNotificationsReadWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// MarkMyNotificationsRead 내 답글·멘션 알림 읽음 처리
+	//
+	// readBefore(생략 시 현재 시각) 이전에 만들어진 읽지 않은 알림을 모두 읽음 처리합니다.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /users/me/notifications/read (the `MarkMyNotificationsRead` operationId).
+	MarkMyNotificationsRead(ctx context.Context, body MarkMyNotificationsReadJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// PutUsersMePasswordWithBody 비밀번호 변경
 	//
@@ -3196,6 +3360,21 @@ func (c *Client) PostAuthXLogin(ctx context.Context, body PostAuthXLoginJSONRequ
 	return c.Client.Do(req)
 }
 
+// DeleteEventThreadReply 답글 삭제 (작성자 또는 관리자)
+//
+// Corresponds with DELETE /event-thread-replies/{replyId} (the `DeleteEventThreadReply` operationId).
+func (c *Client) DeleteEventThreadReply(ctx context.Context, replyId openapi_types.UUID, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewDeleteEventThreadReplyRequest(c.Server, replyId)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
 // DeleteEventThread 스레드 삭제 (작성자 또는 관리자)
 //
 // Corresponds with DELETE /event-threads/{threadId} (the `DeleteEventThread` operationId).
@@ -3231,6 +3410,64 @@ func (c *Client) UnrecommendEventThread(ctx context.Context, threadId openapi_ty
 // Corresponds with PUT /event-threads/{threadId}/recommend (the `RecommendEventThread` operationId).
 func (c *Client) RecommendEventThread(ctx context.Context, threadId openapi_types.UUID, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewRecommendEventThreadRequest(c.Server, threadId)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ListEventThreadReplies 스레드 답글 목록 조회
+//
+// 오래된 순으로 정렬된 답글을 커서 기반으로 조회합니다.
+// 조회자와 차단 관계인 작성자의 답글은 제외됩니다.
+//
+// Corresponds with GET /event-threads/{threadId}/replies (the `ListEventThreadReplies` operationId).
+func (c *Client) ListEventThreadReplies(ctx context.Context, threadId openapi_types.UUID, params *ListEventThreadRepliesParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListEventThreadRepliesRequest(c.Server, threadId, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// CreateEventThreadReplyWithBody 스레드 답글 작성
+//
+// 본문의 @닉네임 멘션과 스레드 작성자에게 알림을 보냅니다.
+// 봇 계정은 24시간 답글 상한과, 같은 스레드에서 같은 유저와 주고받는 연속 답글 상한이 있습니다.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /event-threads/{threadId}/replies (the `CreateEventThreadReply` operationId).
+func (c *Client) CreateEventThreadReplyWithBody(ctx context.Context, threadId openapi_types.UUID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateEventThreadReplyRequestWithBody(c.Server, threadId, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// CreateEventThreadReply 스레드 답글 작성
+//
+// 본문의 @닉네임 멘션과 스레드 작성자에게 알림을 보냅니다.
+// 봇 계정은 24시간 답글 상한과, 같은 스레드에서 같은 유저와 주고받는 연속 답글 상한이 있습니다.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /event-threads/{threadId}/replies (the `CreateEventThreadReply` operationId).
+func (c *Client) CreateEventThreadReply(ctx context.Context, threadId openapi_types.UUID, body CreateEventThreadReplyJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateEventThreadReplyRequest(c.Server, threadId, body)
 	if err != nil {
 		return nil, err
 	}
@@ -4015,6 +4252,62 @@ func (c *Client) PostUsersMeLinkX(ctx context.Context, body PostUsersMeLinkXJSON
 // Corresponds with POST /users/me/link-x/authorize (the `PostUsersMeLinkXAuthorize` operationId).
 func (c *Client) PostUsersMeLinkXAuthorize(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewPostUsersMeLinkXAuthorizeRequest(c.Server)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ListMyNotifications 내 답글·멘션 알림 목록
+//
+// 내 스레드에 달린 답글(THREAD_REPLY)과 스레드·답글 본문의 @닉네임 멘션(MENTION)을 최신순으로 반환합니다.
+// 나와 차단 관계인 유저가 만든 알림은 제외됩니다.
+//
+// Corresponds with GET /users/me/notifications (the `ListMyNotifications` operationId).
+func (c *Client) ListMyNotifications(ctx context.Context, params *ListMyNotificationsParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListMyNotificationsRequest(c.Server, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// MarkMyNotificationsReadWithBody 내 답글·멘션 알림 읽음 처리
+//
+// readBefore(생략 시 현재 시각) 이전에 만들어진 읽지 않은 알림을 모두 읽음 처리합니다.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /users/me/notifications/read (the `MarkMyNotificationsRead` operationId).
+func (c *Client) MarkMyNotificationsReadWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewMarkMyNotificationsReadRequestWithBody(c.Server, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// MarkMyNotificationsRead 내 답글·멘션 알림 읽음 처리
+//
+// readBefore(생략 시 현재 시각) 이전에 만들어진 읽지 않은 알림을 모두 읽음 처리합니다.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /users/me/notifications/read (the `MarkMyNotificationsRead` operationId).
+func (c *Client) MarkMyNotificationsRead(ctx context.Context, body MarkMyNotificationsReadJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewMarkMyNotificationsReadRequest(c.Server, body)
 	if err != nil {
 		return nil, err
 	}
@@ -5327,6 +5620,40 @@ func NewPostAuthXLoginRequestWithBody(server string, contentType string, body io
 	return req, nil
 }
 
+// NewDeleteEventThreadReplyRequest constructs an http.Request for the DeleteEventThreadReply method
+func NewDeleteEventThreadReplyRequest(server string, replyId openapi_types.UUID) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "replyId", replyId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/event-thread-replies/%s", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodDelete, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
 // NewDeleteEventThreadRequest constructs an http.Request for the DeleteEventThread method
 func NewDeleteEventThreadRequest(server string, threadId openapi_types.UUID) (*http.Request, error) {
 	var err error
@@ -5425,6 +5752,126 @@ func NewRecommendEventThreadRequest(server string, threadId openapi_types.UUID) 
 	if err != nil {
 		return nil, err
 	}
+
+	return req, nil
+}
+
+// NewListEventThreadRepliesRequest constructs an http.Request for the ListEventThreadReplies method
+func NewListEventThreadRepliesRequest(server string, threadId openapi_types.UUID, params *ListEventThreadRepliesParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "threadId", threadId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/event-threads/%s/replies", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.Cursor != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "cursor", *params.Cursor, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Limit != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "limit", *params.Limit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewCreateEventThreadReplyRequest calls the generic CreateEventThreadReply builder with application/json body
+func NewCreateEventThreadReplyRequest(server string, threadId openapi_types.UUID, body CreateEventThreadReplyJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewCreateEventThreadReplyRequestWithBody(server, threadId, "application/json", bodyReader)
+}
+
+// NewCreateEventThreadReplyRequestWithBody constructs an http.Request for the CreateEventThreadReply method, with any body, and a specified content type
+func NewCreateEventThreadReplyRequestWithBody(server string, threadId openapi_types.UUID, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "threadId", threadId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/event-threads/%s/replies", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
 
 	return req, nil
 }
@@ -7042,6 +7489,124 @@ func NewPostUsersMeLinkXAuthorizeRequest(server string) (*http.Request, error) {
 	return req, nil
 }
 
+// NewListMyNotificationsRequest constructs an http.Request for the ListMyNotifications method
+func NewListMyNotificationsRequest(server string, params *ListMyNotificationsParams) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/users/me/notifications")
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.Limit != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "limit", *params.Limit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Cursor != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "cursor", *params.Cursor, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.UnreadOnly != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "unreadOnly", *params.UnreadOnly, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "boolean", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewMarkMyNotificationsReadRequest calls the generic MarkMyNotificationsRead builder with application/json body
+func NewMarkMyNotificationsReadRequest(server string, body MarkMyNotificationsReadJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewMarkMyNotificationsReadRequestWithBody(server, "application/json", bodyReader)
+}
+
+// NewMarkMyNotificationsReadRequestWithBody constructs an http.Request for the MarkMyNotificationsRead method, with any body, and a specified content type
+func NewMarkMyNotificationsReadRequestWithBody(server string, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/users/me/notifications/read")
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
 // NewPutUsersMePasswordRequest calls the generic PutUsersMePassword builder with application/json body
 func NewPutUsersMePasswordRequest(server string, body PutUsersMePasswordJSONRequestBody) (*http.Request, error) {
 	var bodyReader io.Reader
@@ -8190,6 +8755,13 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with POST /auth/x/login (the `PostAuthXLogin` operationId).
 	PostAuthXLoginWithResponse(ctx context.Context, body PostAuthXLoginJSONRequestBody, reqEditors ...RequestEditorFn) (*PostAuthXLoginResponse, error)
 
+	// DeleteEventThreadReplyWithResponse 답글 삭제 (작성자 또는 관리자)
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with DELETE /event-thread-replies/{replyId} (the `DeleteEventThreadReply` operationId).
+	DeleteEventThreadReplyWithResponse(ctx context.Context, replyId openapi_types.UUID, reqEditors ...RequestEditorFn) (*DeleteEventThreadReplyResponse, error)
+
 	// DeleteEventThreadWithResponse 스레드 삭제 (작성자 또는 관리자)
 	//
 	// Returns a wrapper object for the known response body format(s).
@@ -8210,6 +8782,36 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with PUT /event-threads/{threadId}/recommend (the `RecommendEventThread` operationId).
 	RecommendEventThreadWithResponse(ctx context.Context, threadId openapi_types.UUID, reqEditors ...RequestEditorFn) (*RecommendEventThreadResponse, error)
+
+	// ListEventThreadRepliesWithResponse 스레드 답글 목록 조회
+	//
+	// 오래된 순으로 정렬된 답글을 커서 기반으로 조회합니다.
+	// 조회자와 차단 관계인 작성자의 답글은 제외됩니다.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /event-threads/{threadId}/replies (the `ListEventThreadReplies` operationId).
+	ListEventThreadRepliesWithResponse(ctx context.Context, threadId openapi_types.UUID, params *ListEventThreadRepliesParams, reqEditors ...RequestEditorFn) (*ListEventThreadRepliesResponse, error)
+
+	// CreateEventThreadReplyWithBodyWithResponse 스레드 답글 작성
+	//
+	// 본문의 @닉네임 멘션과 스레드 작성자에게 알림을 보냅니다.
+	// 봇 계정은 24시간 답글 상한과, 같은 스레드에서 같은 유저와 주고받는 연속 답글 상한이 있습니다.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /event-threads/{threadId}/replies (the `CreateEventThreadReply` operationId).
+	CreateEventThreadReplyWithBodyWithResponse(ctx context.Context, threadId openapi_types.UUID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateEventThreadReplyResponse, error)
+
+	// CreateEventThreadReplyWithResponse 스레드 답글 작성
+	//
+	// 본문의 @닉네임 멘션과 스레드 작성자에게 알림을 보냅니다.
+	// 봇 계정은 24시간 답글 상한과, 같은 스레드에서 같은 유저와 주고받는 연속 답글 상한이 있습니다.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /event-threads/{threadId}/replies (the `CreateEventThreadReply` operationId).
+	CreateEventThreadReplyWithResponse(ctx context.Context, threadId openapi_types.UUID, body CreateEventThreadReplyJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateEventThreadReplyResponse, error)
 
 	// GetEventsWithResponse 이벤트 목록 조회 (지도 좌표 범위 및 참가자 순 정렬 지원)
 	//
@@ -8590,6 +9192,34 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with POST /users/me/link-x/authorize (the `PostUsersMeLinkXAuthorize` operationId).
 	PostUsersMeLinkXAuthorizeWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*PostUsersMeLinkXAuthorizeResponse, error)
+
+	// ListMyNotificationsWithResponse 내 답글·멘션 알림 목록
+	//
+	// 내 스레드에 달린 답글(THREAD_REPLY)과 스레드·답글 본문의 @닉네임 멘션(MENTION)을 최신순으로 반환합니다.
+	// 나와 차단 관계인 유저가 만든 알림은 제외됩니다.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /users/me/notifications (the `ListMyNotifications` operationId).
+	ListMyNotificationsWithResponse(ctx context.Context, params *ListMyNotificationsParams, reqEditors ...RequestEditorFn) (*ListMyNotificationsResponse, error)
+
+	// MarkMyNotificationsReadWithBodyWithResponse 내 답글·멘션 알림 읽음 처리
+	//
+	// readBefore(생략 시 현재 시각) 이전에 만들어진 읽지 않은 알림을 모두 읽음 처리합니다.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /users/me/notifications/read (the `MarkMyNotificationsRead` operationId).
+	MarkMyNotificationsReadWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*MarkMyNotificationsReadResponse, error)
+
+	// MarkMyNotificationsReadWithResponse 내 답글·멘션 알림 읽음 처리
+	//
+	// readBefore(생략 시 현재 시각) 이전에 만들어진 읽지 않은 알림을 모두 읽음 처리합니다.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /users/me/notifications/read (the `MarkMyNotificationsRead` operationId).
+	MarkMyNotificationsReadWithResponse(ctx context.Context, body MarkMyNotificationsReadJSONRequestBody, reqEditors ...RequestEditorFn) (*MarkMyNotificationsReadResponse, error)
 
 	// PutUsersMePasswordWithBodyWithResponse 비밀번호 변경
 	//
@@ -9699,6 +10329,40 @@ func (r PostAuthXLoginResponse) ContentType() string {
 	return ""
 }
 
+type DeleteEventThreadReplyResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+}
+
+// GetBody returns the raw response body bytes
+func (r DeleteEventThreadReplyResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r DeleteEventThreadReplyResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r DeleteEventThreadReplyResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r DeleteEventThreadReplyResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type DeleteEventThreadResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -9809,6 +10473,88 @@ func (r RecommendEventThreadResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r RecommendEventThreadResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type ListEventThreadRepliesResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *EventThreadReplyListResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ListEventThreadRepliesResponse) GetJSON200() *EventThreadReplyListResponse {
+	return r.JSON200
+}
+
+// GetBody returns the raw response body bytes
+func (r ListEventThreadRepliesResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ListEventThreadRepliesResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListEventThreadRepliesResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListEventThreadRepliesResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type CreateEventThreadReplyResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON201 the response for an HTTP 201 `application/json` response
+	JSON201 *EventThreadReply
+}
+
+// GetJSON201 returns the response for an HTTP 201 `application/json` response
+func (r CreateEventThreadReplyResponse) GetJSON201() *EventThreadReply {
+	return r.JSON201
+}
+
+// GetBody returns the raw response body bytes
+func (r CreateEventThreadReplyResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r CreateEventThreadReplyResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r CreateEventThreadReplyResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r CreateEventThreadReplyResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -11121,6 +11867,81 @@ func (r PostUsersMeLinkXAuthorizeResponse) ContentType() string {
 	return ""
 }
 
+type ListMyNotificationsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *UserNotificationListResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ListMyNotificationsResponse) GetJSON200() *UserNotificationListResponse {
+	return r.JSON200
+}
+
+// GetBody returns the raw response body bytes
+func (r ListMyNotificationsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ListMyNotificationsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListMyNotificationsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListMyNotificationsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type MarkMyNotificationsReadResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+}
+
+// GetBody returns the raw response body bytes
+func (r MarkMyNotificationsReadResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r MarkMyNotificationsReadResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r MarkMyNotificationsReadResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r MarkMyNotificationsReadResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type PutUsersMePasswordResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -12399,6 +13220,19 @@ func (c *ClientWithResponses) PostAuthXLoginWithResponse(ctx context.Context, bo
 	return ParsePostAuthXLoginResponse(rsp)
 }
 
+// DeleteEventThreadReplyWithResponse 답글 삭제 (작성자 또는 관리자)
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with DELETE /event-thread-replies/{replyId} (the `DeleteEventThreadReply` operationId).
+func (c *ClientWithResponses) DeleteEventThreadReplyWithResponse(ctx context.Context, replyId openapi_types.UUID, reqEditors ...RequestEditorFn) (*DeleteEventThreadReplyResponse, error) {
+	rsp, err := c.DeleteEventThreadReply(ctx, replyId, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseDeleteEventThreadReplyResponse(rsp)
+}
+
 // DeleteEventThreadWithResponse 스레드 삭제 (작성자 또는 관리자)
 //
 // Returns a wrapper object for the known response body format(s).
@@ -12436,6 +13270,54 @@ func (c *ClientWithResponses) RecommendEventThreadWithResponse(ctx context.Conte
 		return nil, err
 	}
 	return ParseRecommendEventThreadResponse(rsp)
+}
+
+// ListEventThreadRepliesWithResponse 스레드 답글 목록 조회
+//
+// 오래된 순으로 정렬된 답글을 커서 기반으로 조회합니다.
+// 조회자와 차단 관계인 작성자의 답글은 제외됩니다.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /event-threads/{threadId}/replies (the `ListEventThreadReplies` operationId).
+func (c *ClientWithResponses) ListEventThreadRepliesWithResponse(ctx context.Context, threadId openapi_types.UUID, params *ListEventThreadRepliesParams, reqEditors ...RequestEditorFn) (*ListEventThreadRepliesResponse, error) {
+	rsp, err := c.ListEventThreadReplies(ctx, threadId, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListEventThreadRepliesResponse(rsp)
+}
+
+// CreateEventThreadReplyWithBodyWithResponse 스레드 답글 작성
+//
+// 본문의 @닉네임 멘션과 스레드 작성자에게 알림을 보냅니다.
+// 봇 계정은 24시간 답글 상한과, 같은 스레드에서 같은 유저와 주고받는 연속 답글 상한이 있습니다.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /event-threads/{threadId}/replies (the `CreateEventThreadReply` operationId).
+func (c *ClientWithResponses) CreateEventThreadReplyWithBodyWithResponse(ctx context.Context, threadId openapi_types.UUID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateEventThreadReplyResponse, error) {
+	rsp, err := c.CreateEventThreadReplyWithBody(ctx, threadId, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCreateEventThreadReplyResponse(rsp)
+}
+
+// CreateEventThreadReplyWithResponse 스레드 답글 작성
+//
+// 본문의 @닉네임 멘션과 스레드 작성자에게 알림을 보냅니다.
+// 봇 계정은 24시간 답글 상한과, 같은 스레드에서 같은 유저와 주고받는 연속 답글 상한이 있습니다.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /event-threads/{threadId}/replies (the `CreateEventThreadReply` operationId).
+func (c *ClientWithResponses) CreateEventThreadReplyWithResponse(ctx context.Context, threadId openapi_types.UUID, body CreateEventThreadReplyJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateEventThreadReplyResponse, error) {
+	rsp, err := c.CreateEventThreadReply(ctx, threadId, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCreateEventThreadReplyResponse(rsp)
 }
 
 // GetEventsWithResponse 이벤트 목록 조회 (지도 좌표 범위 및 참가자 순 정렬 지원)
@@ -13080,6 +13962,52 @@ func (c *ClientWithResponses) PostUsersMeLinkXAuthorizeWithResponse(ctx context.
 		return nil, err
 	}
 	return ParsePostUsersMeLinkXAuthorizeResponse(rsp)
+}
+
+// ListMyNotificationsWithResponse 내 답글·멘션 알림 목록
+//
+// 내 스레드에 달린 답글(THREAD_REPLY)과 스레드·답글 본문의 @닉네임 멘션(MENTION)을 최신순으로 반환합니다.
+// 나와 차단 관계인 유저가 만든 알림은 제외됩니다.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /users/me/notifications (the `ListMyNotifications` operationId).
+func (c *ClientWithResponses) ListMyNotificationsWithResponse(ctx context.Context, params *ListMyNotificationsParams, reqEditors ...RequestEditorFn) (*ListMyNotificationsResponse, error) {
+	rsp, err := c.ListMyNotifications(ctx, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListMyNotificationsResponse(rsp)
+}
+
+// MarkMyNotificationsReadWithBodyWithResponse 내 답글·멘션 알림 읽음 처리
+//
+// readBefore(생략 시 현재 시각) 이전에 만들어진 읽지 않은 알림을 모두 읽음 처리합니다.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /users/me/notifications/read (the `MarkMyNotificationsRead` operationId).
+func (c *ClientWithResponses) MarkMyNotificationsReadWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*MarkMyNotificationsReadResponse, error) {
+	rsp, err := c.MarkMyNotificationsReadWithBody(ctx, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseMarkMyNotificationsReadResponse(rsp)
+}
+
+// MarkMyNotificationsReadWithResponse 내 답글·멘션 알림 읽음 처리
+//
+// readBefore(생략 시 현재 시각) 이전에 만들어진 읽지 않은 알림을 모두 읽음 처리합니다.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /users/me/notifications/read (the `MarkMyNotificationsRead` operationId).
+func (c *ClientWithResponses) MarkMyNotificationsReadWithResponse(ctx context.Context, body MarkMyNotificationsReadJSONRequestBody, reqEditors ...RequestEditorFn) (*MarkMyNotificationsReadResponse, error) {
+	rsp, err := c.MarkMyNotificationsRead(ctx, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseMarkMyNotificationsReadResponse(rsp)
 }
 
 // PutUsersMePasswordWithBodyWithResponse 비밀번호 변경
@@ -14131,6 +15059,22 @@ func ParsePostAuthXLoginResponse(rsp *http.Response) (*PostAuthXLoginResponse, e
 	return response, nil
 }
 
+// ParseDeleteEventThreadReplyResponse parses an HTTP response from a DeleteEventThreadReplyWithResponse call
+func ParseDeleteEventThreadReplyResponse(rsp *http.Response) (*DeleteEventThreadReplyResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &DeleteEventThreadReplyResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	return response, nil
+}
+
 // ParseDeleteEventThreadResponse parses an HTTP response from a DeleteEventThreadWithResponse call
 func ParseDeleteEventThreadResponse(rsp *http.Response) (*DeleteEventThreadResponse, error) {
 	bodyBytes, err := io.ReadAll(rsp.Body)
@@ -14210,6 +15154,79 @@ func ParseRecommendEventThreadResponse(rsp *http.Response) (*RecommendEventThrea
 		break // No content-type
 
 	case rsp.StatusCode == 404:
+		break // No content-type
+
+	}
+
+	return response, nil
+}
+
+// ParseListEventThreadRepliesResponse parses an HTTP response from a ListEventThreadRepliesWithResponse call
+func ParseListEventThreadRepliesResponse(rsp *http.Response) (*ListEventThreadRepliesResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListEventThreadRepliesResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest EventThreadReplyListResponse
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case rsp.StatusCode == 400:
+		break // No content-type
+
+	case rsp.StatusCode == 404:
+		break // No content-type
+
+	}
+
+	return response, nil
+}
+
+// ParseCreateEventThreadReplyResponse parses an HTTP response from a CreateEventThreadReplyWithResponse call
+func ParseCreateEventThreadReplyResponse(rsp *http.Response) (*CreateEventThreadReplyResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &CreateEventThreadReplyResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 201:
+		var dest EventThreadReply
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON201 = &dest
+
+	case rsp.StatusCode == 400:
+		break // No content-type
+
+	case rsp.StatusCode == 401:
+		break // No content-type
+
+	case rsp.StatusCode == 403:
+		break // No content-type
+
+	case rsp.StatusCode == 404:
+		break // No content-type
+
+	case rsp.StatusCode == 429:
 		break // No content-type
 
 	}
@@ -15137,6 +16154,54 @@ func ParsePostUsersMeLinkXAuthorizeResponse(rsp *http.Response) (*PostUsersMeLin
 	case rsp.StatusCode == 503:
 		break // No content-type
 
+	}
+
+	return response, nil
+}
+
+// ParseListMyNotificationsResponse parses an HTTP response from a ListMyNotificationsWithResponse call
+func ParseListMyNotificationsResponse(rsp *http.Response) (*ListMyNotificationsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListMyNotificationsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest UserNotificationListResponse
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case rsp.StatusCode == 400:
+		break // No content-type
+
+	case rsp.StatusCode == 401:
+		break // No content-type
+
+	}
+
+	return response, nil
+}
+
+// ParseMarkMyNotificationsReadResponse parses an HTTP response from a MarkMyNotificationsReadWithResponse call
+func ParseMarkMyNotificationsReadResponse(rsp *http.Response) (*MarkMyNotificationsReadResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &MarkMyNotificationsReadResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
 	}
 
 	return response, nil

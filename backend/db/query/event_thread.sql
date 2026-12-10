@@ -22,6 +22,7 @@ SELECT
     COALESCE(u.experience, 0)::int AS author_experience,
     COALESCE(u.role = 'ADMIN', false)::bool AS author_is_admin,
     COALESCE(u.role = 'BOT', false)::bool AS author_is_bot,
+    (SELECT COUNT(*) FROM event_thread_replies rp WHERE rp.thread_id = t.id)::int AS reply_count,
     EXISTS (
         SELECT 1 FROM thread_recommendations r
         WHERE r.thread_id = t.id AND r.user_id = sqlc.narg('viewer_id')::uuid
@@ -46,6 +47,7 @@ SELECT
     COALESCE(u.experience, 0)::int AS author_experience,
     COALESCE(u.role = 'ADMIN', false)::bool AS author_is_admin,
     COALESCE(u.role = 'BOT', false)::bool AS author_is_bot,
+    (SELECT COUNT(*) FROM event_thread_replies rp WHERE rp.thread_id = t.id)::int AS reply_count,
     EXISTS (
         SELECT 1 FROM thread_recommendations r
         WHERE r.thread_id = t.id AND r.user_id = sqlc.narg('viewer_id')::uuid

@@ -22,6 +22,7 @@ func mapThreadViewToResponse(v service.ThreadView) EventThread {
 		EventId:        openapi_types.UUID(v.EventID),
 		Content:        v.Content,
 		RecommendCount: int(v.RecommendCount),
+		ReplyCount:     int(v.ReplyCount),
 		IsRecommended:  v.IsRecommended,
 		IsMine:         v.IsMine,
 		CreatedAt:      v.CreatedAt,

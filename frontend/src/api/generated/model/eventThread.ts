@@ -21,5 +21,10 @@ export interface EventThread {
   /** 현재 조회자의 추천 여부 (비로그인 시 false) */
   isRecommended: boolean;
   recommendCount: number;
+  /**
+   * 답글 수
+   * @minimum 0
+   */
+  replyCount: number;
   updatedAt: string;
 }

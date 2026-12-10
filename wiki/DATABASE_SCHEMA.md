@@ -2,7 +2,7 @@
 
 [⬅️ 홈으로 돌아가기](./Home.md) | [관련 문서: DB 마이그레이션 가이드](./DATABASE_MIGRATION_GUIDE.md) | [관련 문서: sqlc 가이드](./SQLC_GUIDE.md)
 
-이 문서는 `backend/db/migration/`(`000001` ~ `000024`)과 `backend/db/query/*.sql`을 기반으로 Eventer Map의 **PostgreSQL 전체 테이블 스키마(18개 테이블)**를 정의하고, 정리된 요소 및 인덱스 최적화 내역을 정리한 기술 위키입니다.
+이 문서는 `backend/db/migration/`(`000001` ~ `000041`)과 `backend/db/query/*.sql`을 기반으로 Eventer Map의 **PostgreSQL 전체 테이블 스키마(22개 테이블)**를 정의하고, 정리된 요소 및 인덱스 최적화 내역을 정리한 기술 위키입니다.
 
 ---
 
@@ -33,6 +33,11 @@ erDiagram
     events ||--o{ event_threads : "CASCADE"
     users ||--o{ thread_recommendations : "CASCADE"
     event_threads ||--o{ thread_recommendations : "CASCADE"
+    event_threads ||--o{ event_thread_replies : "CASCADE"
+    users ||--o{ event_thread_replies : "author_id (SET NULL)"
+    users ||--o{ user_notifications : "recipient_id (CASCADE) / actor_id (SET NULL)"
+    event_threads ||--o{ user_notifications : "CASCADE"
+    event_thread_replies ||--o{ user_notifications : "CASCADE"
 
     users ||--o{ event_credit_votes : "CASCADE"
     events ||--o{ event_credit_votes : "CASCADE"
@@ -131,7 +136,7 @@ erDiagram
 
 ---
 
-## 2. 🗃️ 도메인별 테이블 상세 명세 (총 18개 테이블)
+## 2. 🗃️ 도메인별 테이블 상세 명세 (총 22개 테이블)
 
 ### 2.1. 회원 및 인증 도메인 (`users`, `verification_tokens`)
 
@@ -319,6 +324,40 @@ erDiagram
 
 **활성 인덱스**:
 - `idx_thread_recommendations_thread_id`: `ON thread_recommendations (thread_id)` (스레드 삭제 시 CASCADE 처리 가속)
+
+#### 8-1) `event_thread_replies` — 스레드 답글 (`000041`)
+스레드에 다는 답글입니다. 깊이는 1단(스레드 → 답글)이며 추천은 없습니다.
+
+| 컬럼명 | 데이터 타입 | 제약 조건 | 기본값 | 설명 |
+| :--- | :--- | :--- | :--- | :--- |
+| `id` | `UUID` | `PK` | `uuid_generate_v4()` | 답글 ID |
+| `thread_id` | `UUID` | `NOT NULL`, `FK -> event_threads(id) ON DELETE CASCADE` | - | 소속 스레드 ID |
+| `author_id` | `UUID` | `FK -> users(id) ON DELETE SET NULL` | - | 작성자 ID (탈퇴 시 보존) |
+| `content` | `TEXT` | `NOT NULL`, `CHECK (char_length(content) BETWEEN 1 AND 1000)` | - | 답글 본문 |
+| `created_at` | `TIMESTAMPTZ` | `NOT NULL` | `NOW()` | 작성 시각 |
+
+**활성 인덱스**:
+- `idx_event_thread_replies_thread`: `ON (thread_id, created_at, id)` (오래된 순 커서 페이지네이션, `replyCount` 집계)
+- `idx_event_thread_replies_author`: `ON (author_id, created_at)` (탈퇴 시 SET NULL, 봇 24시간 답글 수 집계)
+
+#### 8-2) `user_notifications` — 답글·멘션 알림 (`000041`)
+글 하나당 수신자 한 명에게 알림 하나입니다 (`UNIQUE NULLS NOT DISTINCT (recipient_id, thread_id, reply_id)`). 내 스레드에 달린 답글이 나를 멘션해도 `THREAD_REPLY` 하나만 남습니다. 본인 행동과 차단 관계(양방향)인 행위자의 알림은 만들지 않고, 만든 뒤 차단한 경우 조회에서 제외합니다.
+
+| 컬럼명 | 데이터 타입 | 제약 조건 | 기본값 | 설명 |
+| :--- | :--- | :--- | :--- | :--- |
+| `id` | `UUID` | `PK` | `uuid_generate_v4()` | 알림 ID |
+| `recipient_id` | `UUID` | `NOT NULL`, `FK -> users(id) ON DELETE CASCADE` | - | 받는 유저 |
+| `kind` | `VARCHAR` | `NOT NULL`, `CHECK (kind IN ('THREAD_REPLY', 'MENTION'))` | - | 알림 종류 |
+| `actor_id` | `UUID` | `FK -> users(id) ON DELETE SET NULL` | - | 알림을 만든 유저 |
+| `thread_id` | `UUID` | `NOT NULL`, `FK -> event_threads(id) ON DELETE CASCADE` | - | 관련 스레드 |
+| `reply_id` | `UUID` | `FK -> event_thread_replies(id) ON DELETE CASCADE` | - | 관련 답글 (`NULL` = 스레드 본문 멘션) |
+| `created_at` | `TIMESTAMPTZ` | `NOT NULL` | `NOW()` | 생성 시각 |
+| `read_at` | `TIMESTAMPTZ` | - | - | 읽은 시각 (`NULL` = 안 읽음) |
+
+**활성 인덱스**:
+- `idx_user_notifications_recipient`: `ON (recipient_id, created_at DESC, id DESC)` (최신순 커서 조회)
+- `idx_user_notifications_unread`: `ON (recipient_id) WHERE read_at IS NULL` (안 읽은 수)
+- `idx_user_notifications_actor` / `_reply` (부분) / `_thread`: FK SET NULL·CASCADE 가속
 
 #### 9) 데이터 신뢰도 및 수정 요청 테이블 (`000021`, 5개)
 - **`event_credit_votes`** / **`artist_credit_votes`** / **`venue_credit_votes`**: 엔티티별 1인 1표 신용 투표

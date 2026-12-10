@@ -30,6 +30,8 @@ import type {
   GetUsersMeRecapParams,
   GetUsersUserIdFollowersParams,
   LinkGoogleRequest,
+  ListMyNotificationsParams,
+  MarkNotificationsReadInput,
   PostUsersMeFollowingArtistsEventsReadBody,
   PostUsersMeLinkGoogle200,
   PostUsersMeLinkX200,
@@ -39,6 +41,7 @@ import type {
   UpdatePasswordRequest,
   UpdateProfileRequest,
   UserEventAction,
+  UserNotificationListResponse,
   UserProfile,
   UserRecap,
   XOAuthAuthorizeResponse,
@@ -989,6 +992,129 @@ export const usePostUsersMeFollowingArtistsEventsRead = <TError = void,
       > => {
 
       const mutationOptions = getPostUsersMeFollowingArtistsEventsReadMutationOptions(options);
+
+      return useMutation(mutationOptions);
+    }
+    /**
+ * 내 스레드에 달린 답글(THREAD_REPLY)과 스레드·답글 본문의 @닉네임 멘션(MENTION)을 최신순으로 반환합니다.
+나와 차단 관계인 유저가 만든 알림은 제외됩니다.
+
+ * @summary 내 답글·멘션 알림 목록
+ */
+export const listMyNotifications = (
+    params?: ListMyNotificationsParams,
+ options?: SecondParameter<typeof customInstance>,signal?: AbortSignal
+) => {
+      
+      
+      return customInstance<UserNotificationListResponse>(
+      {url: `/users/me/notifications`, method: 'GET',
+        params, signal
+    },
+      options);
+    }
+  
+
+export const getListMyNotificationsQueryKey = (params?: ListMyNotificationsParams,) => {
+    return [`/users/me/notifications`, ...(params ? [params]: [])] as const;
+    }
+
+    
+export const getListMyNotificationsQueryOptions = <TData = Awaited<ReturnType<typeof listMyNotifications>>, TError = void>(params?: ListMyNotificationsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listMyNotifications>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getListMyNotificationsQueryKey(params);
+
+  
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listMyNotifications>>> = ({ signal }) => listMyNotifications(params, requestOptions, signal);
+
+      
+
+      
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listMyNotifications>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type ListMyNotificationsQueryResult = NonNullable<Awaited<ReturnType<typeof listMyNotifications>>>
+export type ListMyNotificationsQueryError = void
+
+/**
+ * @summary 내 답글·멘션 알림 목록
+ */
+export const useListMyNotifications = <TData = Awaited<ReturnType<typeof listMyNotifications>>, TError = void>(
+ params?: ListMyNotificationsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listMyNotifications>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+
+  ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } => {
+
+  const queryOptions = getListMyNotificationsQueryOptions(params,options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  query.queryKey = queryOptions.queryKey ;
+
+  return query;
+}
+
+
+
+/**
+ * readBefore(생략 시 현재 시각) 이전에 만들어진 읽지 않은 알림을 모두 읽음 처리합니다.
+ * @summary 내 답글·멘션 알림 읽음 처리
+ */
+export const markMyNotificationsRead = (
+    markNotificationsReadInput?: MarkNotificationsReadInput,
+ options?: SecondParameter<typeof customInstance>,) => {
+      
+      
+      return customInstance<void>(
+      {url: `/users/me/notifications/read`, method: 'POST',
+      headers: {'Content-Type': 'application/json', },
+      data: markNotificationsReadInput
+    },
+      options);
+    }
+  
+
+
+export const getMarkMyNotificationsReadMutationOptions = <TError = void,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof markMyNotificationsRead>>, TError,{data: MarkNotificationsReadInput}, TContext>, request?: SecondParameter<typeof customInstance>}
+): UseMutationOptions<Awaited<ReturnType<typeof markMyNotificationsRead>>, TError,{data: MarkNotificationsReadInput}, TContext> => {
+const {mutation: mutationOptions, request: requestOptions} = options ?? {};
+
+      
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof markMyNotificationsRead>>, {data: MarkNotificationsReadInput}> = (props) => {
+          const {data} = props ?? {};
+
+          return  markMyNotificationsRead(data,requestOptions)
+        }
+
+        
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type MarkMyNotificationsReadMutationResult = NonNullable<Awaited<ReturnType<typeof markMyNotificationsRead>>>
+    export type MarkMyNotificationsReadMutationBody = MarkNotificationsReadInput
+    export type MarkMyNotificationsReadMutationError = void
+
+    /**
+ * @summary 내 답글·멘션 알림 읽음 처리
+ */
+export const useMarkMyNotificationsRead = <TError = void,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof markMyNotificationsRead>>, TError,{data: MarkNotificationsReadInput}, TContext>, request?: SecondParameter<typeof customInstance>}
+): UseMutationResult<
+        Awaited<ReturnType<typeof markMyNotificationsRead>>,
+        TError,
+        {data: MarkNotificationsReadInput},
+        TContext
+      > => {
+
+      const mutationOptions = getMarkMyNotificationsReadMutationOptions(options);
 
       return useMutation(mutationOptions);
     }

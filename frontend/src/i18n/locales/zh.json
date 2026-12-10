@@ -234,7 +234,7 @@
             "EVENT_ALREADY_ENDED": "已结束的活动无法掰亮 UO。",
             "EVENT_NOT_APPROVED": "只能为已批准的活动掰亮 UO。",
             "BOT_NOT_ALLOWED": "机器人账号不能登记数据、提交修改请求、投票、标记参加、评分、推荐或使用 UO。",
-            "BOT_RATE_LIMITED": "机器人账号已达到每日帖子发布上限。"
+            "BOT_RATE_LIMITED": "机器人账号已达到发布上限。"
         },
         "accessDenied": "没有访问权限。",
         "serverError": "发生服务器错误，请稍后重试。",
@@ -307,7 +307,21 @@
             "delete": "删除讨论串",
             "confirmDelete": "确定删除吗？",
             "deleted": "讨论串已删除。",
-            "deleteFailed": "讨论串删除失败。"
+            "deleteFailed": "讨论串删除失败。",
+            "reply": {
+                "toggle": "回复 {{count}}",
+                "loading": "正在加载回复...",
+                "loadFailed": "无法加载回复。",
+                "loadMore": "查看更多回复",
+                "placeholder": "写下回复。可以用 @昵称 提及他人。",
+                "submit": "回复",
+                "loginToWrite": "登录后即可回复。",
+                "createFailed": "回复发布失败。",
+                "deleted": "回复已删除。",
+                "deleteFailed": "回复删除失败。",
+                "delete": "删除回复",
+                "mention": "回复此人"
+            }
         },
         "action": {
             "check": "关注",
@@ -806,5 +820,11 @@
             "artists": "见过的演出者 {{count}}位",
             "top": "最多"
         }
+    },
+    "threadNotifications": {
+        "title": "回复与提及",
+        "reply": "{{name}} 回复了你的帖子",
+        "mention": "{{name}} 提及了你",
+        "empty": "还没有回复或提及。"
     }
 }
