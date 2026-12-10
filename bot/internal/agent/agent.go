@@ -44,15 +44,16 @@ const (
 var jst = time.FixedZone("JST", 9*60*60)
 
 type Config struct {
-	Post        bool          // false = dry run: generate and log, never publish
-	MaxPerDay   int           // cap on real posts in a rolling 24h window
-	LookAhead   time.Duration // how far ahead to look for events
-	Categories  []api.EventCategory
-	MaxAttempts int // regenerations when a draft fails validation
-	Temperature float64
-	Now         func() time.Time
-	Logf        func(format string, args ...any)
-	Location    *time.Location // day boundary for diaries; default JST
+	Post             bool          // false = dry run: generate and log, never publish
+	MaxPerDay        int           // cap on real posts in a rolling 24h window
+	LookAhead        time.Duration // how far ahead to look for events
+	Categories       []api.EventCategory
+	MaxAttempts      int // regenerations when a draft fails validation
+	MaxRepliesPerDay int // cap on real replies in a rolling 24h window; 0 turns replies off, capped at the server's 30
+	Temperature      float64
+	Now              func() time.Time
+	Logf             func(format string, args ...any)
+	Location         *time.Location // day boundary for diaries; default JST
 
 	Sources []source.Source // pages to propose events from; empty disables it
 	Fetcher Fetcher         // default source.NewFetcher()
@@ -65,6 +66,7 @@ type Agent struct {
 	store       *store.Store
 	pausedUntil time.Time
 	maintained  string // day of the last successful memory upkeep
+	me          string // the bot's display name, fetched once for reply triage
 
 	checked map[string]string // source URL -> day it was last read
 }
@@ -82,6 +84,8 @@ func New(cfg Config, apiClient *eventer.Client, llmClient *llm.Client, st *store
 	if cfg.Fetcher == nil {
 		cfg.Fetcher = source.NewFetcher()
 	}
+	// The server refuses more than this per 24h; a higher local cap would only burn notifications on 429s.
+	cfg.MaxRepliesPerDay = min(cfg.MaxRepliesPerDay, serverReplyCap)
 	return &Agent{cfg: cfg, api: apiClient, llm: llmClient, store: st, checked: map[string]string{}}
 }
 
@@ -104,6 +108,13 @@ func (a *Agent) Tick(ctx context.Context) error {
 	if now.Before(a.pausedUntil) {
 		a.cfg.Logf("posting paused until %s after a server refusal", a.pausedUntil.Format(time.RFC3339))
 		return nil
+	}
+	// Replies are independent of the daily thread post below; their failures are logged, not fatal.
+	if err := a.respond(ctx, now); err != nil {
+		a.cfg.Logf("replies failed: %v", err)
+	}
+	if now.Before(a.pausedUntil) {
+		return nil // a reply was refused with 403
 	}
 	if a.cfg.Post {
 		n, err := a.store.CountSince(ctx, kindThreadPost, now.Add(-capWindow))
@@ -216,13 +227,19 @@ func (a *Agent) draft(ctx context.Context, now time.Time, ev api.EventSummary, t
 	return a.generate(ctx, persona.ThreadPostMessages(now.In(a.cfg.Location), ev, threads, mem), persona.MaxPostRunes)
 }
 
+// errNoValidDraft means the LLM answered but every draft failed validation (as opposed to the LLM being unreachable).
+var errNoValidDraft = errors.New("no valid draft")
+
 // generate asks the LLM for text and retries until it passes validation.
 func (a *Agent) generate(ctx context.Context, msgs []llm.Message, maxRunes int) (string, error) {
 	var lastErr error
+	invalid := false
 	for attempt := 1; attempt <= a.cfg.MaxAttempts; attempt++ {
 		text, err := a.llm.Chat(ctx, msgs, 400, a.cfg.Temperature)
+		invalid = false
 		if err == nil {
 			err = check.JapanesePost(text, maxRunes)
+			invalid = err != nil
 		}
 		if err == nil {
 			return text, nil
@@ -230,7 +247,10 @@ func (a *Agent) generate(ctx context.Context, msgs []llm.Message, maxRunes int) 
 		a.cfg.Logf("draft %d/%d rejected: %v", attempt, a.cfg.MaxAttempts, err)
 		lastErr = err
 	}
-	return "", fmt.Errorf("no valid draft: %w", lastErr)
+	if invalid {
+		return "", fmt.Errorf("%w: %w", errNoValidDraft, lastErr)
+	}
+	return "", fmt.Errorf("draft failed: %w", lastErr)
 }
 
 func (a *Agent) memory(ctx context.Context, artist string) (persona.Memory, error) {
