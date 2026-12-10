@@ -38,6 +38,15 @@ type fakeWorld struct {
 	artists      []map[string]any // /artists results
 	atVenue      []map[string]any // events already at the venue that day
 	created      []url.Values     // forms posted to /events; the bot must never post any
+
+	// replies
+	notifications []map[string]any // /users/me/notifications
+	threadReplies []map[string]any // replies already in the thread, oldest first
+	replyStatus   int              // status for POST replies; 0 = 201
+	replyPosts    []string         // bodies of replies the bot posted
+	repliesStatus int              // status for GET replies; 0 = 200
+	llmText       string           // LLM reply text; "" = a valid default
+	llmStatus     int              // LLM HTTP status; 0 = 200
 }
 
 func (f *fakeWorld) promptsWith(substr string) []string {
@@ -56,6 +65,44 @@ func (f *fakeWorld) api() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("POST /auth/login", func(w http.ResponseWriter, _ *http.Request) {
 		writeJSON(w, map[string]string{"accessToken": "tok"})
+	})
+	mux.HandleFunc("GET /users/me", func(w http.ResponseWriter, _ *http.Request) {
+		writeJSON(w, map[string]any{"displayName": "イベマちゃん"})
+	})
+	mux.HandleFunc("GET /users/me/notifications", func(w http.ResponseWriter, _ *http.Request) {
+		f.mu.Lock()
+		defer f.mu.Unlock()
+		writeJSON(w, map[string]any{
+			"notifications": append([]map[string]any{}, f.notifications...),
+			"unreadCount":   len(f.notifications), "fetchedAt": time.Now().Format(time.RFC3339),
+		})
+	})
+	mux.HandleFunc("GET /event-threads/{id}/replies", func(w http.ResponseWriter, _ *http.Request) {
+		f.mu.Lock()
+		defer f.mu.Unlock()
+		if f.repliesStatus != 0 {
+			http.Error(w, "nope", f.repliesStatus)
+			return
+		}
+		writeJSON(w, map[string]any{"replies": append([]map[string]any{}, f.threadReplies...)})
+	})
+	mux.HandleFunc("POST /event-threads/{id}/replies", func(w http.ResponseWriter, r *http.Request) {
+		var body api.EventThreadInput
+		_ = json.NewDecoder(r.Body).Decode(&body)
+		f.mu.Lock()
+		defer f.mu.Unlock()
+		if f.replyStatus != 0 {
+			w.WriteHeader(f.replyStatus)
+			_, _ = w.Write([]byte(`{"code":"BOT_RATE_LIMITED"}`))
+			return
+		}
+		f.replyPosts = append(f.replyPosts, body.Content)
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusCreated)
+		_ = json.NewEncoder(w).Encode(map[string]any{
+			"id": "55555555-5555-5555-5555-555555555555", "threadId": r.PathValue("id"), "content": body.Content,
+			"isMine": true, "createdAt": time.Now().Format(time.RFC3339),
+		})
 	})
 	mux.HandleFunc("GET /venues/search", func(w http.ResponseWriter, _ *http.Request) {
 		writeJSON(w, append([]map[string]any{}, f.venues...))
@@ -148,10 +195,18 @@ func (f *fakeWorld) llm() http.Handler {
 		if n := len(req.Messages); n > 0 {
 			f.prompts = append(f.prompts, req.Messages[n-1].Content)
 		}
+		text, status := f.llmText, f.llmStatus
 		f.mu.Unlock()
+		if status != 0 {
+			http.Error(w, "llm down", status)
+			return
+		}
+		if text == "" {
+			text = "冬の定期公演とかガチでアガるじゃん！ウチも気になる〜✨"
+		}
 		writeJSON(w, map[string]any{"choices": []map[string]any{{
 			"finish_reason": "stop",
-			"message":       map[string]string{"role": "assistant", "content": "冬の定期公演とかガチでアガるじゃん！ウチも気になる〜✨"},
+			"message":       map[string]string{"role": "assistant", "content": text},
 		}}})
 	})
 }
@@ -181,7 +236,7 @@ func newAgent(t *testing.T, f *fakeWorld, post bool, maxPerDay int, now *time.Ti
 	}
 	t.Cleanup(func() { st.Close() })
 	a := New(Config{
-		Post: post, MaxPerDay: maxPerDay, LookAhead: 30 * 24 * time.Hour, MaxAttempts: 3,
+		Post: post, MaxPerDay: maxPerDay, LookAhead: 30 * 24 * time.Hour, MaxAttempts: 3, MaxRepliesPerDay: 20,
 		Now:  func() time.Time { return *now },
 		Logf: t.Logf,
 	}, c, llm.New(llmSrv.URL, "", ""), st)

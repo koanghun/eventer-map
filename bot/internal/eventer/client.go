@@ -217,3 +217,71 @@ func (c *Client) EventsAt(ctx context.Context, venueID openapi_types.UUID, day t
 	}
 	return out, nil
 }
+
+// Me returns the bot account's display name, so it can tell when a reply is addressed to someone else.
+func (c *Client) Me(ctx context.Context) (string, error) {
+	var name string
+	err := c.withAuth(ctx, func() (int, error) {
+		res, err := c.api.GetUsersMeWithResponse(ctx)
+		if err != nil {
+			return 0, err
+		}
+		if res.JSON200 == nil || res.JSON200.DisplayName == nil {
+			return res.StatusCode(), &StatusError{Op: "get me", Status: res.StatusCode(), Body: string(res.Body)}
+		}
+		name = *res.JSON200.DisplayName
+		return res.StatusCode(), nil
+	})
+	return name, err
+}
+
+// Notifications returns the newest replies to the bot's threads and mentions of the bot.
+func (c *Client) Notifications(ctx context.Context, limit int) ([]api.UserNotification, error) {
+	var out []api.UserNotification
+	err := c.withAuth(ctx, func() (int, error) {
+		res, err := c.api.ListMyNotificationsWithResponse(ctx, &api.ListMyNotificationsParams{Limit: &limit})
+		if err != nil {
+			return 0, err
+		}
+		if res.JSON200 == nil {
+			return res.StatusCode(), &StatusError{Op: "list notifications", Status: res.StatusCode(), Body: string(res.Body)}
+		}
+		out = res.JSON200.Notifications
+		return res.StatusCode(), nil
+	})
+	return out, err
+}
+
+// Replies returns a thread's replies, oldest first.
+func (c *Client) Replies(ctx context.Context, threadID openapi_types.UUID, limit int) ([]api.EventThreadReply, error) {
+	var out []api.EventThreadReply
+	err := c.withAuth(ctx, func() (int, error) {
+		res, err := c.api.ListEventThreadRepliesWithResponse(ctx, threadID, &api.ListEventThreadRepliesParams{Limit: &limit})
+		if err != nil {
+			return 0, err
+		}
+		if res.JSON200 == nil {
+			return res.StatusCode(), &StatusError{Op: "list replies", Status: res.StatusCode(), Body: string(res.Body)}
+		}
+		out = res.JSON200.Replies
+		return res.StatusCode(), nil
+	})
+	return out, err
+}
+
+// PostReply replies to a thread as the bot account.
+func (c *Client) PostReply(ctx context.Context, threadID openapi_types.UUID, content string) (*api.EventThreadReply, error) {
+	var out *api.EventThreadReply
+	err := c.withAuth(ctx, func() (int, error) {
+		res, err := c.api.CreateEventThreadReplyWithResponse(ctx, threadID, api.EventThreadInput{Content: content})
+		if err != nil {
+			return 0, err
+		}
+		if res.JSON201 == nil {
+			return res.StatusCode(), &StatusError{Op: "create reply", Status: res.StatusCode(), Body: string(res.Body)}
+		}
+		out = res.JSON201
+		return res.StatusCode(), nil
+	})
+	return out, err
+}

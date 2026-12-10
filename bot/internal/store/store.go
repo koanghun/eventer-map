@@ -46,6 +46,12 @@ CREATE TABLE IF NOT EXISTS event_proposals (
 	source_url TEXT NOT NULL,
 	created_at TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS handled_notifications (
+	id         TEXT PRIMARY KEY,          -- server notification id
+	decision   TEXT NOT NULL,             -- replied, or why it was skipped
+	dry_run    INTEGER NOT NULL,
+	created_at TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS reflections (
 	id         INTEGER PRIMARY KEY AUTOINCREMENT,
 	content    TEXT NOT NULL,
@@ -56,7 +62,8 @@ CREATE TABLE IF NOT EXISTS reflections (
 var addedColumns = []struct{ name, def string }{
 	{"event_title", "TEXT NOT NULL DEFAULT ''"},
 	{"artist", "TEXT NOT NULL DEFAULT ''"},
-	{"recommends", "INTEGER"}, // NULL until checked on the server
+	{"recommends", "INTEGER"},                   // NULL until checked on the server
+	{"target_user", "TEXT NOT NULL DEFAULT ''"}, // user a reply answers
 }
 
 type Store struct{ db *sql.DB }
@@ -113,6 +120,7 @@ type Action struct {
 	EventID    string
 	EventTitle string
 	Artist     string // the event's top artist, used to recall earlier posts about them
+	TargetUser string // for replies: the user answered
 	ThreadID   string
 	Content    string
 	DryRun     bool
@@ -125,8 +133,8 @@ func (s *Store) Record(ctx context.Context, a Action) error {
 		threadID = a.ThreadID
 	}
 	_, err := s.db.ExecContext(ctx,
-		`INSERT INTO actions (kind, event_id, event_title, artist, thread_id, content, dry_run, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-		a.Kind, a.EventID, a.EventTitle, a.Artist, threadID, a.Content, a.DryRun, a.At.UTC().Format(time.RFC3339))
+		`INSERT INTO actions (kind, event_id, event_title, artist, target_user, thread_id, content, dry_run, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		a.Kind, a.EventID, a.EventTitle, a.Artist, a.TargetUser, threadID, a.Content, a.DryRun, a.At.UTC().Format(time.RFC3339))
 	return err
 }
 
@@ -372,4 +380,31 @@ func (s *Store) PutSourceState(ctx context.Context, url string, c SourceCheck) e
 		ON CONFLICT(url) DO UPDATE SET checked_day = excluded.checked_day, content_hash = excluded.content_hash`,
 		url, c.Day, c.ContentHash)
 	return err
+}
+
+// Handled reports whether the notification was already dealt with. A dry-run decision only
+// counts in dry-run mode, so switching to --post still answers what a dry run only drafted.
+func (s *Store) Handled(ctx context.Context, id string, dryRun bool) (bool, error) {
+	var n int
+	err := s.db.QueryRowContext(ctx,
+		`SELECT COUNT(*) FROM handled_notifications WHERE id = ? AND (dry_run = 0 OR ?)`, id, dryRun).Scan(&n)
+	return n > 0, err
+}
+
+// PutHandled records what the bot decided about a notification.
+func (s *Store) PutHandled(ctx context.Context, id, decision string, dryRun bool, at time.Time) error {
+	_, err := s.db.ExecContext(ctx,
+		`INSERT INTO handled_notifications (id, decision, dry_run, created_at) VALUES (?, ?, ?, ?)
+		 ON CONFLICT(id) DO UPDATE SET decision = excluded.decision, dry_run = excluded.dry_run, created_at = excluded.created_at`,
+		id, decision, dryRun, at.UTC().Format(time.RFC3339))
+	return err
+}
+
+// CountRepliesTo counts real replies of kind to user since t.
+func (s *Store) CountRepliesTo(ctx context.Context, kind, user string, t time.Time) (int, error) {
+	var n int
+	err := s.db.QueryRowContext(ctx,
+		`SELECT COUNT(*) FROM actions WHERE kind = ? AND target_user = ? AND dry_run = 0 AND created_at >= ?`,
+		kind, user, t.UTC().Format(time.RFC3339)).Scan(&n)
+	return n, err
 }

@@ -146,4 +146,60 @@ func TestOpenUpgradesOldLog(t *testing.T) {
 			t.Fatalf("posts after upgrade = %+v", posts)
 		}
 	}
+
+	// The upgraded log takes replies (target_user) and handled notifications.
+	s, err := Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	now := time.Now()
+	if err := s.Record(ctx, Action{Kind: "thread_reply", EventID: "e1", TargetUser: "u1", Content: "x", At: now}); err != nil {
+		t.Fatal(err)
+	}
+	if n, err := s.CountRepliesTo(ctx, "thread_reply", "u1", now.Add(-time.Hour)); err != nil || n != 1 {
+		t.Fatalf("CountRepliesTo after upgrade = %d, %v", n, err)
+	}
+	if err := s.PutHandled(ctx, "n1", "replied", false, now); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestHandledNotifications(t *testing.T) {
+	ctx := context.Background()
+	s, err := Open(filepath.Join(t.TempDir(), "bot.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	now := time.Now()
+
+	if err := s.PutHandled(ctx, "n1", "replied", true, now); err != nil {
+		t.Fatal(err)
+	}
+	if h, _ := s.Handled(ctx, "n1", true); !h {
+		t.Fatal("dry-run decision must count in dry-run mode")
+	}
+	if h, _ := s.Handled(ctx, "n1", false); h {
+		t.Fatal("dry-run decision must not count once posting is on")
+	}
+	if err := s.PutHandled(ctx, "n1", "replied", false, now); err != nil {
+		t.Fatal(err)
+	}
+	if h, _ := s.Handled(ctx, "n1", false); !h {
+		t.Fatal("real decision must count")
+	}
+
+	for _, a := range []Action{
+		{Kind: "thread_reply", EventID: "e", TargetUser: "u1", Content: "x", At: now},
+		{Kind: "thread_reply", EventID: "e", TargetUser: "u1", Content: "x", DryRun: true, At: now},
+		{Kind: "thread_reply", EventID: "e", TargetUser: "u2", Content: "x", At: now},
+	} {
+		if err := s.Record(ctx, a); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if n, err := s.CountRepliesTo(ctx, "thread_reply", "u1", now.Add(-time.Hour)); err != nil || n != 1 {
+		t.Fatalf("CountRepliesTo = %d, %v; want 1 real reply to u1", n, err)
+	}
 }

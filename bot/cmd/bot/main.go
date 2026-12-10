@@ -2,6 +2,7 @@
 //
 // Credentials come from the environment only: EVENTER_BOT_EMAIL, EVENTER_BOT_PASSWORD.
 // Without --post it is a dry run: drafts are generated and logged but never published.
+// Answering replies and mentions reads the bot's notifications, so it needs the credentials even in a dry run.
 package main
 
 import (
@@ -33,6 +34,7 @@ func main() {
 	once := flag.Bool("once", false, "run one cycle and exit")
 	interval := flag.Duration("interval", 30*time.Minute, "time between cycles")
 	maxPerDay := flag.Int("max-per-day", 3, "max real posts per rolling 24h")
+	maxRepliesPerDay := flag.Int("max-replies-per-day", 20, "max real replies to users per rolling 24h; 0 turns replies off, above 30 (the server cap) is lowered to 30")
 	lookAhead := flag.Duration("look-ahead", 30*24*time.Hour, "how far ahead to look for events")
 	sourcesPath := flag.String("sources", os.Getenv("BOT_SOURCES"), "JSON list of pages to propose events from (env BOT_SOURCES); empty disables proposals. List each page by its final URL: redirects to another scheme or host are refused")
 	listProposals := flag.Bool("proposals", false, "print upcoming event proposals and exit")
@@ -78,6 +80,8 @@ func main() {
 		Categories:  []api.EventCategory{api.LIVE, api.FESTIVAL},
 		MaxAttempts: 3,
 		Temperature: 1.0,
+
+		MaxRepliesPerDay: *maxRepliesPerDay,
 
 		Sources: sources,
 	}, apiClient, llm.New(*llmURL, *llmModel, os.Getenv("BOT_LLM_API_KEY")), st)
