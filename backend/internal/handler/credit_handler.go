@@ -34,6 +34,8 @@ func (s *Server) handleCreditVote(w http.ResponseWriter, r *http.Request, entity
 			RespondError(w, http.StatusConflict, err.Error())
 		case errors.Is(err, service.ErrUserBanned), errors.Is(err, service.ErrSelfVoteNotAllowed):
 			RespondError(w, http.StatusForbidden, err.Error())
+		case errors.Is(err, service.ErrBotNotAllowed):
+			RespondErrorCode(w, http.StatusForbidden, "BOT_NOT_ALLOWED", err.Error())
 		case errors.Is(err, service.ErrNotFound):
 			RespondError(w, http.StatusNotFound, "entity not found")
 		default:
@@ -269,6 +271,8 @@ func (s *Server) VoteModificationRequestTrust(w http.ResponseWriter, r *http.Req
 			RespondError(w, http.StatusBadRequest, err.Error())
 		case errors.Is(err, service.ErrUserBanned), errors.Is(err, service.ErrSelfVoteNotAllowed):
 			RespondError(w, http.StatusForbidden, err.Error())
+		case errors.Is(err, service.ErrBotNotAllowed):
+			RespondErrorCode(w, http.StatusForbidden, "BOT_NOT_ALLOWED", err.Error())
 		case errors.Is(err, service.ErrNotFound):
 			RespondError(w, http.StatusNotFound, "modification request not found")
 		default:

@@ -1,4 +1,4 @@
-.PHONY: generate verify-codegen test-be test-fe ci install-aws-cli deploy-check setup-oidc setup-db-backup setup-github-secrets deploy-init deploy-be deploy-fe deploy-all stack-outputs
+.PHONY: generate verify-codegen test-be test-fe test-bot ci install-aws-cli deploy-check setup-oidc setup-db-backup setup-github-secrets deploy-init deploy-be deploy-fe deploy-all stack-outputs
 
 STACK_NAME ?= eventer-map-stack
 AWS_REGION ?= ap-northeast-1
@@ -9,11 +9,12 @@ export PATH := $(HOME)/go/bin:$(HOME)/.local/bin:/usr/local/bin:/snap/bin:$(PATH
 generate:
 	cd backend && $(MAKE) generate
 	cd frontend && npm run generate:api
+	cd bot && oapi-codegen -generate types,client -package api ../backend/api/openapi.yaml > internal/api/client.gen.go
 
 # Verify generated code is up to date with OpenAPI spec and SQL queries
 verify-codegen: generate
 	@echo "Verifying generated code is in sync..."
-	git diff --exit-code backend/internal/handler/openapi.gen.go backend/internal/repository/ frontend/src/api/generated/
+	git diff --exit-code backend/internal/handler/openapi.gen.go backend/internal/repository/ frontend/src/api/generated/ bot/internal/api/
 
 # Run Backend CI checks (go vet, tests, Lambda build)
 test-be:
@@ -23,8 +24,12 @@ test-be:
 test-fe:
 	cd frontend && npx tsc --noEmit && npm run lint && CI=true npm test -- --watchAll=false && CI=true npm run build
 
+# Run mascot bot checks (go vet, tests)
+test-bot:
+	cd bot && go vet ./... && go test -race ./...
+
 # Run full local CI suite
-ci: verify-codegen test-be test-fe
+ci: verify-codegen test-be test-fe test-bot
 
 # Install AWS CLI v2 into ~/.local/bin without sudo
 install-aws-cli:

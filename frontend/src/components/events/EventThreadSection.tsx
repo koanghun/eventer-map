@@ -338,7 +338,7 @@ function ThreadItem({ thread, isBest, isAuthenticated, threadsQueryKey, dateLoca
                         BEST
                     </span>
                 )}
-                {thread.author && <LevelBadge level={thread.author.level} isAdmin={thread.author.isAdmin} />}
+                {thread.author && <LevelBadge level={thread.author.level} isAdmin={thread.author.isAdmin} isBot={thread.author.isBot} />}
                 <span className={cn('font-semibold truncate min-w-0', thread.author ? 'text-foreground' : 'italic')}>
                     {authorName}
                 </span>

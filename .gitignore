@@ -28,6 +28,9 @@ backend/.build/
 backend/.aws-sam/
 backend/bootstrap
 
+# Mascot bot local state
+bot/*.db
+
 # Environment variables
 .env
 .env.local

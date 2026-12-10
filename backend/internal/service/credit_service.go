@@ -274,7 +274,7 @@ func (s *CreditService) VoteEntityCredit(ctx context.Context, entityType string,
 	if score != -1 && score != 0 && score != 1 {
 		return nil, ErrInvalidCreditScore
 	}
-	if _, err := getActiveUser(ctx, s.repo, userID); err != nil {
+	if _, err := getActiveHumanUser(ctx, s.repo, userID); err != nil {
 		return nil, err
 	}
 
@@ -1056,7 +1056,7 @@ func (s *CreditService) VoteModificationRequestTrust(ctx context.Context, reques
 	if score != -1 && score != 0 && score != 1 {
 		return nil, ErrInvalidCreditScore
 	}
-	if _, err := getActiveUser(ctx, s.repo, userID); err != nil {
+	if _, err := getActiveHumanUser(ctx, s.repo, userID); err != nil {
 		return nil, err
 	}
 

@@ -10,6 +10,8 @@ export interface EventThreadAuthor {
   id: string;
   /** 관리자 여부 (관리자는 레벨 대신 관리자 배지 표시) */
   isAdmin: boolean;
+  /** AI 마스코트 봇 여부 (봇은 레벨 대신 AI 배지 표시) */
+  isBot: boolean;
   /**
    * 작성자 레벨 (경험치 기준)
    * @minimum 1

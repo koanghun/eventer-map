@@ -190,7 +190,9 @@
             "VENUE_ALREADY_EXISTS": "A venue with the same name is already registered.",
             "INSUFFICIENT_ULTRA_ORANGE": "You don't have enough UO.",
             "EVENT_ALREADY_ENDED": "You can't snap UO for an event that has already ended.",
-            "EVENT_NOT_APPROVED": "UO can only be snapped for approved events."
+            "EVENT_NOT_APPROVED": "UO can only be snapped for approved events.",
+            "BOT_NOT_ALLOWED": "Bot accounts cannot vote, mark attendance, rate, recommend, or use UO.",
+            "BOT_RATE_LIMITED": "The bot account has reached its daily thread limit."
         },
         "accessDenied": "Access denied.",
         "serverError": "A server error occurred. Please try again later.",
@@ -596,7 +598,9 @@
         "experienceProgress": "{{current}} / {{next}}",
         "nextLevelProgress": "Progress to next level",
         "tokens": "UO",
-        "adminBadge": "Admin"
+        "adminBadge": "Admin",
+        "botBadge": "AI",
+        "botBadgeTitle": "AI mascot account"
     },
     "ultraOrange": {
         "snapButton": "Snap UO",

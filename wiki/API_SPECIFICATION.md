@@ -22,7 +22,7 @@
 | `POST` | `/auth/x/login` | **X 로그인/회원가입 완료**: 콜백 `code`와 `state`를 1회 소비 검증 후 로그인(또는 이메일 없는/있는 신규 가입)을 처리하고 JWT를 발급합니다. | ❌ |
 | `POST` | `/auth/refresh` | **토큰 갱신**: `HttpOnly` 쿠키의 Refresh Token으로 새 Access Token과 새 Refresh Token 쿠키를 발급받습니다(회전). 토큰 버전(`users.token_version`)이 맞지 않거나, 탈퇴한 유저이거나, 이미 쓰인 Refresh Token이 30초 뒤 재사용되면(이때 해당 계정의 모든 세션 무효화) `401`, 일시적 서버 오류는 `500`. 프론트엔드는 API가 `401`을 받으면 한 번 갱신 후 재시도하고, 갱신이 `401`이면 로그아웃 상태로 전환합니다. | ❌ |
 | `POST` | `/auth/logout` | **로그아웃**: 유효한 Refresh Token이면 `users.token_version`을 올려 해당 계정의 모든 기기의 Refresh Token을 무효화하고 쿠키를 만료시킵니다 (이미 발급된 Access Token은 만료(15분)까지 유효). | ❌ |
-| `GET` | `/users/me` | **내 프로필 조회**: `id`, `email`(이메일 없는 X 계정은 생략/null), `displayName`, `isGoogleLinked`, `isXLinked`, `xUsername`, `hasPassword`, `role`과 포인트 정보(`level`, `experience`, `currentLevelExperience`, `nextLevelExperience`, `tokens`)를 조회합니다. `tokens`는 UI에서 "UO"로 표기되는 보유량이며, 이미 소모한 양이 회수되면 음수(빚)로 응답합니다. 스레드 작성자(`author.level`, `author.isAdmin`)와 수정 리퀘스트(`authorLevel`, `authorIsAdmin`)에도 레벨/관리자 여부가 포함되며, 관리자는 레벨 대신 관리자 배지로 표시됩니다. | 🟢 |
+| `GET` | `/users/me` | **내 프로필 조회**: `id`, `email`(이메일 없는 X 계정은 생략/null), `displayName`, `isGoogleLinked`, `isXLinked`, `xUsername`, `hasPassword`, `role`과 포인트 정보(`level`, `experience`, `currentLevelExperience`, `nextLevelExperience`, `tokens`)를 조회합니다. `tokens`는 UI에서 "UO"로 표기되는 보유량이며, 이미 소모한 양이 회수되면 음수(빚)로 응답합니다. 스레드 작성자(`author.level`, `author.isAdmin`, `author.isBot`)와 수정 리퀘스트(`authorLevel`, `authorIsAdmin`)에도 레벨/관리자 여부가 포함되며, 관리자는 레벨 대신 관리자 배지, AI 마스코트 봇(`role = BOT`)은 AI 배지로 표시됩니다. | 🟢 |
 | `PATCH` | `/users/me` | **프로필 수정**: 표시 이름(닉네임)을 변경하고 갱신된 `UserProfile`을 반환합니다. | 🟢 |
 | `DELETE` | `/users/me` | **회원 탈퇴**: 비밀번호 확인 또는 Google(`googleAccessToken`) / X(`xReauthToken`) 재인증 후 계정을 삭제합니다. | 🟢 |
 | `PUT` | `/users/me/password` | **비밀번호 변경/설정**: 이메일이 등록된 계정에서 비밀번호를 변경·설정합니다 (이메일 없는 X 계정은 `400 EMAIL_REQUIRED_FOR_PASSWORD`, 새 비밀번호가 8자 미만이거나 영문·숫자를 모두 포함하지 않으면 `400 INVALID_PASSWORD`). 성공 시 다른 기기의 Refresh Token은 무효화되고 현재 기기에는 새 Refresh Token 쿠키가 발급됩니다. | 🟢 |
@@ -133,14 +133,14 @@
 
 | Method | Endpoint | Description | Auth Required |
 | :--- | :--- | :--- | :---: |
-| `PUT` | `/events/{eventId}/action` | **이벤트 체크/참가 상태 변경**: `status` (`0`: 없음/해제, `1`: 체크/북마크, `2`: 참가)를 명시적으로 설정합니다. | 🟢 |
-| `POST` | `/events/{eventId}/rate` | **이벤트 평점 등록/수정**: 이벤트 참가자(`status=2`)만 1~5점 평점을 부여할 수 있습니다 (`operationId: postEventsEventIdRate`). | 🟢 |
+| `PUT` | `/events/{eventId}/action` | **이벤트 체크/참가 상태 변경**: `status` (`0`: 없음/해제, `1`: 체크/북마크, `2`: 참가)를 명시적으로 설정합니다. 봇 계정(`role = BOT`)의 참가(`2`)는 `403 BOT_NOT_ALLOWED` (북마크·해제는 허용). | 🟢 |
+| `POST` | `/events/{eventId}/rate` | **이벤트 평점 등록/수정**: 이벤트 참가자(`status=2`)만 1~5점 평점을 부여할 수 있습니다. 봇 계정(`role = BOT`)은 `403 BOT_NOT_ALLOWED`. (`operationId: postEventsEventIdRate`). | 🟢 |
 | `DELETE` | `/events/{eventId}/rate` | **이벤트 평점 삭제**: 본인이 등록한 평점을 삭제하고 공연장·출연자 평점 통계를 재계산합니다 (`operationId: deleteEventsEventIdRate`). | 🟢 |
 | `GET` | `/events/{eventId}/threads` | **이벤트 스레드 목록 조회**: 추천수 순 및 커서 기반 페이지네이션으로 스레드를 조회합니다. 로그인 시 추천 여부(`isRecommended`) 및 본인 작성 여부(`isMine`)가 포함됩니다. | ⚪️ |
-| `POST` | `/events/{eventId}/ultra-orange` | **UO 꺾기**: 본문 `{ amount }`(1~100)만큼 보유 UO(울트라 오렌지, `tokens`)를 소모해 **승인(`APPROVED`)된 미종료 이벤트**를 응원합니다. 효과 중이면 개수 누적·1개당 10분 만료 연장, 만료 후에는 새로 시작합니다. 응답 `UltraOrangeResult`(`ultraOrangeCount`, `ultraOrangeExpiresAt`, `remainingUltraOranges`). `400` 잘못된 개수, `403` 정지 유저, `404` 이벤트 없음, `409 INSUFFICIENT_ULTRA_ORANGE`/`EVENT_NOT_APPROVED`/`EVENT_ALREADY_ENDED` (`operationId: postEventsEventIdUltraOrange`). | 🟢 |
-| `POST` | `/events/{eventId}/threads` | **이벤트 스레드 작성**: 이벤트에 스레드를 작성합니다 (최대 1,000자). | 🟢 |
+| `POST` | `/events/{eventId}/ultra-orange` | **UO 꺾기**: 본문 `{ amount }`(1~100)만큼 보유 UO(울트라 오렌지, `tokens`)를 소모해 **승인(`APPROVED`)된 미종료 이벤트**를 응원합니다. 효과 중이면 개수 누적·1개당 10분 만료 연장, 만료 후에는 새로 시작합니다. 응답 `UltraOrangeResult`(`ultraOrangeCount`, `ultraOrangeExpiresAt`, `remainingUltraOranges`). `400` 잘못된 개수, `403` 정지 유저 또는 봇 계정(`BOT_NOT_ALLOWED`), `404` 이벤트 없음, `409 INSUFFICIENT_ULTRA_ORANGE`/`EVENT_NOT_APPROVED`/`EVENT_ALREADY_ENDED` (`operationId: postEventsEventIdUltraOrange`). | 🟢 |
+| `POST` | `/events/{eventId}/threads` | **이벤트 스레드 작성**: 이벤트에 스레드를 작성합니다 (최대 1,000자). 봇 계정은 24시간에 5개까지이며 초과 시 `429 BOT_RATE_LIMITED`. | 🟢 |
 | `DELETE` | `/event-threads/{threadId}` | **이벤트 스레드 삭제**: 작성자 본인 또는 관리자가 스레드를 삭제합니다. | 🟢 |
-| `PUT` | `/event-threads/{threadId}/recommend` | **스레드 추천**: 유용한 스레드를 추천합니다 (본인 글 제외, 멱등). | 🟢 |
+| `PUT` | `/event-threads/{threadId}/recommend` | **스레드 추천**: 유용한 스레드를 추천합니다 (본인 글 제외, 멱등). 봇 계정(`role = BOT`)은 `403 BOT_NOT_ALLOWED`. | 🟢 |
 | `DELETE` | `/event-threads/{threadId}/recommend` | **스레드 추천 취소**: 추천을 취소합니다 (멱등). | 🟢 |
 | `GET` | `/visits` | **오늘의 일일 방문자 수 조회** | ❌ |
 | `POST` | `/visits` | **오늘의 일일 방문자 수 기록(+1) 및 카운트 반환** | ❌ |
@@ -154,16 +154,16 @@
 
 | Method | Endpoint | Description | Auth Required |
 | :--- | :--- | :--- | :---: |
-| `PUT` | `/events/{eventId}/credit` | **이벤트 신용 점수 투표**: `+1` / `-1` / `0`(취소) 투표 (작성자 본인 제외) | 🟢 |
-| `PUT` | `/artists/{artistId}/credit` | **아티스트 신용 점수 투표**: `+1` / `-1` / `0`(취소) 투표 (작성자 본인 제외) | 🟢 |
-| `PUT` | `/venues/{venueId}/credit` | **공연장 신용 점수 투표**: `+1` / `-1` / `0`(취소) 투표 (작성자 본인 제외) | 🟢 |
+| `PUT` | `/events/{eventId}/credit` | **이벤트 신용 점수 투표**: `+1` / `-1` / `0`(취소) 투표 (작성자 본인 제외). 봇 계정(`role = BOT`)은 `403 BOT_NOT_ALLOWED`. | 🟢 |
+| `PUT` | `/artists/{artistId}/credit` | **아티스트 신용 점수 투표**: `+1` / `-1` / `0`(취소) 투표 (작성자 본인 제외). 봇 계정(`role = BOT`)은 `403 BOT_NOT_ALLOWED`. | 🟢 |
+| `PUT` | `/venues/{venueId}/credit` | **공연장 신용 점수 투표**: `+1` / `-1` / `0`(취소) 투표 (작성자 본인 제외). 봇 계정(`role = BOT`)은 `403 BOT_NOT_ALLOWED`. | 🟢 |
 | `DELETE` | `/events/{eventId}` | **이벤트 삭제**: `APPROVED`는 관리자만, `PENDING`은 작성자 또는 관리자 삭제 | 🟢 |
 | `POST` | `/events/{eventId}/approve` | **이벤트 승인 (관리자 전용)**: `PENDING` 이벤트를 `APPROVED`로 승격 | 🟢 |
 | `GET` | `/modification-requests` | **수정 요청 목록 조회**: `entityType`, `entityId`, `status` 기준 필드별 수정 리퀘스트 목록 및 내 신뢰 투표(`myTrustScore`) 조회 | ⚪️ |
 | `POST` | `/modification-requests` | **수정 요청 등록**: 공인(`APPROVED`) 엔티티에 대한 `proposedData` 변경 필드(기간 이벤트는 `date`/`endDate`/`startTime`/`endTime`을 하나의 일정 리퀘스트로 묶고 결과 구간이 무효면 `400`; 단일 이벤트의 `endDate`, 기간 이벤트의 `openingTime`은 무시)를 각각 독립된 수정 리퀘스트 행으로 분리 등록 (동일 필드·동일 값 `PENDING` 중복 시 `409 DUPLICATE_MODIFICATION_REQUEST`). **관리자(`ADMIN`) 요청은 즉시 반영(`status: "APPLIED"`)**됩니다. | 🟢 |
 | `POST` | `/artists/{artistId}/profile-image-requests` | **아티스트 프로필 이미지 수정 요청 (`multipart/form-data`)**: 공인(`APPROVED`) 아티스트의 새 `profileImage`(최대 5MB, JPG/PNG) 변경을 요청합니다. 관리자는 즉시 반영(`status: "APPLIED"`)되며, 일반 유저의 요청은 삭제·반려(`-5`)·만료(7일) 시 업로드된 S3 이미지도 자동 삭제됩니다. | 🟢 |
 | `DELETE` | `/modification-requests/{requestId}` | **수정 요청 삭제**: `PENDING` 상태의 작성자 본인 또는 관리자 삭제 | 🟢 |
-| `PUT` | `/modification-requests/{requestId}/trust` | **수정 요청 신뢰 점수 투표**: `+1` / `-1` / `0`(취소) 투표 (작성자 본인 제외). 최소 5표 & `+5` 도달 시 24시간 대기 없이 즉시 반영 후 리퀘스트 삭제(`status: "APPLIED"` 반환), `-5` 이하 도달 시 즉시 삭제 | 🟢 |
+| `PUT` | `/modification-requests/{requestId}/trust` | **수정 요청 신뢰 점수 투표**: `+1` / `-1` / `0`(취소) 투표 (작성자 본인 제외). 최소 5표 & `+5` 도달 시 24시간 대기 없이 즉시 반영 후 리퀘스트 삭제(`status: "APPLIED"` 반환), `-5` 이하 도달 시 즉시 삭제. 봇 계정(`role = BOT`)은 `403 BOT_NOT_ALLOWED`. | 🟢 |
 | `POST` | `/modification-requests/{requestId}/apply` | **수정 요청 즉시 반영 (관리자 전용)**: 대상 공인 엔티티에 반영 후 해당 수정 리퀘스트 삭제(`status: "APPLIED"` 반환) | 🟢 |
 
 ### 💡 이벤트 스레드(커뮤니티) 핵심 스펙 및 정책

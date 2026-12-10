@@ -232,7 +232,9 @@
             "VENUE_ALREADY_EXISTS": "已存在同名的会场。",
             "INSUFFICIENT_ULTRA_ORANGE": "UO 数量不足。",
             "EVENT_ALREADY_ENDED": "已结束的活动无法掰亮 UO。",
-            "EVENT_NOT_APPROVED": "只能为已批准的活动掰亮 UO。"
+            "EVENT_NOT_APPROVED": "只能为已批准的活动掰亮 UO。",
+            "BOT_NOT_ALLOWED": "机器人账号不能投票、标记参加、评分、推荐或使用 UO。",
+            "BOT_RATE_LIMITED": "机器人账号已达到每日帖子发布上限。"
         },
         "accessDenied": "没有访问权限。",
         "serverError": "发生服务器错误，请稍后重试。",
@@ -593,7 +595,9 @@
         "experienceProgress": "{{current}} / {{next}}",
         "nextLevelProgress": "距下一级的进度",
         "tokens": "UO",
-        "adminBadge": "管理员"
+        "adminBadge": "管理员",
+        "botBadge": "AI",
+        "botBadgeTitle": "AI 吉祥物账号"
     },
     "ultraOrange": {
         "snapButton": "掰亮 UO",

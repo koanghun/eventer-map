@@ -39,6 +39,7 @@ type ThreadView struct {
 	AuthorDisplayName string
 	AuthorLevel       int32
 	AuthorIsAdmin     bool
+	AuthorIsBot       bool
 	Content           string
 	RecommendCount    int32
 	IsRecommended     bool
@@ -110,7 +111,7 @@ func newThreadView(
 	authorID uuid.NullUUID,
 	authorName string,
 	authorExperience int32,
-	authorIsAdmin bool,
+	authorIsAdmin, authorIsBot bool,
 	content string,
 	recommendCount int32,
 	isRecommended bool,
@@ -123,6 +124,7 @@ func newThreadView(
 		AuthorDisplayName: authorName,
 		AuthorLevel:       LevelForExperience(authorExperience),
 		AuthorIsAdmin:     authorIsAdmin,
+		AuthorIsBot:       authorIsBot,
 		Content:           content,
 		RecommendCount:    recommendCount,
 		IsRecommended:     isRecommended,
@@ -213,7 +215,7 @@ func (s *ThreadService) ListThreads(
 	views := make([]ThreadView, 0, len(rows))
 	for _, r := range rows {
 		views = append(views, newThreadView(
-			r.ID, r.EventID, r.AuthorID, r.AuthorDisplayName, r.AuthorExperience, r.AuthorIsAdmin, r.Content,
+			r.ID, r.EventID, r.AuthorID, r.AuthorDisplayName, r.AuthorExperience, r.AuthorIsAdmin, r.AuthorIsBot, r.Content,
 			r.RecommendCount, r.IsRecommended, r.CreatedAt, r.UpdatedAt, viewerID,
 		))
 	}
@@ -227,8 +229,21 @@ func (s *ThreadService) CreateThread(ctx context.Context, eventID, authorID uuid
 		return nil, err
 	}
 
-	if _, err := s.requireActiveUser(ctx, authorID); err != nil {
+	author, err := s.requireActiveUser(ctx, authorID)
+	if err != nil {
 		return nil, err
+	}
+	if author.Role == RoleBot {
+		n, err := s.repo.CountUserThreadsSince(ctx, repository.CountUserThreadsSinceParams{
+			AuthorID:  uuid.NullUUID{UUID: authorID, Valid: true},
+			CreatedAt: time.Now().Add(-24 * time.Hour),
+		})
+		if err != nil {
+			return nil, err
+		}
+		if n >= BotThreadDailyLimit {
+			return nil, ErrBotRateLimited
+		}
 	}
 
 	if _, err := s.repo.GetEvent(ctx, eventID); err != nil {
@@ -264,7 +279,7 @@ func (s *ThreadService) CreateThread(ctx context.Context, eventID, authorID uuid
 	}
 
 	v := newThreadView(
-		row.ID, row.EventID, row.AuthorID, row.AuthorDisplayName, row.AuthorExperience, row.AuthorIsAdmin, row.Content,
+		row.ID, row.EventID, row.AuthorID, row.AuthorDisplayName, row.AuthorExperience, row.AuthorIsAdmin, row.AuthorIsBot, row.Content,
 		row.RecommendCount, row.IsRecommended, row.CreatedAt, row.UpdatedAt, &viewer,
 	)
 	return &v, nil
@@ -304,7 +319,11 @@ func (s *ThreadService) DeleteThread(ctx context.Context, threadID, userID uuid.
 // 최종 추천 수를 반환합니다. 추천 레코드와 카운터는 동일 트랜잭션에서 갱신됩니다.
 func (s *ThreadService) SetRecommendation(ctx context.Context, threadID, userID uuid.UUID, recommend bool) (int32, error) {
 	if recommend {
-		if _, err := s.requireActiveUser(ctx, userID); err != nil {
+		user, err := s.requireActiveUser(ctx, userID)
+		if err != nil {
+			return 0, err
+		}
+		if err := rejectBot(user); err != nil {
 			return 0, err
 		}
 	}

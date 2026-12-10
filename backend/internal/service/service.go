@@ -68,6 +68,37 @@ type userLookup interface {
 	GetUserByID(ctx context.Context, id uuid.UUID) (repository.User, error)
 }
 
+// RoleBot marks the AI mascot account: it may post but never vote, rate, or boost.
+const RoleBot = "BOT"
+
+// BotThreadDailyLimit caps bot thread posts per rolling 24h as a server-side backstop.
+const BotThreadDailyLimit = 5
+
+var (
+	ErrBotNotAllowed  = errors.New("bot accounts cannot perform this action")
+	ErrBotRateLimited = errors.New("bot thread limit reached")
+)
+
+// rejectBot blocks governance and ranking signals (votes, ratings, recommendations, boosts) from bots.
+func rejectBot(user repository.User) error {
+	if user.Role == RoleBot {
+		return ErrBotNotAllowed
+	}
+	return nil
+}
+
+// getActiveHumanUser is getActiveUser plus rejectBot.
+func getActiveHumanUser(ctx context.Context, repo userLookup, userID uuid.UUID) (repository.User, error) {
+	user, err := getActiveUser(ctx, repo, userID)
+	if err != nil {
+		return repository.User{}, err
+	}
+	if err := rejectBot(user); err != nil {
+		return repository.User{}, err
+	}
+	return user, nil
+}
+
 func getActiveUser(ctx context.Context, repo userLookup, userID uuid.UUID) (repository.User, error) {
 	user, err := repo.GetUserByID(ctx, userID)
 	if err != nil {

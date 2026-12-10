@@ -33,6 +33,7 @@ func mapThreadViewToResponse(v service.ThreadView) EventThread {
 			DisplayName: v.AuthorDisplayName,
 			Level:       int(v.AuthorLevel),
 			IsAdmin:     v.AuthorIsAdmin,
+			IsBot:       v.AuthorIsBot,
 		}
 	}
 	return t
@@ -98,6 +99,8 @@ func (s *Server) CreateEventThread(w http.ResponseWriter, r *http.Request, event
 			RespondError(w, http.StatusForbidden, "User is banned")
 		case errors.Is(err, service.ErrEventNotFound):
 			RespondError(w, http.StatusNotFound, "Event not found")
+		case errors.Is(err, service.ErrBotRateLimited):
+			RespondErrorCode(w, http.StatusTooManyRequests, "BOT_RATE_LIMITED", err.Error())
 		default:
 			log.Printf("[CreateEventThread] CreateThread error (eventID=%s, userID=%s): %v", eventId, userID, err)
 			RespondError(w, http.StatusInternalServerError, "Failed to create thread")
@@ -158,6 +161,8 @@ func (s *Server) setThreadRecommendation(w http.ResponseWriter, r *http.Request,
 			RespondError(w, http.StatusUnauthorized, "user not authenticated")
 		case errors.Is(err, service.ErrUserBanned):
 			RespondError(w, http.StatusForbidden, "User is banned")
+		case errors.Is(err, service.ErrBotNotAllowed):
+			RespondErrorCode(w, http.StatusForbidden, "BOT_NOT_ALLOWED", err.Error())
 		default:
 			log.Printf("[setThreadRecommendation] SetRecommendation error (threadID=%s, userID=%s, recommend=%t): %v", threadId, userID, recommend, err)
 			RespondError(w, http.StatusInternalServerError, "Failed to update recommendation")

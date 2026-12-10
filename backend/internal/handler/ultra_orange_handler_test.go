@@ -19,7 +19,7 @@ import (
 )
 
 func TestPostEventsEventIdUltraOrange(t *testing.T) {
-	bannedID, activeID := uuid.New(), uuid.New()
+	bannedID, activeID, botID := uuid.New(), uuid.New(), uuid.New()
 	liveEventID, endedEventID, pendingEventID := uuid.New(), uuid.New(), uuid.New()
 	now := time.Now().UTC()
 
@@ -28,6 +28,10 @@ func TestPostEventsEventIdUltraOrange(t *testing.T) {
 			switch {
 			case strings.Contains(query, "FROM users"):
 				isBanned := args[0].Value == bannedID.String()
+				role := "USER"
+				if args[0].Value == botID.String() {
+					role = service.RoleBot
+				}
 				return &handlerStubRows{
 					cols: []string{
 						"id", "email", "display_name", "password_hash", "google_id",
@@ -36,7 +40,7 @@ func TestPostEventsEventIdUltraOrange(t *testing.T) {
 					},
 					data: [][]driver.Value{{
 						args[0].Value, "u@example.com", "tester", nil, nil,
-						isBanned, now, now, true, now, "USER", nil, nil, int64(0), int64(2), int64(0), int64(0), nil,
+						isBanned, now, now, true, now, role, nil, nil, int64(0), int64(2), int64(0), int64(0), nil,
 					}},
 				}, nil
 			case strings.Contains(query, "FOR UPDATE"):
@@ -86,6 +90,7 @@ func TestPostEventsEventIdUltraOrange(t *testing.T) {
 
 	activeToken := signTestAccessToken(t, activeID)
 	bannedToken := signTestAccessToken(t, bannedID)
+	botToken := signTestAccessToken(t, botID)
 
 	post := func(token string, eventID uuid.UUID, body string) *httptest.ResponseRecorder {
 		req := httptest.NewRequest(http.MethodPost, "/events/"+eventID.String()+"/ultra-orange", strings.NewReader(body))
@@ -111,6 +116,7 @@ func TestPostEventsEventIdUltraOrange(t *testing.T) {
 		{"amount above range", activeToken, liveEventID, `{"amount":101}`, http.StatusBadRequest, ""},
 		{"malformed body", activeToken, liveEventID, `{`, http.StatusBadRequest, ""},
 		{"banned user", bannedToken, liveEventID, `{"amount":1}`, http.StatusForbidden, ""},
+		{"bot account", botToken, liveEventID, `{"amount":1}`, http.StatusForbidden, "BOT_NOT_ALLOWED"},
 		{"missing event", activeToken, uuid.New(), `{"amount":1}`, http.StatusNotFound, ""},
 		{"ended event", activeToken, endedEventID, `{"amount":1}`, http.StatusConflict, "EVENT_ALREADY_ENDED"},
 		{"pending event", activeToken, pendingEventID, `{"amount":1}`, http.StatusConflict, "EVENT_NOT_APPROVED"},

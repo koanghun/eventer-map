@@ -32,6 +32,7 @@ jobs:
     outputs:
       backend: ${{ steps.filter.outputs.backend }}
       frontend: ${{ steps.filter.outputs.frontend }}
+      bot: ${{ steps.filter.outputs.bot }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v6
@@ -46,6 +47,10 @@ jobs:
               - '.github/workflows/ci.yml'
             frontend:
               - 'frontend/**'
+              - 'backend/api/openapi.yaml'
+              - '.github/workflows/ci.yml'
+            bot:
+              - 'bot/**'
               - 'backend/api/openapi.yaml'
               - '.github/workflows/ci.yml'
 
@@ -132,3 +137,37 @@ jobs:
       - name: Verify Frontend Production Build
         working-directory: frontend
         run: CI=true npm run build
+
+  bot-ci:
+    name: Mascot Bot CI (Codegen, Vet, Test)
+    needs: changes
+    if: ${{ needs.changes.outputs.bot == 'true' || github.event_name == 'workflow_dispatch' }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+
+      - name: Setup Go
+        uses: actions/setup-go@v6
+        with:
+          go-version-file: bot/go.mod
+          cache-dependency-path: bot/go.sum
+
+      - name: Install Codegen Tool (oapi-codegen)
+        run: |
+          echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
+          go install github.com/oapi-codegen/oapi-codegen/v2/cmd/oapi-codegen@v2.8.2
+
+      - name: Verify Bot API Client Codegen
+        working-directory: bot
+        run: |
+          oapi-codegen -generate types,client -package api ../backend/api/openapi.yaml > internal/api/client.gen.go
+          git diff --exit-code internal/api/
+
+      - name: Run Go Vet
+        working-directory: bot
+        run: go vet ./...
+
+      - name: Run Bot Unit Tests
+        working-directory: bot
+        run: go test -v -race ./...

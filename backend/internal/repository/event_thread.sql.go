@@ -32,6 +32,23 @@ func (q *Queries) AddThreadRecommendCount(ctx context.Context, arg AddThreadReco
 	return recommend_count, err
 }
 
+const countUserThreadsSince = `-- name: CountUserThreadsSince :one
+SELECT COUNT(*)::int FROM event_threads
+WHERE author_id = $1 AND created_at >= $2
+`
+
+type CountUserThreadsSinceParams struct {
+	AuthorID  uuid.NullUUID
+	CreatedAt time.Time
+}
+
+func (q *Queries) CountUserThreadsSince(ctx context.Context, arg CountUserThreadsSinceParams) (int32, error) {
+	row := q.db.QueryRowContext(ctx, countUserThreadsSince, arg.AuthorID, arg.CreatedAt)
+	var column_1 int32
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
 const createEventThread = `-- name: CreateEventThread :one
 INSERT INTO event_threads (event_id, author_id, content)
 VALUES ($1, $2, $3)
@@ -123,6 +140,7 @@ SELECT
     COALESCE(u.display_name, '')::text AS author_display_name,
     COALESCE(u.experience, 0)::int AS author_experience,
     COALESCE(u.role = 'ADMIN', false)::bool AS author_is_admin,
+    COALESCE(u.role = 'BOT', false)::bool AS author_is_bot,
     EXISTS (
         SELECT 1 FROM thread_recommendations r
         WHERE r.thread_id = t.id AND r.user_id = $1::uuid
@@ -149,6 +167,7 @@ type GetEventThreadViewRow struct {
 	AuthorDisplayName string
 	AuthorExperience  int32
 	AuthorIsAdmin     bool
+	AuthorIsBot       bool
 	IsRecommended     bool
 }
 
@@ -167,6 +186,7 @@ func (q *Queries) GetEventThreadView(ctx context.Context, arg GetEventThreadView
 		&i.AuthorDisplayName,
 		&i.AuthorExperience,
 		&i.AuthorIsAdmin,
+		&i.AuthorIsBot,
 		&i.IsRecommended,
 	)
 	return i, err
@@ -203,6 +223,7 @@ SELECT
     COALESCE(u.display_name, '')::text AS author_display_name,
     COALESCE(u.experience, 0)::int AS author_experience,
     COALESCE(u.role = 'ADMIN', false)::bool AS author_is_admin,
+    COALESCE(u.role = 'BOT', false)::bool AS author_is_bot,
     EXISTS (
         SELECT 1 FROM thread_recommendations r
         WHERE r.thread_id = t.id AND r.user_id = $1::uuid
@@ -251,6 +272,7 @@ type ListEventThreadsRow struct {
 	AuthorDisplayName string
 	AuthorExperience  int32
 	AuthorIsAdmin     bool
+	AuthorIsBot       bool
 	IsRecommended     bool
 }
 
@@ -283,6 +305,7 @@ func (q *Queries) ListEventThreads(ctx context.Context, arg ListEventThreadsPara
 			&i.AuthorDisplayName,
 			&i.AuthorExperience,
 			&i.AuthorIsAdmin,
+			&i.AuthorIsBot,
 			&i.IsRecommended,
 		); err != nil {
 			return nil, err

@@ -394,7 +394,7 @@ func (s *EventService) UseUltraOrange(ctx context.Context, userID, eventID uuid.
 	if amount < 1 || amount > MaxUltraOrangePerUse {
 		return nil, ErrInvalidUltraOrangeAmount
 	}
-	actor, err := getActiveUser(ctx, s.repo, userID)
+	actor, err := getActiveHumanUser(ctx, s.repo, userID)
 	if err != nil {
 		return nil, err
 	}
@@ -634,6 +634,13 @@ func (s *EventService) RateEvent(ctx context.Context, eventID, userID uuid.UUID,
 	if score < 1 || score > 5 {
 		return ErrInvalidScore
 	}
+	user, err := s.repo.GetUserByID(ctx, userID)
+	if err != nil {
+		return err
+	}
+	if err := rejectBot(user); err != nil {
+		return err
+	}
 
 	return s.repo.InTx(ctx, func(q repository.Querier) error {
 		// 잠금 순서: (유저, 이벤트) advisory lock → 이벤트 행. PutEventAction·DeleteEventRating과 같은 순서여야 데드락이 없습니다.
@@ -756,6 +763,16 @@ func (s *EventService) DeleteEventRating(ctx context.Context, eventID, userID uu
 }
 
 func (s *EventService) PutEventAction(ctx context.Context, userID, eventID uuid.UUID, status int32) error {
+	// Attending feeds attendee counts and points; bots may bookmark but never attend.
+	if status == 2 {
+		user, err := s.repo.GetUserByID(ctx, userID)
+		if err != nil {
+			return err
+		}
+		if err := rejectBot(user); err != nil {
+			return err
+		}
+	}
 	return s.repo.InTx(ctx, func(q repository.Querier) error {
 		if err := q.LockUserEventAction(ctx, repository.LockUserEventActionParams{UserID: userID, EventID: eventID}); err != nil {
 			return err
