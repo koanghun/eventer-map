@@ -168,6 +168,8 @@ func (s *Server) CreateModificationRequest(w http.ResponseWriter, r *http.Reques
 			} else {
 				RespondErrorCode(w, http.StatusConflict, "VENUE_ALREADY_EXISTS", err.Error())
 			}
+		case errors.Is(err, service.ErrBotNotAllowed):
+			RespondErrorCode(w, http.StatusForbidden, "BOT_NOT_ALLOWED", err.Error())
 		case errors.Is(err, service.ErrUserBanned):
 			RespondError(w, http.StatusForbidden, err.Error())
 		case errors.Is(err, service.ErrNotFound):
@@ -216,6 +218,8 @@ func (s *Server) CreateArtistProfileImageModificationRequest(w http.ResponseWrit
 		switch {
 		case errors.Is(err, service.ErrEntityNotOfficial):
 			RespondError(w, http.StatusBadRequest, err.Error())
+		case errors.Is(err, service.ErrBotNotAllowed):
+			RespondErrorCode(w, http.StatusForbidden, "BOT_NOT_ALLOWED", err.Error())
 		case errors.Is(err, service.ErrUserBanned):
 			RespondError(w, http.StatusForbidden, err.Error())
 		case errors.Is(err, service.ErrNotFound):

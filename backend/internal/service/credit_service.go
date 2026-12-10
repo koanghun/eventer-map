@@ -731,7 +731,7 @@ func enrichFieldModificationLabels(ctx context.Context, q repository.Querier, en
 
 func (s *CreditService) CreateModificationRequest(ctx context.Context, input CreateModificationRequestInput) (_ *ModificationRequestDetail, retErr error) {
 	defer translateNotFound(&retErr)
-	user, err := getActiveUser(ctx, s.repo, input.AuthorID)
+	user, err := getActiveHumanUser(ctx, s.repo, input.AuthorID)
 	if err != nil {
 		return nil, err
 	}
@@ -905,7 +905,7 @@ func (s *CreditService) CreateArtistProfileImageModificationRequest(
 	contentType, reason string,
 ) (_ *ModificationRequestDetail, retErr error) {
 	defer translateNotFound(&retErr)
-	user, err := getActiveUser(ctx, s.repo, authorID)
+	user, err := getActiveHumanUser(ctx, s.repo, authorID)
 	if err != nil {
 		return nil, err
 	}

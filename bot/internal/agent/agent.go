@@ -16,6 +16,7 @@ import (
 	"eventer-map-bot/internal/eventer"
 	"eventer-map-bot/internal/llm"
 	"eventer-map-bot/internal/persona"
+	"eventer-map-bot/internal/source"
 	"eventer-map-bot/internal/store"
 )
 
@@ -52,6 +53,9 @@ type Config struct {
 	Now         func() time.Time
 	Logf        func(format string, args ...any)
 	Location    *time.Location // day boundary for diaries; default JST
+
+	Sources []source.Source // pages to propose events from; empty disables it
+	Fetcher Fetcher         // default source.NewFetcher()
 }
 
 type Agent struct {
@@ -61,6 +65,8 @@ type Agent struct {
 	store       *store.Store
 	pausedUntil time.Time
 	maintained  string // day of the last successful memory upkeep
+
+	checked map[string]string // source URL -> day it was last read
 }
 
 func New(cfg Config, apiClient *eventer.Client, llmClient *llm.Client, st *store.Store) *Agent {
@@ -73,16 +79,16 @@ func New(cfg Config, apiClient *eventer.Client, llmClient *llm.Client, st *store
 	if cfg.Location == nil {
 		cfg.Location = jst
 	}
-	return &Agent{cfg: cfg, api: apiClient, llm: llmClient, store: st}
+	if cfg.Fetcher == nil {
+		cfg.Fetcher = source.NewFetcher()
+	}
+	return &Agent{cfg: cfg, api: apiClient, llm: llmClient, store: st, checked: map[string]string{}}
 }
 
-// Tick posts at most one "want to go" thread on an upcoming event the bot has not posted on yet.
+// Tick runs memory upkeep, proposes events from at most one source, and posts at most one
+// "want to go" thread on an upcoming event the bot has not posted on yet.
 func (a *Agent) Tick(ctx context.Context) error {
 	now := a.cfg.Now()
-	if now.Before(a.pausedUntil) {
-		a.cfg.Logf("paused until %s after a server refusal", a.pausedUntil.Format(time.RFC3339))
-		return nil
-	}
 	// Memory upkeep must not stop posting; a failed day is retried on the next tick.
 	if day := a.day(now); a.maintained != day {
 		if err := a.maintain(ctx, now); err != nil {
@@ -90,6 +96,14 @@ func (a *Agent) Tick(ctx context.Context) error {
 		} else {
 			a.maintained = day
 		}
+	}
+	// Proposals are independent of posting; their failures are logged, not fatal.
+	if err := a.harvestOnce(ctx, now); err != nil {
+		a.cfg.Logf("event proposals failed: %v", err)
+	}
+	if now.Before(a.pausedUntil) {
+		a.cfg.Logf("posting paused until %s after a server refusal", a.pausedUntil.Format(time.RFC3339))
+		return nil
 	}
 	if a.cfg.Post {
 		n, err := a.store.CountSince(ctx, kindThreadPost, now.Add(-capWindow))

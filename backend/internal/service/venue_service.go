@@ -134,7 +134,7 @@ func lockAndEnsureNoVenueCollision(ctx context.Context, q repository.Querier, ex
 }
 
 func (s *VenueService) CreateVenue(ctx context.Context, input CreateVenueInput) (*repository.Venue, error) {
-	user, err := getActiveUser(ctx, s.repo, input.AuthorID)
+	user, err := getActiveHumanUser(ctx, s.repo, input.AuthorID)
 	if err != nil {
 		return nil, err
 	}

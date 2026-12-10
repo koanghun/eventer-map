@@ -73,7 +73,7 @@ func (s *ArtistService) ListArtists(ctx context.Context, limit int32, status str
 }
 
 func (s *ArtistService) CreateArtist(ctx context.Context, input CreateArtistInput) (*repository.Artist, error) {
-	user, err := getActiveUser(ctx, s.repo, input.AuthorID)
+	user, err := getActiveHumanUser(ctx, s.repo, input.AuthorID)
 	if err != nil {
 		return nil, err
 	}

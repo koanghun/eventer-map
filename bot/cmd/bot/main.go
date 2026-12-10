@@ -7,16 +7,20 @@ package main
 import (
 	"context"
 	"flag"
+	"fmt"
 	"log"
 	"os"
 	"os/signal"
+	"strings"
 	"syscall"
 	"time"
+	"unicode"
 
 	"eventer-map-bot/internal/agent"
 	"eventer-map-bot/internal/api"
 	"eventer-map-bot/internal/eventer"
 	"eventer-map-bot/internal/llm"
+	"eventer-map-bot/internal/source"
 	"eventer-map-bot/internal/store"
 )
 
@@ -30,7 +34,16 @@ func main() {
 	interval := flag.Duration("interval", 30*time.Minute, "time between cycles")
 	maxPerDay := flag.Int("max-per-day", 3, "max real posts per rolling 24h")
 	lookAhead := flag.Duration("look-ahead", 30*24*time.Hour, "how far ahead to look for events")
+	sourcesPath := flag.String("sources", os.Getenv("BOT_SOURCES"), "JSON list of pages to propose events from (env BOT_SOURCES); empty disables proposals. List each page by its final URL: redirects to another scheme or host are refused")
+	listProposals := flag.Bool("proposals", false, "print upcoming event proposals and exit")
 	flag.Parse()
+
+	if *listProposals {
+		if err := printProposals(*dbPath); err != nil {
+			log.Fatal(err)
+		}
+		return
+	}
 
 	if *apiURL == "" {
 		log.Fatal("EVENTER_API_URL (or -api) is required")
@@ -38,6 +51,14 @@ func main() {
 	email, password := os.Getenv("EVENTER_BOT_EMAIL"), os.Getenv("EVENTER_BOT_PASSWORD")
 	if *post && (email == "" || password == "") {
 		log.Fatal("--post requires EVENTER_BOT_EMAIL and EVENTER_BOT_PASSWORD")
+	}
+
+	var sources []source.Source
+	if *sourcesPath != "" {
+		var err error
+		if sources, err = source.Load(*sourcesPath); err != nil {
+			log.Fatal(err)
+		}
 	}
 
 	apiClient, err := eventer.New(*apiURL, email, password)
@@ -57,6 +78,8 @@ func main() {
 		Categories:  []api.EventCategory{api.LIVE, api.FESTIVAL},
 		MaxAttempts: 3,
 		Temperature: 1.0,
+
+		Sources: sources,
 	}, apiClient, llm.New(*llmURL, *llmModel, os.Getenv("BOT_LLM_API_KEY")), st)
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
@@ -66,7 +89,7 @@ func main() {
 	if *post {
 		mode = "POST"
 	}
-	log.Printf("イベマちゃん started (%s, interval %s)", mode, *interval)
+	log.Printf("イベマちゃん started (%s, interval %s, %d source(s))", mode, *interval, len(sources))
 	for {
 		if err := a.Tick(ctx); err != nil {
 			log.Printf("cycle failed: %v", err)
@@ -88,4 +111,49 @@ func envOr(key, def string) string {
 		return v
 	}
 	return def
+}
+
+// printProposals lists events found on source pages, for a person to check and register.
+func printProposals(dbPath string) error {
+	st, err := store.Open(dbPath)
+	if err != nil {
+		return err
+	}
+	defer st.Close()
+	ps, err := st.Proposals(context.Background(), time.Now().Format("2006-01-02"))
+	if err != nil {
+		return err
+	}
+	if len(ps) == 0 {
+		fmt.Println("no upcoming proposals")
+		return nil
+	}
+	for _, p := range ps {
+		fmt.Printf("%s  %s\n  会場: %s (%s)  カテゴリ: %s\n", p.Date, printable(p.Title), printable(p.Venue), p.VenueID, p.Category)
+		if p.Open != "" || p.Start != "" {
+			fmt.Printf("  OPEN %s / START %s\n", orDash(p.Open), orDash(p.Start))
+		}
+		if len(p.Artists) > 0 {
+			fmt.Printf("  出演: %s\n", printable(strings.Join(p.Artists, ", ")))
+		}
+		fmt.Printf("  出典: %s\n\n", printable(p.SourceURL))
+	}
+	return nil
+}
+
+// printable drops control characters (e.g. terminal escape sequences) from text taken off web pages.
+func printable(s string) string {
+	return strings.Map(func(r rune) rune {
+		if unicode.IsControl(r) {
+			return -1
+		}
+		return r
+	}, s)
+}
+
+func orDash(s string) string {
+	if s == "" {
+		return "-"
+	}
+	return s
 }

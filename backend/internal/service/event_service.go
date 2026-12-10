@@ -476,7 +476,7 @@ func (s *EventService) GetEventDetail(ctx context.Context, id uuid.UUID) (_ *Eve
 }
 
 func (s *EventService) CreateEvent(ctx context.Context, input CreateEventInput) (*EventDetail, error) {
-	user, err := getActiveUser(ctx, s.repo, input.AuthorID)
+	user, err := getActiveHumanUser(ctx, s.repo, input.AuthorID)
 	if err != nil {
 		return nil, err
 	}

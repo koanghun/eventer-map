@@ -166,3 +166,54 @@ func (c *Client) PostThread(ctx context.Context, eventID openapi_types.UUID, con
 	})
 	return out, err
 }
+
+// Venues searches venues by name (normalized partial match on the server).
+func (c *Client) Venues(ctx context.Context, query string) ([]api.VenueSummary, error) {
+	limit := 20
+	res, err := c.api.GetVenuesSearchWithResponse(ctx, &api.GetVenuesSearchParams{Query: query, Limit: &limit})
+	if err != nil {
+		return nil, err
+	}
+	if res.JSON200 == nil {
+		return nil, &StatusError{Op: "search venues", Status: res.StatusCode(), Body: string(res.Body)}
+	}
+	return *res.JSON200, nil
+}
+
+// ApprovedArtists searches approved artists by name.
+func (c *Client) ApprovedArtists(ctx context.Context, query string) ([]api.ArtistSummary, error) {
+	limit := 20
+	approved := api.GetArtistsParamsStatusAPPROVED
+	res, err := c.api.GetArtistsWithResponse(ctx, &api.GetArtistsParams{Query: &query, Status: &approved, Limit: &limit})
+	if err != nil {
+		return nil, err
+	}
+	if res.JSON200 == nil {
+		return nil, &StatusError{Op: "search artists", Status: res.StatusCode(), Body: string(res.Body)}
+	}
+	return *res.JSON200, nil
+}
+
+// EventsAt lists approved and pending events at the venue on day, to avoid registering duplicates.
+func (c *Client) EventsAt(ctx context.Context, venueID openapi_types.UUID, day time.Time) ([]api.EventSummary, error) {
+	var out []api.EventSummary
+	limit := 100
+	for _, st := range []api.GetEventsParamsStatus{api.GetEventsParamsStatusAPPROVED, api.GetEventsParamsStatusPENDING} {
+		status := st
+		res, err := c.api.GetEventsWithResponse(ctx, &api.GetEventsParams{
+			StartDate: &openapi_types.Date{Time: day},
+			EndDate:   &openapi_types.Date{Time: day},
+			VenueId:   &venueID,
+			Status:    &status,
+			Limit:     &limit,
+		})
+		if err != nil {
+			return nil, err
+		}
+		if res.JSON200 == nil || res.JSON200.Events == nil {
+			return nil, &StatusError{Op: "list events at venue", Status: res.StatusCode(), Body: string(res.Body)}
+		}
+		out = append(out, *res.JSON200.Events...)
+	}
+	return out, nil
+}

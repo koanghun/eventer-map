@@ -38,6 +38,7 @@ type chatRequest struct {
 	MaxTokens       int       `json:"max_tokens"`
 	Temperature     float64   `json:"temperature"`
 	ReasoningEffort string    `json:"reasoning_effort,omitempty"`
+	ResponseFormat  any       `json:"response_format,omitempty"`
 }
 
 type chatResponse struct {
@@ -50,9 +51,20 @@ type chatResponse struct {
 // Chat returns the assistant text. Thinking is turned off: bot posts are short and the model's
 // reasoning adds latency without improving them.
 func (c *Client) Chat(ctx context.Context, msgs []Message, maxTokens int, temperature float64) (string, error) {
-	body, err := json.Marshal(chatRequest{
-		Model: c.Model, Messages: msgs, MaxTokens: maxTokens, Temperature: temperature, ReasoningEffort: "off",
+	return c.chat(ctx, chatRequest{Messages: msgs, MaxTokens: maxTokens, Temperature: temperature})
+}
+
+// ChatJSON is Chat constrained to a JSON object (grammar-enforced on llama-server).
+func (c *Client) ChatJSON(ctx context.Context, msgs []Message, maxTokens int, temperature float64) (string, error) {
+	return c.chat(ctx, chatRequest{
+		Messages: msgs, MaxTokens: maxTokens, Temperature: temperature,
+		ResponseFormat: map[string]string{"type": "json_object"},
 	})
+}
+
+func (c *Client) chat(ctx context.Context, r chatRequest) (string, error) {
+	r.Model, r.ReasoningEffort = c.Model, "off"
+	body, err := json.Marshal(r)
 	if err != nil {
 		return "", err
 	}
