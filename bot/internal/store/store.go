@@ -5,6 +5,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"strings"
 	"time"
 
 	_ "modernc.org/sqlite"
@@ -25,6 +26,24 @@ CREATE INDEX IF NOT EXISTS actions_created ON actions(created_at);
 CREATE TABLE IF NOT EXISTS diary (
 	day        TEXT PRIMARY KEY,          -- YYYY-MM-DD in the bot's time zone
 	content    TEXT NOT NULL,
+	created_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS source_checks (
+	url          TEXT PRIMARY KEY,
+	checked_day  TEXT NOT NULL,           -- YYYY-MM-DD in the bot's time zone
+	content_hash TEXT NOT NULL            -- of the page text last processed
+);
+CREATE TABLE IF NOT EXISTS event_proposals (
+	key        TEXT PRIMARY KEY,          -- date|venue_id|normalized title
+	title      TEXT NOT NULL,
+	date       TEXT NOT NULL,             -- YYYY-MM-DD
+	venue      TEXT NOT NULL,
+	venue_id   TEXT NOT NULL,
+	artists    TEXT NOT NULL,             -- registered artist names, newline-separated
+	open_time  TEXT NOT NULL,             -- HH:MM or ''
+	start_time TEXT NOT NULL,
+	category   TEXT NOT NULL,
+	source_url TEXT NOT NULL,
 	created_at TEXT NOT NULL
 );
 CREATE TABLE IF NOT EXISTS reflections (
@@ -271,4 +290,86 @@ func (s *Store) LatestReflection(ctx context.Context) (r Reflection, ok bool, er
 	}
 	r.At, err = time.Parse(time.RFC3339, at)
 	return r, err == nil, err
+}
+
+// Proposal is an event found on a source page for a person to register.
+type Proposal struct {
+	Key       string
+	Title     string
+	Date      string
+	Venue     string
+	VenueID   string
+	Artists   []string
+	Open      string
+	Start     string
+	Category  string
+	SourceURL string
+	At        time.Time
+}
+
+func (s *Store) HasProposal(ctx context.Context, key string) (bool, error) {
+	var n int
+	err := s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM event_proposals WHERE key = ?`, key).Scan(&n)
+	return n > 0, err
+}
+
+func (s *Store) PutProposal(ctx context.Context, p Proposal) error {
+	_, err := s.db.ExecContext(ctx, `INSERT INTO event_proposals
+		(key, title, date, venue, venue_id, artists, open_time, start_time, category, source_url, created_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		p.Key, p.Title, p.Date, p.Venue, p.VenueID, strings.Join(p.Artists, "\n"), p.Open, p.Start, p.Category, p.SourceURL,
+		p.At.UTC().Format(time.RFC3339))
+	return err
+}
+
+// Proposals returns proposals for events on or after from, soonest first.
+func (s *Store) Proposals(ctx context.Context, from string) ([]Proposal, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT key, title, date, venue, venue_id, artists, open_time, start_time,
+		category, source_url, created_at FROM event_proposals WHERE date >= ? ORDER BY date, title`, from)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []Proposal
+	for rows.Next() {
+		var (
+			p           Proposal
+			artists, at string
+		)
+		if err := rows.Scan(&p.Key, &p.Title, &p.Date, &p.Venue, &p.VenueID, &artists, &p.Open, &p.Start,
+			&p.Category, &p.SourceURL, &at); err != nil {
+			return nil, err
+		}
+		if artists != "" {
+			p.Artists = strings.Split(artists, "\n")
+		}
+		if p.At, err = time.Parse(time.RFC3339, at); err != nil {
+			return nil, err
+		}
+		out = append(out, p)
+	}
+	return out, rows.Err()
+}
+
+// SourceCheck is when a source page was last read and what it said.
+type SourceCheck struct {
+	Day         string
+	ContentHash string
+}
+
+// SourceState returns the last check of url; ok is false if it was never checked.
+func (s *Store) SourceState(ctx context.Context, url string) (c SourceCheck, ok bool, err error) {
+	err = s.db.QueryRowContext(ctx, `SELECT checked_day, content_hash FROM source_checks WHERE url = ?`, url).
+		Scan(&c.Day, &c.ContentHash)
+	if errors.Is(err, sql.ErrNoRows) {
+		return SourceCheck{}, false, nil
+	}
+	return c, err == nil, err
+}
+
+func (s *Store) PutSourceState(ctx context.Context, url string, c SourceCheck) error {
+	_, err := s.db.ExecContext(ctx, `INSERT INTO source_checks (url, checked_day, content_hash) VALUES (?, ?, ?)
+		ON CONFLICT(url) DO UPDATE SET checked_day = excluded.checked_day, content_hash = excluded.content_hash`,
+		url, c.Day, c.ContentHash)
+	return err
 }

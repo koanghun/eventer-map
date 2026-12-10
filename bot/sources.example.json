@@ -1,0 +1,4 @@
+[
+  {"url": "https://example.com/artist/schedule", "category": "LIVE"},
+  {"url": "https://example.com/venue/schedule", "category": "LIVE", "venue": "渋谷WWW X"}
+]

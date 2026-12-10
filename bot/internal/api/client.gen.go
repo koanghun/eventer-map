@@ -13506,6 +13506,9 @@ func ParsePostArtistsResponse(rsp *http.Response) (*PostArtistsResponse, error) 
 	case rsp.StatusCode == 401:
 		break // No content-type
 
+	case rsp.StatusCode == 403:
+		break // No content-type
+
 	}
 
 	return response, nil
@@ -15458,6 +15461,9 @@ func ParsePostVenuesResponse(rsp *http.Response) (*PostVenuesResponse, error) {
 		response.JSON201 = &dest
 
 	case rsp.StatusCode == 401:
+		break // No content-type
+
+	case rsp.StatusCode == 403:
 		break // No content-type
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:

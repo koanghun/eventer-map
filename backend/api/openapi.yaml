@@ -940,6 +940,8 @@ paths:
                 $ref: "#/components/schemas/Artist"
         "401":
           description: 인증 필요
+        "403":
+          description: 정지된 유저 또는 봇 계정 (`BOT_NOT_ALLOWED`)
 
   /artists/{artistId}:
     get:
@@ -1113,7 +1115,7 @@ paths:
         "401":
           description: 인증 필요
         "403":
-          description: 권한 없음 (정지된 유저)
+          description: 권한 없음 (정지된 유저 또는 봇 계정 `BOT_NOT_ALLOWED`)
         "404":
           description: 아티스트 없음
   /artists/{artistId}/profile-image:
@@ -1230,6 +1232,8 @@ paths:
                 $ref: "#/components/schemas/Venue"
         "401":
           description: 인증 필요
+        "403":
+          description: 정지된 유저 또는 봇 계정 (`BOT_NOT_ALLOWED`)
         "409":
           description: 정규화된 이름이 기존 공연장과 중복 (code VENUE_ALREADY_EXISTS)
           content:
@@ -1598,7 +1602,7 @@ paths:
         "401":
           description: 인증 필요
         "403":
-          description: 밴(Ban) 당한 유저라 등록 불가
+          description: 밴(Ban) 당한 유저 또는 봇 계정이라 등록 불가 (`BOT_NOT_ALLOWED`)
   /events/{eventId}:
     get:
       tags:
@@ -2100,7 +2104,7 @@ paths:
         "400":
           description: 잘못된 요청 (공인 데이터가 아니거나 변경 내용 없음, 또는 기간 이벤트의 결과 일정이 무효)
         "403":
-          description: 권한 없음 (Ban)
+          description: 권한 없음 (Ban) 또는 봇 계정 (`BOT_NOT_ALLOWED`)
         "404":
           description: 대상 엔티티 없음
   /modification-requests/{requestId}:

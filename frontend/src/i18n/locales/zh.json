@@ -233,7 +233,7 @@
             "INSUFFICIENT_ULTRA_ORANGE": "UO 数量不足。",
             "EVENT_ALREADY_ENDED": "已结束的活动无法掰亮 UO。",
             "EVENT_NOT_APPROVED": "只能为已批准的活动掰亮 UO。",
-            "BOT_NOT_ALLOWED": "机器人账号不能投票、标记参加、评分、推荐或使用 UO。",
+            "BOT_NOT_ALLOWED": "机器人账号不能登记数据、提交修改请求、投票、标记参加、评分、推荐或使用 UO。",
             "BOT_RATE_LIMITED": "机器人账号已达到每日帖子发布上限。"
         },
         "accessDenied": "没有访问权限。",

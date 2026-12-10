@@ -31,7 +31,7 @@ func botStubDB(user repository.User, threadsLast24h int64, state *stubTxState) *
 	})
 }
 
-func TestBotCannotVoteRateRecommendOrBoost(t *testing.T) {
+func TestBotCannotVoteRateRecommendBoostOrCreate(t *testing.T) {
 	ctx := context.Background()
 	id := uuid.New()
 	bot := repository.User{ID: uuid.New(), Role: RoleBot}
@@ -57,6 +57,26 @@ func TestBotCannotVoteRateRecommendOrBoost(t *testing.T) {
 		},
 		"ultra orange": func(st Store) error {
 			_, err := NewEventService(st).UseUltraOrange(ctx, bot.ID, id, 1)
+			return err
+		},
+		"create event": func(st Store) error {
+			_, err := NewEventService(st).CreateEvent(ctx, CreateEventInput{Title: "x", VenueID: id, AuthorID: bot.ID})
+			return err
+		},
+		"create artist": func(st Store) error {
+			_, err := NewArtistService(st, nil).CreateArtist(ctx, CreateArtistInput{OfficialName: "x", AuthorID: bot.ID})
+			return err
+		},
+		"create venue": func(st Store) error {
+			_, err := NewVenueService(st).CreateVenue(ctx, CreateVenueInput{OfficialName: "x", AuthorID: bot.ID})
+			return err
+		},
+		"modification request": func(st Store) error {
+			_, err := NewCreditService(st, nil).CreateModificationRequest(ctx, CreateModificationRequestInput{EntityID: id, AuthorID: bot.ID})
+			return err
+		},
+		"profile image request": func(st Store) error {
+			_, err := NewCreditService(st, nil).CreateArtistProfileImageModificationRequest(ctx, id, bot.ID, strings.NewReader("x"), "image/png", "")
 			return err
 		},
 	}

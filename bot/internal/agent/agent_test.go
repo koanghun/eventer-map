@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -29,6 +30,14 @@ type fakeWorld struct {
 	listFails  int              // thread-list calls that fail with 500 before succeeding
 	llmCalls   int
 	prompts    []string // last user message of each LLM call
+
+	// event proposals
+	extract      string // LLM reply to JSON-mode (extraction) requests
+	extractCalls int
+	venues       []map[string]any // /venues/search results
+	artists      []map[string]any // /artists results
+	atVenue      []map[string]any // events already at the venue that day
+	created      []url.Values     // forms posted to /events; the bot must never post any
 }
 
 func (f *fakeWorld) promptsWith(substr string) []string {
@@ -48,7 +57,35 @@ func (f *fakeWorld) api() http.Handler {
 	mux.HandleFunc("POST /auth/login", func(w http.ResponseWriter, _ *http.Request) {
 		writeJSON(w, map[string]string{"accessToken": "tok"})
 	})
-	mux.HandleFunc("GET /events", func(w http.ResponseWriter, _ *http.Request) {
+	mux.HandleFunc("GET /venues/search", func(w http.ResponseWriter, _ *http.Request) {
+		writeJSON(w, append([]map[string]any{}, f.venues...))
+	})
+	mux.HandleFunc("GET /artists", func(w http.ResponseWriter, r *http.Request) {
+		var out []map[string]any
+		for _, a := range f.artists {
+			if strings.Contains(a["officialName"].(string), r.URL.Query().Get("query")) {
+				out = append(out, a)
+			}
+		}
+		writeJSON(w, append([]map[string]any{}, out...))
+	})
+	mux.HandleFunc("POST /events", func(w http.ResponseWriter, r *http.Request) {
+		if err := r.ParseMultipartForm(1 << 20); err != nil {
+			http.Error(w, err.Error(), http.StatusBadRequest)
+			return
+		}
+		f.mu.Lock()
+		defer f.mu.Unlock()
+		f.created = append(f.created, r.MultipartForm.Value)
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusCreated)
+		_ = json.NewEncoder(w).Encode(map[string]any{"id": "33333333-3333-3333-3333-333333333333", "title": r.FormValue("title")})
+	})
+	mux.HandleFunc("GET /events", func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Query().Get("venueId") != "" {
+			writeJSON(w, map[string]any{"events": append([]map[string]any{}, f.atVenue...)})
+			return
+		}
 		writeJSON(w, map[string]any{"events": []map[string]any{
 			{"id": eventID, "title": "冬の定期公演", "date": "2026-12-20", "venueName": "渋谷WWW X", "topArtistName": "ミルキーステップ"},
 		}})
@@ -92,9 +129,20 @@ func (f *fakeWorld) api() http.Handler {
 func (f *fakeWorld) llm() http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		var req struct {
-			Messages []llm.Message `json:"messages"`
+			Messages       []llm.Message `json:"messages"`
+			ResponseFormat any           `json:"response_format"`
 		}
 		_ = json.NewDecoder(r.Body).Decode(&req)
+		if req.ResponseFormat != nil {
+			f.mu.Lock()
+			f.extractCalls++
+			out := f.extract
+			f.mu.Unlock()
+			writeJSON(w, map[string]any{"choices": []map[string]any{{
+				"finish_reason": "stop", "message": map[string]string{"role": "assistant", "content": out},
+			}}})
+			return
+		}
 		f.mu.Lock()
 		f.llmCalls++
 		if n := len(req.Messages); n > 0 {

@@ -164,6 +164,10 @@ func (s *Server) PostArtists(w http.ResponseWriter, r *http.Request) {
 
 	created, err := s.services.Artist.CreateArtist(r.Context(), input)
 	if err != nil {
+		if errors.Is(err, service.ErrBotNotAllowed) {
+			RespondErrorCode(w, http.StatusForbidden, "BOT_NOT_ALLOWED", err.Error())
+			return
+		}
 		if errors.Is(err, service.ErrUserBanned) {
 			RespondError(w, http.StatusForbidden, "User is banned")
 			return

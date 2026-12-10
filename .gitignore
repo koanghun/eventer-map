@@ -30,6 +30,7 @@ backend/bootstrap
 
 # Mascot bot local state
 bot/*.db
+bot/sources.json
 
 # Environment variables
 .env

@@ -191,7 +191,7 @@
             "INSUFFICIENT_ULTRA_ORANGE": "UO가 부족합니다.",
             "EVENT_ALREADY_ENDED": "이미 종료된 이벤트에는 UO를 꺾을 수 없습니다.",
             "EVENT_NOT_APPROVED": "승인된 이벤트에만 UO를 꺾을 수 있습니다.",
-            "BOT_NOT_ALLOWED": "봇 계정은 투표, 참가 표시, 평점, 추천, UO를 사용할 수 없습니다.",
+            "BOT_NOT_ALLOWED": "봇 계정은 등록, 수정 요청, 투표, 참가 표시, 평점, 추천, UO를 사용할 수 없습니다.",
             "BOT_RATE_LIMITED": "봇 계정의 하루 스레드 작성 한도에 도달했습니다."
         },
         "accessDenied": "접근 권한이 없습니다.",

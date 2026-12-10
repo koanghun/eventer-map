@@ -49,6 +49,8 @@ func TestBotRestrictionsMapToErrorCodes(t *testing.T) {
 		Event:  service.NewEventService(st),
 		Thread: service.NewThreadService(st),
 		Credit: service.NewCreditService(st, nil),
+		Artist: service.NewArtistService(st, nil),
+		Venue:  service.NewVenueService(st),
 	})
 	mux := http.NewServeMux()
 	HandlerFromMux(srv, mux)
@@ -56,22 +58,40 @@ func TestBotRestrictionsMapToErrorCodes(t *testing.T) {
 	token := signTestAccessToken(t, botID)
 	id := uuid.New().String()
 
+	form := func(fields ...string) string {
+		var b strings.Builder
+		for i := 0; i+1 < len(fields); i += 2 {
+			b.WriteString("--B\r\nContent-Disposition: form-data; name=\"" + fields[i] + "\"\r\n\r\n" + fields[i+1] + "\r\n")
+		}
+		return b.String() + "--B--\r\n"
+	}
+	const multipartType = "multipart/form-data; boundary=B"
+
 	cases := []struct {
 		name, method, path, body string
 		wantCode                 int
 		wantErr                  string
+		contentType              string
 	}{
-		{"entity credit vote", http.MethodPut, "/events/" + id + "/credit", `{"score":1}`, http.StatusForbidden, "BOT_NOT_ALLOWED"},
-		{"modification trust vote", http.MethodPut, "/modification-requests/" + id + "/trust", `{"score":1}`, http.StatusForbidden, "BOT_NOT_ALLOWED"},
-		{"thread recommend", http.MethodPut, "/event-threads/" + id + "/recommend", ``, http.StatusForbidden, "BOT_NOT_ALLOWED"},
-		{"event rating", http.MethodPost, "/events/" + id + "/rate", `{"score":5}`, http.StatusForbidden, "BOT_NOT_ALLOWED"},
-		{"attend", http.MethodPut, "/events/" + id + "/action", `{"status":2}`, http.StatusForbidden, "BOT_NOT_ALLOWED"},
-		{"thread over daily limit", http.MethodPost, "/events/" + id + "/threads", `{"content":"行きたい！"}`, http.StatusTooManyRequests, "BOT_RATE_LIMITED"},
+		{"create event", http.MethodPost, "/events", form("title", "ライブ", "venueId", id, "date", "2026-12-20"), http.StatusForbidden, "BOT_NOT_ALLOWED", multipartType},
+		{"create artist", http.MethodPost, "/artists", form("officialName", "バンド", "gender", "UNKNOWN"), http.StatusForbidden, "BOT_NOT_ALLOWED", multipartType},
+		{"create venue", http.MethodPost, "/venues", `{"officialName":"会場","latitude":35.6,"longitude":139.7}`, http.StatusForbidden, "BOT_NOT_ALLOWED", ""},
+		{"modification request", http.MethodPost, "/modification-requests", `{"entityType":"EVENT","entityId":"` + id + `","proposedData":{"title":"x"}}`, http.StatusForbidden, "BOT_NOT_ALLOWED", ""},
+		{"entity credit vote", http.MethodPut, "/events/" + id + "/credit", `{"score":1}`, http.StatusForbidden, "BOT_NOT_ALLOWED", ""},
+		{"modification trust vote", http.MethodPut, "/modification-requests/" + id + "/trust", `{"score":1}`, http.StatusForbidden, "BOT_NOT_ALLOWED", ""},
+		{"thread recommend", http.MethodPut, "/event-threads/" + id + "/recommend", ``, http.StatusForbidden, "BOT_NOT_ALLOWED", ""},
+		{"event rating", http.MethodPost, "/events/" + id + "/rate", `{"score":5}`, http.StatusForbidden, "BOT_NOT_ALLOWED", ""},
+		{"attend", http.MethodPut, "/events/" + id + "/action", `{"status":2}`, http.StatusForbidden, "BOT_NOT_ALLOWED", ""},
+		{"thread over daily limit", http.MethodPost, "/events/" + id + "/threads", `{"content":"行きたい！"}`, http.StatusTooManyRequests, "BOT_RATE_LIMITED", ""},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			req := httptest.NewRequest(c.method, c.path, strings.NewReader(c.body))
-			req.Header.Set("Content-Type", "application/json")
+			ct := c.contentType
+			if ct == "" {
+				ct = "application/json"
+			}
+			req.Header.Set("Content-Type", ct)
 			req.Header.Set("Authorization", "Bearer "+token)
 			rec := httptest.NewRecorder()
 			h.ServeHTTP(rec, req)

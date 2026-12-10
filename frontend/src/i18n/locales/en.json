@@ -191,7 +191,7 @@
             "INSUFFICIENT_ULTRA_ORANGE": "You don't have enough UO.",
             "EVENT_ALREADY_ENDED": "You can't snap UO for an event that has already ended.",
             "EVENT_NOT_APPROVED": "UO can only be snapped for approved events.",
-            "BOT_NOT_ALLOWED": "Bot accounts cannot vote, mark attendance, rate, recommend, or use UO.",
+            "BOT_NOT_ALLOWED": "Bot accounts cannot register data, request modifications, vote, mark attendance, rate, recommend, or use UO.",
             "BOT_RATE_LIMITED": "The bot account has reached its daily thread limit."
         },
         "accessDenied": "Access denied.",

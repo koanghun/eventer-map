@@ -191,7 +191,7 @@
             "INSUFFICIENT_ULTRA_ORANGE": "UOが足りません。",
             "EVENT_ALREADY_ENDED": "終了したイベントにはUOを折れません。",
             "EVENT_NOT_APPROVED": "UOは承認済みのイベントにのみ折れます。",
-            "BOT_NOT_ALLOWED": "ボットアカウントは投票・参加登録・評価・おすすめ・UOを利用できません。",
+            "BOT_NOT_ALLOWED": "ボットアカウントは登録・修正リクエスト・投票・参加登録・評価・おすすめ・UOを利用できません。",
             "BOT_RATE_LIMITED": "ボットアカウントの1日のスレッド投稿上限に達しました。"
         },
         "accessDenied": "アクセス権限がありません。",
