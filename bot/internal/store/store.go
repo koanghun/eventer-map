@@ -4,6 +4,7 @@ package store
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"time"
 
 	_ "modernc.org/sqlite"
@@ -20,7 +21,24 @@ CREATE TABLE IF NOT EXISTS actions (
 	created_at TEXT    NOT NULL           -- RFC3339 UTC
 );
 CREATE INDEX IF NOT EXISTS actions_event ON actions(event_id);
-CREATE INDEX IF NOT EXISTS actions_created ON actions(created_at);`
+CREATE INDEX IF NOT EXISTS actions_created ON actions(created_at);
+CREATE TABLE IF NOT EXISTS diary (
+	day        TEXT PRIMARY KEY,          -- YYYY-MM-DD in the bot's time zone
+	content    TEXT NOT NULL,
+	created_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS reflections (
+	id         INTEGER PRIMARY KEY AUTOINCREMENT,
+	content    TEXT NOT NULL,
+	created_at TEXT NOT NULL
+);`
+
+// addedColumns upgrade an actions table created before the bot had memory.
+var addedColumns = []struct{ name, def string }{
+	{"event_title", "TEXT NOT NULL DEFAULT ''"},
+	{"artist", "TEXT NOT NULL DEFAULT ''"},
+	{"recommends", "INTEGER"}, // NULL until checked on the server
+}
 
 type Store struct{ db *sql.DB }
 
@@ -34,18 +52,52 @@ func Open(path string) (*Store, error) {
 		db.Close()
 		return nil, err
 	}
+	if err := addMissingColumns(db); err != nil {
+		db.Close()
+		return nil, err
+	}
 	return &Store{db: db}, nil
+}
+
+func addMissingColumns(db *sql.DB) error {
+	rows, err := db.Query(`SELECT name FROM pragma_table_info('actions')`)
+	if err != nil {
+		return err
+	}
+	have := map[string]bool{}
+	for rows.Next() {
+		var name string
+		if err := rows.Scan(&name); err != nil {
+			rows.Close()
+			return err
+		}
+		have[name] = true
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	for _, c := range addedColumns {
+		if !have[c.name] {
+			if _, err := db.Exec(`ALTER TABLE actions ADD COLUMN ` + c.name + ` ` + c.def); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
 }
 
 func (s *Store) Close() error { return s.db.Close() }
 
 type Action struct {
-	Kind     string
-	EventID  string
-	ThreadID string
-	Content  string
-	DryRun   bool
-	At       time.Time
+	Kind       string
+	EventID    string
+	EventTitle string
+	Artist     string // the event's top artist, used to recall earlier posts about them
+	ThreadID   string
+	Content    string
+	DryRun     bool
+	At         time.Time
 }
 
 func (s *Store) Record(ctx context.Context, a Action) error {
@@ -54,8 +106,8 @@ func (s *Store) Record(ctx context.Context, a Action) error {
 		threadID = a.ThreadID
 	}
 	_, err := s.db.ExecContext(ctx,
-		`INSERT INTO actions (kind, event_id, thread_id, content, dry_run, created_at) VALUES (?, ?, ?, ?, ?, ?)`,
-		a.Kind, a.EventID, threadID, a.Content, a.DryRun, a.At.UTC().Format(time.RFC3339))
+		`INSERT INTO actions (kind, event_id, event_title, artist, thread_id, content, dry_run, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+		a.Kind, a.EventID, a.EventTitle, a.Artist, threadID, a.Content, a.DryRun, a.At.UTC().Format(time.RFC3339))
 	return err
 }
 
@@ -87,4 +139,136 @@ func (s *Store) OldestSince(ctx context.Context, kind string, t time.Time) (olde
 	}
 	oldest, err = time.Parse(time.RFC3339, at.String)
 	return oldest, err == nil, err
+}
+
+// Post is one of the bot's real (published) posts.
+type Post struct {
+	EventID    string
+	EventTitle string
+	Artist     string
+	ThreadID   string
+	Content    string
+	Recommends *int // nil until checked on the server
+	At         time.Time
+}
+
+const postCols = `event_id, event_title, artist, thread_id, content, recommends, created_at`
+
+// PostsBetween returns real posts of kind created in [from, to), oldest first.
+func (s *Store) PostsBetween(ctx context.Context, kind string, from, to time.Time) ([]Post, error) {
+	return s.posts(ctx, `SELECT `+postCols+` FROM actions
+		WHERE kind = ? AND dry_run = 0 AND created_at >= ? AND created_at < ? ORDER BY created_at, id`,
+		kind, from.UTC().Format(time.RFC3339), to.UTC().Format(time.RFC3339))
+}
+
+// RecentPosts returns the newest real posts of kind, newest first.
+func (s *Store) RecentPosts(ctx context.Context, kind string, limit int) ([]Post, error) {
+	return s.posts(ctx, `SELECT `+postCols+` FROM actions
+		WHERE kind = ? AND dry_run = 0 ORDER BY created_at DESC, id DESC LIMIT ?`, kind, limit)
+}
+
+// PostsAbout returns the newest real posts of kind on events whose top artist is artist.
+func (s *Store) PostsAbout(ctx context.Context, kind, artist string, limit int) ([]Post, error) {
+	if artist == "" {
+		return nil, nil
+	}
+	return s.posts(ctx, `SELECT `+postCols+` FROM actions
+		WHERE kind = ? AND dry_run = 0 AND artist = ? ORDER BY created_at DESC, id DESC LIMIT ?`, kind, artist, limit)
+}
+
+func (s *Store) posts(ctx context.Context, query string, args ...any) ([]Post, error) {
+	rows, err := s.db.QueryContext(ctx, query, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []Post
+	for rows.Next() {
+		var (
+			p          Post
+			threadID   sql.NullString
+			recommends sql.NullInt64
+			at         string
+		)
+		if err := rows.Scan(&p.EventID, &p.EventTitle, &p.Artist, &threadID, &p.Content, &recommends, &at); err != nil {
+			return nil, err
+		}
+		p.ThreadID = threadID.String
+		if recommends.Valid {
+			n := int(recommends.Int64)
+			p.Recommends = &n
+		}
+		if p.At, err = time.Parse(time.RFC3339, at); err != nil {
+			return nil, err
+		}
+		out = append(out, p)
+	}
+	return out, rows.Err()
+}
+
+// SetRecommends stores the server's current recommend count for one of the bot's threads.
+func (s *Store) SetRecommends(ctx context.Context, threadID string, n int) error {
+	_, err := s.db.ExecContext(ctx, `UPDATE actions SET recommends = ? WHERE thread_id = ?`, n, threadID)
+	return err
+}
+
+type DiaryEntry struct {
+	Day     string // YYYY-MM-DD
+	Content string
+}
+
+func (s *Store) HasDiary(ctx context.Context, day string) (bool, error) {
+	var n int
+	err := s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM diary WHERE day = ?`, day).Scan(&n)
+	return n > 0, err
+}
+
+func (s *Store) PutDiary(ctx context.Context, e DiaryEntry, at time.Time) error {
+	_, err := s.db.ExecContext(ctx, `INSERT INTO diary (day, content, created_at) VALUES (?, ?, ?)`,
+		e.Day, e.Content, at.UTC().Format(time.RFC3339))
+	return err
+}
+
+// RecentDiary returns the newest entries, newest first.
+func (s *Store) RecentDiary(ctx context.Context, limit int) ([]DiaryEntry, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT day, content FROM diary ORDER BY day DESC LIMIT ?`, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []DiaryEntry
+	for rows.Next() {
+		var e DiaryEntry
+		if err := rows.Scan(&e.Day, &e.Content); err != nil {
+			return nil, err
+		}
+		out = append(out, e)
+	}
+	return out, rows.Err()
+}
+
+type Reflection struct {
+	Content string
+	At      time.Time
+}
+
+func (s *Store) PutReflection(ctx context.Context, content string, at time.Time) error {
+	_, err := s.db.ExecContext(ctx, `INSERT INTO reflections (content, created_at) VALUES (?, ?)`,
+		content, at.UTC().Format(time.RFC3339))
+	return err
+}
+
+// LatestReflection returns the newest reflection; ok is false if there is none.
+func (s *Store) LatestReflection(ctx context.Context) (r Reflection, ok bool, err error) {
+	var at string
+	err = s.db.QueryRowContext(ctx, `SELECT content, created_at FROM reflections ORDER BY created_at DESC, id DESC LIMIT 1`).
+		Scan(&r.Content, &at)
+	if errors.Is(err, sql.ErrNoRows) {
+		return Reflection{}, false, nil
+	}
+	if err != nil {
+		return Reflection{}, false, err
+	}
+	r.At, err = time.Parse(time.RFC3339, at)
+	return r, err == nil, err
 }

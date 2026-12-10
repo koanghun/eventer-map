@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -23,8 +24,23 @@ type fakeWorld struct {
 	mu         sync.Mutex
 	postStatus int // status for POST threads; 0 = 201
 	posts      []string
-	mine       bool // the server already has a bot post on the event
+	mine       bool             // the server already has a bot post on the event
+	listed     []map[string]any // extra threads returned for the event
+	listFails  int              // thread-list calls that fail with 500 before succeeding
 	llmCalls   int
+	prompts    []string // last user message of each LLM call
+}
+
+func (f *fakeWorld) promptsWith(substr string) []string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	var out []string
+	for _, p := range f.prompts {
+		if strings.Contains(p, substr) {
+			out = append(out, p)
+		}
+	}
+	return out
 }
 
 func (f *fakeWorld) api() http.Handler {
@@ -34,14 +50,21 @@ func (f *fakeWorld) api() http.Handler {
 	})
 	mux.HandleFunc("GET /events", func(w http.ResponseWriter, _ *http.Request) {
 		writeJSON(w, map[string]any{"events": []map[string]any{
-			{"id": eventID, "title": "冬の定期公演", "date": "2026-12-20", "venueName": "渋谷WWW X"},
+			{"id": eventID, "title": "冬の定期公演", "date": "2026-12-20", "venueName": "渋谷WWW X", "topArtistName": "ミルキーステップ"},
 		}})
 	})
 	mux.HandleFunc("GET /events/{id}/threads", func(w http.ResponseWriter, _ *http.Request) {
 		f.mu.Lock()
-		mine := f.mine
+		mine, fail := f.mine, f.listFails > 0
+		if fail {
+			f.listFails--
+		}
 		f.mu.Unlock()
-		threads := []map[string]any{}
+		if fail {
+			http.Error(w, "boom", http.StatusInternalServerError)
+			return
+		}
+		threads := append([]map[string]any{}, f.listed...)
 		if mine {
 			threads = append(threads, threadJSON("前の投稿", true))
 		}
@@ -67,9 +90,16 @@ func (f *fakeWorld) api() http.Handler {
 }
 
 func (f *fakeWorld) llm() http.Handler {
-	return http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var req struct {
+			Messages []llm.Message `json:"messages"`
+		}
+		_ = json.NewDecoder(r.Body).Decode(&req)
 		f.mu.Lock()
 		f.llmCalls++
+		if n := len(req.Messages); n > 0 {
+			f.prompts = append(f.prompts, req.Messages[n-1].Content)
+		}
 		f.mu.Unlock()
 		writeJSON(w, map[string]any{"choices": []map[string]any{{
 			"finish_reason": "stop",
@@ -225,4 +255,155 @@ func TestDailyCapSkipsBeforeDrafting(t *testing.T) {
 func writeJSON(w http.ResponseWriter, v any) {
 	w.Header().Set("Content-Type", "application/json")
 	_ = json.NewEncoder(w).Encode(v)
+}
+
+// jstDay returns midnight JST d days from now's day.
+func jstDay(now time.Time, d int) time.Time {
+	l := now.In(jst)
+	return time.Date(l.Year(), l.Month(), l.Day()+d, 0, 0, 0, 0, jst)
+}
+
+func TestDiaryIsWrittenOncePerPastDay(t *testing.T) {
+	f := &fakeWorld{}
+	now := jstDay(time.Now(), 0).Add(10 * time.Hour)
+	a, st := newAgent(t, f, false, 3, &now)
+	ctx := context.Background()
+	yesterday := jstDay(now, -1)
+	if err := st.Record(ctx, store.Action{Kind: kindThreadPost, EventID: "e0", EventTitle: "前の公演", ThreadID: "t0", Content: "前の投稿だよ〜", At: yesterday.Add(20 * time.Hour)}); err != nil {
+		t.Fatal(err)
+	}
+	for range 2 {
+		if err := a.Tick(ctx); err != nil {
+			t.Fatal(err)
+		}
+	}
+	diaryPrompts := f.promptsWith("日記を書いて")
+	if len(diaryPrompts) != 1 {
+		t.Fatalf("diary prompts = %d, want 1", len(diaryPrompts))
+	}
+	if !strings.Contains(diaryPrompts[0], "前の投稿だよ〜") {
+		t.Fatalf("diary prompt lacks the day's post: %s", diaryPrompts[0])
+	}
+	if has, _ := st.HasDiary(ctx, yesterday.Format("2006-01-02")); !has {
+		t.Fatal("no diary stored for yesterday")
+	}
+	if has, _ := st.HasDiary(ctx, jstDay(now, -2).Format("2006-01-02")); has {
+		t.Fatal("diary written for a day without posts")
+	}
+}
+
+func TestRecommendsRefreshAndReflectionWaitsForAWeek(t *testing.T) {
+	f := &fakeWorld{}
+	now := jstDay(time.Now(), 0).Add(10 * time.Hour)
+	a, st := newAgent(t, f, false, 3, &now)
+	ctx := context.Background()
+	for i, id := range []string{"aaaaaaaa-0000-0000-0000-000000000001", "aaaaaaaa-0000-0000-0000-000000000002", "aaaaaaaa-0000-0000-0000-000000000003"} {
+		if err := st.Record(ctx, store.Action{Kind: kindThreadPost, EventID: eventID, ThreadID: id, Content: "投稿" + id[len(id)-1:], At: now.Add(-time.Duration(i+1) * time.Hour)}); err != nil {
+			t.Fatal(err)
+		}
+		th := threadJSON("投稿", false)
+		th["id"], th["recommendCount"] = id, i+2
+		f.listed = append(f.listed, th)
+	}
+	if err := a.Tick(ctx); err != nil {
+		t.Fatal(err)
+	}
+	posts, err := st.RecentPosts(ctx, kindThreadPost, 3)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range posts {
+		if p.Recommends == nil {
+			t.Fatalf("recommends not refreshed for %s", p.ThreadID)
+		}
+	}
+	if _, ok, _ := st.LatestReflection(ctx); !ok {
+		t.Fatal("no reflection after 3 rated posts")
+	}
+
+	now = now.Add(24 * time.Hour)
+	if err := a.Tick(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if n := len(f.promptsWith("おすすめ数")); n != 1 {
+		t.Fatalf("reflection prompts = %d, want 1 within a week", n)
+	}
+}
+
+func TestPostPromptCarriesMemory(t *testing.T) {
+	f := &fakeWorld{}
+	now := jstDay(time.Now(), 0).Add(10 * time.Hour)
+	a, st := newAgent(t, f, false, 3, &now)
+	ctx := context.Background()
+	if err := st.PutDiary(ctx, store.DiaryEntry{Day: "2026-12-01", Content: "今日はミルキーステップの公演が気になった日！"}, now); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.Record(ctx, store.Action{Kind: kindThreadPost, EventID: "e0", EventTitle: "秋の定期公演", Artist: "ミルキーステップ", ThreadID: "t0", Content: "秋の定期公演も楽しみ！", At: now.Add(-30 * 24 * time.Hour)}); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.Tick(ctx); err != nil {
+		t.Fatal(err)
+	}
+	posts := f.promptsWith("行きたい気持ちを伝える投稿")
+	if len(posts) == 0 {
+		t.Fatal("no post prompt")
+	}
+	p := posts[len(posts)-1]
+	for _, want := range []string{"# ウチの記憶", "公演が気になった日", "同じ出演者について前に書いた投稿", "秋の定期公演も楽しみ"} {
+		if !strings.Contains(p, want) {
+			t.Fatalf("post prompt missing %q:\n%s", want, p)
+		}
+	}
+	if strings.Contains(p, "## 最近の投稿") {
+		t.Fatalf("the related post should not be repeated under recent posts:\n%s", p)
+	}
+}
+
+func TestFailedUpkeepNeitherBlocksPostingNorIsForgotten(t *testing.T) {
+	f := &fakeWorld{listFails: 1} // the first thread-list call is the recommend refresh
+	now := jstDay(time.Now(), 0).Add(10 * time.Hour)
+	a, st := newAgent(t, f, true, 3, &now)
+	ctx := context.Background()
+	yesterday := jstDay(now, -1)
+	if err := st.Record(ctx, store.Action{Kind: kindThreadPost, EventID: "aaaaaaaa-0000-0000-0000-00000000000e", ThreadID: "t0", Content: "前の投稿だよ〜", At: yesterday.Add(12 * time.Hour)}); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.Tick(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if len(f.posts) != 1 {
+		t.Fatalf("posts = %d, want 1 despite failed upkeep", len(f.posts))
+	}
+	if has, _ := st.HasDiary(ctx, yesterday.Format("2006-01-02")); has {
+		t.Fatal("diary written although upkeep failed before it")
+	}
+
+	now = now.Add(30 * time.Minute)
+	if err := a.Tick(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if has, _ := st.HasDiary(ctx, yesterday.Format("2006-01-02")); !has {
+		t.Fatal("upkeep was not retried on the next tick")
+	}
+}
+
+// Days follow JST: 00:30 JST is still the previous day in UTC.
+func TestDiaryDayFollowsJST(t *testing.T) {
+	f := &fakeWorld{}
+	now := jstDay(time.Now(), 0).Add(10 * time.Hour)
+	a, st := newAgent(t, f, false, 3, &now)
+	ctx := context.Background()
+	yesterday := jstDay(now, -1)
+	if err := st.Record(ctx, store.Action{Kind: kindThreadPost, EventID: "e0", ThreadID: "t0", Content: "深夜の投稿だよ〜", At: yesterday.Add(30 * time.Minute)}); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.Tick(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if has, _ := st.HasDiary(ctx, yesterday.Format("2006-01-02")); !has {
+		t.Fatalf("no diary for JST day %s", yesterday.Format("2006-01-02"))
+	}
+	if has, _ := st.HasDiary(ctx, jstDay(now, -2).Format("2006-01-02")); has {
+		t.Fatal("post was filed under the UTC day")
+	}
 }
