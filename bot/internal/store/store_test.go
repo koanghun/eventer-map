@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"database/sql"
 	"path/filepath"
 	"testing"
 	"time"
@@ -50,5 +51,99 @@ func TestStore(t *testing.T) {
 	}
 	if _, ok, err := s.OldestSince(ctx, "thread_post", now.Add(time.Hour)); err != nil || ok {
 		t.Fatalf("OldestSince in the future = ok %v err %v, want none", ok, err)
+	}
+}
+
+func TestMemory(t *testing.T) {
+	ctx := context.Background()
+	s, err := Open(filepath.Join(t.TempDir(), "bot.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	now := time.Now().Truncate(time.Second)
+	must := func(err error) {
+		t.Helper()
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	must(s.Record(ctx, Action{Kind: "thread_post", EventID: "e1", EventTitle: "公演A", Artist: "A", ThreadID: "t1", Content: "a1", At: now.Add(-2 * time.Hour)}))
+	must(s.Record(ctx, Action{Kind: "thread_post", EventID: "e2", EventTitle: "公演B", Artist: "B", ThreadID: "t2", Content: "b1", At: now.Add(-time.Hour)}))
+	must(s.Record(ctx, Action{Kind: "thread_post", EventID: "e3", Artist: "A", Content: "dry", DryRun: true, At: now.Add(-2 * time.Hour)}))
+	must(s.SetRecommends(ctx, "t1", 4))
+
+	about, err := s.PostsAbout(ctx, "thread_post", "A", 5)
+	must(err)
+	if len(about) != 1 || about[0].Content != "a1" || about[0].EventTitle != "公演A" || about[0].Recommends == nil || *about[0].Recommends != 4 {
+		t.Fatalf("PostsAbout = %+v, want only the real post a1 with 4 recommends", about)
+	}
+	if none, _ := s.PostsAbout(ctx, "thread_post", "", 5); len(none) != 0 {
+		t.Fatal("empty artist must match nothing")
+	}
+	recent, err := s.RecentPosts(ctx, "thread_post", 1)
+	must(err)
+	if len(recent) != 1 || recent[0].Content != "b1" || recent[0].Recommends != nil {
+		t.Fatalf("RecentPosts = %+v, want newest real post b1 with unknown recommends", recent)
+	}
+	between, err := s.PostsBetween(ctx, "thread_post", now.Add(-3*time.Hour), now.Add(-90*time.Minute))
+	must(err)
+	if len(between) != 1 || between[0].ThreadID != "t1" || !between[0].At.Equal(now.Add(-2*time.Hour)) {
+		t.Fatalf("PostsBetween = %+v", between)
+	}
+
+	must(s.PutDiary(ctx, DiaryEntry{Day: "2026-12-09", Content: "d9"}, now))
+	must(s.PutDiary(ctx, DiaryEntry{Day: "2026-12-10", Content: "d10"}, now))
+	if has, _ := s.HasDiary(ctx, "2026-12-09"); !has {
+		t.Fatal("HasDiary = false")
+	}
+	diary, err := s.RecentDiary(ctx, 1)
+	must(err)
+	if len(diary) != 1 || diary[0].Day != "2026-12-10" {
+		t.Fatalf("RecentDiary = %+v, want newest day first", diary)
+	}
+
+	if _, ok, err := s.LatestReflection(ctx); ok || err != nil {
+		t.Fatalf("LatestReflection on empty = ok %v err %v", ok, err)
+	}
+	must(s.PutReflection(ctx, "old", now.Add(-time.Hour)))
+	must(s.PutReflection(ctx, "new", now))
+	r, ok, err := s.LatestReflection(ctx)
+	must(err)
+	if !ok || r.Content != "new" || !r.At.Equal(now) {
+		t.Fatalf("LatestReflection = %+v %v", r, ok)
+	}
+}
+
+// A log written before the bot had memory must open, keep its rows, and gain the new columns.
+func TestOpenUpgradesOldLog(t *testing.T) {
+	ctx := context.Background()
+	path := filepath.Join(t.TempDir(), "bot.db")
+	old, err := sql.Open("sqlite", path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := old.Exec(`CREATE TABLE actions (
+		id INTEGER PRIMARY KEY AUTOINCREMENT, kind TEXT NOT NULL, event_id TEXT NOT NULL, thread_id TEXT,
+		content TEXT NOT NULL, dry_run INTEGER NOT NULL, created_at TEXT NOT NULL);
+		INSERT INTO actions (kind, event_id, thread_id, content, dry_run, created_at)
+		VALUES ('thread_post', 'e1', 't1', 'first', 0, '2026-12-10T11:00:00Z');`); err != nil {
+		t.Fatal(err)
+	}
+	old.Close()
+
+	for range 2 { // reopening must not try to add the columns again
+		s, err := Open(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		posts, err := s.RecentPosts(ctx, "thread_post", 5)
+		s.Close()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(posts) != 1 || posts[0].Content != "first" || posts[0].EventTitle != "" || posts[0].Recommends != nil {
+			t.Fatalf("posts after upgrade = %+v", posts)
+		}
 	}
 }

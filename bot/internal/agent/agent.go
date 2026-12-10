@@ -9,6 +9,8 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/google/uuid"
+
 	"eventer-map-bot/internal/api"
 	"eventer-map-bot/internal/check"
 	"eventer-map-bot/internal/eventer"
@@ -27,6 +29,19 @@ const (
 	pauseOnForbidden = 24 * time.Hour
 )
 
+// Memory: what goes into each prompt and how often it is condensed.
+const (
+	diaryInPrompt      = 3                  // newest diary entries shown when posting
+	relatedInPrompt    = 3                  // earlier posts about the same artist
+	recentInPrompt     = 5                  // latest posts, to avoid repeating phrasing
+	memoryWindow       = 7 * 24 * time.Hour // posts whose recommends are refreshed and diaries backfilled
+	reflectionEvery    = 7 * 24 * time.Hour // how often a new reflection is written
+	reflectionMinPosts = 3                  // posts with known recommends needed to reflect
+)
+
+// jst is イベマちゃん's day boundary for diaries; Japan has no DST.
+var jst = time.FixedZone("JST", 9*60*60)
+
 type Config struct {
 	Post        bool          // false = dry run: generate and log, never publish
 	MaxPerDay   int           // cap on real posts in a rolling 24h window
@@ -36,6 +51,7 @@ type Config struct {
 	Temperature float64
 	Now         func() time.Time
 	Logf        func(format string, args ...any)
+	Location    *time.Location // day boundary for diaries; default JST
 }
 
 type Agent struct {
@@ -44,6 +60,7 @@ type Agent struct {
 	llm         *llm.Client
 	store       *store.Store
 	pausedUntil time.Time
+	maintained  string // day of the last successful memory upkeep
 }
 
 func New(cfg Config, apiClient *eventer.Client, llmClient *llm.Client, st *store.Store) *Agent {
@@ -52,6 +69,9 @@ func New(cfg Config, apiClient *eventer.Client, llmClient *llm.Client, st *store
 	}
 	if cfg.Logf == nil {
 		cfg.Logf = log.Printf
+	}
+	if cfg.Location == nil {
+		cfg.Location = jst
 	}
 	return &Agent{cfg: cfg, api: apiClient, llm: llmClient, store: st}
 }
@@ -62,6 +82,14 @@ func (a *Agent) Tick(ctx context.Context) error {
 	if now.Before(a.pausedUntil) {
 		a.cfg.Logf("paused until %s after a server refusal", a.pausedUntil.Format(time.RFC3339))
 		return nil
+	}
+	// Memory upkeep must not stop posting; a failed day is retried on the next tick.
+	if day := a.day(now); a.maintained != day {
+		if err := a.maintain(ctx, now); err != nil {
+			a.cfg.Logf("memory upkeep failed: %v", err)
+		} else {
+			a.maintained = day
+		}
 	}
 	if a.cfg.Post {
 		n, err := a.store.CountSince(ctx, kindThreadPost, now.Add(-capWindow))
@@ -94,7 +122,10 @@ func (a *Agent) Tick(ctx context.Context) error {
 		return fmt.Errorf("event %s: %w", *ev.Id, err)
 	}
 
-	action := store.Action{Kind: kindThreadPost, EventID: ev.Id.String(), Content: text, DryRun: !a.cfg.Post, At: now}
+	action := store.Action{
+		Kind: kindThreadPost, EventID: ev.Id.String(), EventTitle: deref(ev.Title), Artist: deref(ev.TopArtistName),
+		Content: text, DryRun: !a.cfg.Post, At: now,
+	}
 	if a.cfg.Post {
 		th, err := a.api.PostThread(ctx, *ev.Id, text)
 		var se *eventer.StatusError
@@ -164,12 +195,20 @@ func (a *Agent) pickEvent(ctx context.Context, events []api.EventSummary) (*api.
 }
 
 func (a *Agent) draft(ctx context.Context, now time.Time, ev api.EventSummary, threads []api.EventThread) (string, error) {
-	msgs := persona.ThreadPostMessages(now, ev, threads)
+	mem, err := a.memory(ctx, deref(ev.TopArtistName))
+	if err != nil {
+		return "", err
+	}
+	return a.generate(ctx, persona.ThreadPostMessages(now.In(a.cfg.Location), ev, threads, mem), persona.MaxPostRunes)
+}
+
+// generate asks the LLM for text and retries until it passes validation.
+func (a *Agent) generate(ctx context.Context, msgs []llm.Message, maxRunes int) (string, error) {
 	var lastErr error
 	for attempt := 1; attempt <= a.cfg.MaxAttempts; attempt++ {
-		text, err := a.llm.Chat(ctx, msgs, 300, a.cfg.Temperature)
+		text, err := a.llm.Chat(ctx, msgs, 400, a.cfg.Temperature)
 		if err == nil {
-			err = check.JapanesePost(text, persona.MaxPostRunes)
+			err = check.JapanesePost(text, maxRunes)
 		}
 		if err == nil {
 			return text, nil
@@ -178,6 +217,158 @@ func (a *Agent) draft(ctx context.Context, now time.Time, ev api.EventSummary, t
 		lastErr = err
 	}
 	return "", fmt.Errorf("no valid draft: %w", lastErr)
+}
+
+func (a *Agent) memory(ctx context.Context, artist string) (persona.Memory, error) {
+	var m persona.Memory
+	var err error
+	if m.Diary, err = a.store.RecentDiary(ctx, diaryInPrompt); err != nil {
+		return m, err
+	}
+	r, ok, err := a.store.LatestReflection(ctx)
+	if err != nil {
+		return m, err
+	}
+	if ok {
+		m.Reflection = r.Content
+	}
+	if m.Related, err = a.store.PostsAbout(ctx, kindThreadPost, artist, relatedInPrompt); err != nil {
+		return m, err
+	}
+	recent, err := a.store.RecentPosts(ctx, kindThreadPost, recentInPrompt)
+	if err != nil {
+		return m, err
+	}
+	for _, p := range recent {
+		if !containsThread(m.Related, p.ThreadID) {
+			m.Recent = append(m.Recent, p)
+		}
+	}
+	return m, nil
+}
+
+// maintain condenses the action log into memory: recommend counts, missing diaries, and a periodic reflection.
+func (a *Agent) maintain(ctx context.Context, now time.Time) error {
+	posts, err := a.store.PostsBetween(ctx, kindThreadPost, now.Add(-memoryWindow), now.Add(time.Second))
+	if err != nil {
+		return err
+	}
+	if err := a.refreshRecommends(ctx, posts); err != nil {
+		return err
+	}
+	if err := a.writeDiaries(ctx, now); err != nil {
+		return err
+	}
+	return a.reflect(ctx, now)
+}
+
+// refreshRecommends reads each post's recommend count from its event's thread list.
+// The list is recommend-ordered and capped at 50, so on busy events a low-rated post may stay
+// unrated; reflections then lean on the posts that did well.
+func (a *Agent) refreshRecommends(ctx context.Context, posts []store.Post) error {
+	byEvent := map[string][]store.Post{}
+	for _, p := range posts {
+		if p.ThreadID != "" {
+			byEvent[p.EventID] = append(byEvent[p.EventID], p)
+		}
+	}
+	for eventID, ps := range byEvent {
+		id, err := uuid.Parse(eventID)
+		if err != nil {
+			continue
+		}
+		threads, err := a.api.Threads(ctx, id, 50)
+		if err != nil {
+			return err
+		}
+		for _, t := range threads {
+			if containsThread(ps, t.Id.String()) {
+				if err := a.store.SetRecommends(ctx, t.Id.String(), t.RecommendCount); err != nil {
+					return err
+				}
+			}
+		}
+	}
+	return nil
+}
+
+// writeDiaries writes one entry for each past day in the window that had posts and has no diary yet.
+func (a *Agent) writeDiaries(ctx context.Context, now time.Time) error {
+	local := now.In(a.cfg.Location)
+	today := time.Date(local.Year(), local.Month(), local.Day(), 0, 0, 0, 0, a.cfg.Location)
+	for d := int(memoryWindow / (24 * time.Hour)); d >= 1; d-- {
+		start := today.AddDate(0, 0, -d)
+		day := start.Format("2006-01-02")
+		has, err := a.store.HasDiary(ctx, day)
+		if err != nil {
+			return err
+		}
+		if has {
+			continue
+		}
+		posts, err := a.store.PostsBetween(ctx, kindThreadPost, start, start.AddDate(0, 0, 1))
+		if err != nil {
+			return err
+		}
+		if len(posts) == 0 {
+			continue
+		}
+		text, err := a.generate(ctx, persona.DiaryMessages(local, day, posts), persona.MaxDiaryRunes)
+		if err != nil {
+			// Skip the day so one bad day cannot block the rest; it is retried at the next upkeep.
+			a.cfg.Logf("diary %s skipped: %v", day, err)
+			continue
+		}
+		if err := a.store.PutDiary(ctx, store.DiaryEntry{Day: day, Content: text}, now); err != nil {
+			return err
+		}
+		a.cfg.Logf("diary %s: %s", day, text)
+	}
+	return nil
+}
+
+// reflect writes a new reflection when the last one is old and enough posts have known recommend counts.
+func (a *Agent) reflect(ctx context.Context, now time.Time) error {
+	last, ok, err := a.store.LatestReflection(ctx)
+	if err != nil {
+		return err
+	}
+	if ok && now.Sub(last.At) < reflectionEvery {
+		return nil
+	}
+	posts, err := a.store.PostsBetween(ctx, kindThreadPost, now.Add(-memoryWindow), now.Add(time.Second))
+	if err != nil {
+		return err
+	}
+	var rated []store.Post
+	for _, p := range posts {
+		if p.Recommends != nil {
+			rated = append(rated, p)
+		}
+	}
+	if len(rated) < reflectionMinPosts {
+		return nil
+	}
+	text, err := a.generate(ctx, persona.ReflectionMessages(now.In(a.cfg.Location), rated), persona.MaxReflectionRunes)
+	if err != nil {
+		return fmt.Errorf("reflection: %w", err)
+	}
+	if err := a.store.PutReflection(ctx, text, now); err != nil {
+		return err
+	}
+	a.cfg.Logf("reflection: %s", text)
+	return nil
+}
+
+func (a *Agent) day(now time.Time) string { return now.In(a.cfg.Location).Format("2006-01-02") }
+
+func containsThread(posts []store.Post, threadID string) bool {
+	for _, p := range posts {
+		if threadID != "" && p.ThreadID == threadID {
+			return true
+		}
+	}
+	return false
 }
 
 func hasMine(threads []api.EventThread) bool {
