@@ -21,6 +21,7 @@ SELECT
     COALESCE(u.display_name, '')::text AS author_display_name,
     COALESCE(u.experience, 0)::int AS author_experience,
     COALESCE(u.role = 'ADMIN', false)::bool AS author_is_admin,
+    COALESCE(u.role = 'BOT', false)::bool AS author_is_bot,
     EXISTS (
         SELECT 1 FROM thread_recommendations r
         WHERE r.thread_id = t.id AND r.user_id = sqlc.narg('viewer_id')::uuid
@@ -44,6 +45,7 @@ SELECT
     COALESCE(u.display_name, '')::text AS author_display_name,
     COALESCE(u.experience, 0)::int AS author_experience,
     COALESCE(u.role = 'ADMIN', false)::bool AS author_is_admin,
+    COALESCE(u.role = 'BOT', false)::bool AS author_is_bot,
     EXISTS (
         SELECT 1 FROM thread_recommendations r
         WHERE r.thread_id = t.id AND r.user_id = sqlc.narg('viewer_id')::uuid
@@ -89,3 +91,7 @@ UPDATE event_threads
 SET recommend_count = GREATEST(recommend_count + sqlc.arg('delta')::int, 0)
 WHERE id = sqlc.arg('id')
 RETURNING recommend_count;
+
+-- name: CountUserThreadsSince :one
+SELECT COUNT(*)::int FROM event_threads
+WHERE author_id = $1 AND created_at >= $2;

@@ -63,7 +63,7 @@ export default function UserProfile() {
                     <div className="flex flex-col gap-3 p-2 min-w-0">
                         <div className="flex flex-col space-y-1 pb-3 border-b border-border min-w-0">
                             <div className="flex items-center gap-1.5 min-w-0">
-                                <LevelBadge level={level} isAdmin={user.role === 'ADMIN'} />
+                                <LevelBadge level={level} isAdmin={user.role === 'ADMIN'} isBot={user.role === 'BOT'} />
                                 <p
                                     className="font-semibold text-sm leading-snug truncate"
                                     title={user.displayName || user.email || (user.xUsername ? `@${user.xUsername}` : '')}

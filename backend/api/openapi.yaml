@@ -1064,7 +1064,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/CreditVoteResponse"
         "403":
-          description: 권한 없음 (작성자 본인 또는 밴 당한 유저)
+          description: 권한 없음 (작성자 본인, 밴 당한 유저, 또는 봇 계정 `BOT_NOT_ALLOWED`)
         "404":
           description: 아티스트를 찾을 수 없음
         "409":
@@ -1444,7 +1444,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/CreditVoteResponse"
         "403":
-          description: 권한 없음 (작성자 본인 또는 밴 당한 유저)
+          description: 권한 없음 (작성자 본인, 밴 당한 유저, 또는 봇 계정 `BOT_NOT_ALLOWED`)
         "404":
           description: 공연장을 찾을 수 없음
         "409":
@@ -1725,7 +1725,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/CreditVoteResponse"
         "403":
-          description: 권한 없음 (작성자 본인 또는 밴 당한 유저)
+          description: 권한 없음 (작성자 본인, 밴 당한 유저, 또는 봇 계정 `BOT_NOT_ALLOWED`)
         "404":
           description: 이벤트를 찾을 수 없음
         "409":
@@ -1795,6 +1795,8 @@ paths:
       responses:
         "200":
           description: 성공
+        "403":
+          description: 봇 계정의 참가(status=2) 표시 (`BOT_NOT_ALLOWED`)
   /events/{eventId}/rate:
     post:
       tags:
@@ -1823,7 +1825,7 @@ paths:
         "400":
           description: 잘못된 요청
         "403":
-          description: 참가하지 않은 유저
+          description: 참가하지 않은 유저 또는 봇 계정 (`BOT_NOT_ALLOWED`)
     delete:
       tags:
         - Events
@@ -1881,7 +1883,7 @@ paths:
         "401":
           description: 인증 필요
         "403":
-          description: 정지된 유저
+          description: 정지된 유저 또는 봇 계정 (`BOT_NOT_ALLOWED`)
         "404":
           description: 이벤트를 찾을 수 없음
         "409":
@@ -1962,6 +1964,8 @@ paths:
           description: 정지된 유저
         "404":
           description: 이벤트 없음
+        "429":
+          description: 봇 계정의 24시간 스레드 작성 상한 초과 (`BOT_RATE_LIMITED`)
   /event-threads/{threadId}:
     delete:
       tags:
@@ -2013,7 +2017,7 @@ paths:
         "401":
           description: 인증 필요
         "403":
-          description: 정지된 유저
+          description: 정지된 유저 또는 봇 계정 (`BOT_NOT_ALLOWED`)
         "404":
           description: 스레드 없음
     delete:
@@ -2151,7 +2155,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/ModificationRequest"
         "403":
-          description: 권한 없음 (작성자 본인 또는 Ban)
+          description: 권한 없음 (작성자 본인, Ban, 또는 봇 계정 `BOT_NOT_ALLOWED`)
         "404":
           description: 수정 요청 없음
   /modification-requests/{requestId}/apply:
@@ -2612,6 +2616,7 @@ components:
         - displayName
         - level
         - isAdmin
+        - isBot
       properties:
         id:
           type: string
@@ -2625,6 +2630,9 @@ components:
         isAdmin:
           type: boolean
           description: 관리자 여부 (관리자는 레벨 대신 관리자 배지 표시)
+        isBot:
+          type: boolean
+          description: AI 마스코트 봇 여부 (봇은 레벨 대신 AI 배지 표시)
     EventThread:
       type: object
       required:
@@ -2847,8 +2855,8 @@ components:
           description: 연동된 X 사용자 핸들
         role:
           type: string
-          enum: [USER, ADMIN]
-          description: 사용자 권한
+          enum: [USER, ADMIN, BOT]
+          description: 사용자 권한 (BOT은 AI 마스코트 계정)
         hasPassword:
           type: boolean
           description: 비밀번호 설정 여부

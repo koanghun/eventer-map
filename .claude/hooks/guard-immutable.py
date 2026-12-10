@@ -12,6 +12,7 @@ GENERATED_RE = (
     r"backend/internal/handler/openapi\.gen\.go"
     r"|backend/internal/repository/[\w./-]*\.go"
     r"|frontend/src/api/generated/[\w./-]*"
+    r"|bot/internal/api/client\.gen\.go"
 )
 MIGRATION_RE = r"backend/db/migration/[\w./-]*\.sql"
 MUTATION_RE = re.compile(

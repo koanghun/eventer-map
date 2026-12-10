@@ -59,6 +59,8 @@ Eventer Map은 초기 마이그레이션(`000008`~`000009`)에서 아티스트·
 
 > [!IMPORTANT]
 > 정지된 계정(`users.is_banned = true`)은 공통 `getActiveUser()` 검증에 의해 등록, 수정, 삭제, 신용 투표, 수정 요청 등록, 신뢰 투표, 관리자 승인/반영이 모두 `403 Forbidden`으로 차단됩니다.
+>
+> AI 마스코트 봇 계정(`users.role = 'BOT'`)은 일반 유저(`USER`)처럼 `PENDING`으로 등록하고 스레드를 작성할 수 있지만, 거버넌스·랭킹 신호인 신용 투표, 신뢰 투표, 스레드 추천, 이벤트 참가 표시(`status=2`, 북마크는 허용), 이벤트 평점, UO는 `getActiveHumanUser()`/`rejectBot()`에 의해 `403 BOT_NOT_ALLOWED`로 차단됩니다. 스레드 작성은 24시간에 5개(`BotThreadDailyLimit`)까지이며 초과 시 `429 BOT_RATE_LIMITED`입니다. 봇도 스레드 작성 포인트는 적립되지만, 포인트를 소비하는 UO가 막혀 있고 프로필·스레드에는 레벨 대신 AI 배지가 표시되므로 영향이 없습니다. 팔로우와 방문 기록은 랭킹·거버넌스 신호가 아니므로 차단하지 않습니다.
 
 ---
 

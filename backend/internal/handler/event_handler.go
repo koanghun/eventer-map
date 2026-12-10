@@ -680,6 +680,8 @@ func (s *Server) PostEventsEventIdRate(w http.ResponseWriter, r *http.Request, e
 			RespondError(w, http.StatusBadRequest, err.Error())
 		case errors.Is(err, service.ErrNotAttendee):
 			RespondError(w, http.StatusForbidden, err.Error())
+		case errors.Is(err, service.ErrBotNotAllowed):
+			RespondErrorCode(w, http.StatusForbidden, "BOT_NOT_ALLOWED", err.Error())
 		default:
 			log.Printf("[PostEventsEventIdRate] RateEvent error (userID=%s, eventID=%s): %v", userID, eventId, err)
 			RespondError(w, http.StatusInternalServerError, "Failed to rate event")
@@ -704,6 +706,10 @@ func (s *Server) PutEventsEventIdAction(w http.ResponseWriter, r *http.Request, 
 	}
 
 	err := s.services.Event.PutEventAction(r.Context(), userID, eventId, int32(reqBody.Status))
+	if errors.Is(err, service.ErrBotNotAllowed) {
+		RespondErrorCode(w, http.StatusForbidden, "BOT_NOT_ALLOWED", err.Error())
+		return
+	}
 	if err != nil {
 		log.Printf("[PutEventsEventIdAction] PutEventAction error (userID=%s, eventID=%s): %v", userID, eventId, err)
 		RespondError(w, http.StatusInternalServerError, "Failed to update action")
@@ -756,6 +762,8 @@ func (s *Server) PostEventsEventIdUltraOrange(w http.ResponseWriter, r *http.Req
 			RespondError(w, http.StatusBadRequest, err.Error())
 		case errors.Is(err, service.ErrUserBanned):
 			RespondError(w, http.StatusForbidden, "User is banned")
+		case errors.Is(err, service.ErrBotNotAllowed):
+			RespondErrorCode(w, http.StatusForbidden, "BOT_NOT_ALLOWED", err.Error())
 		case errors.Is(err, service.ErrNotFound):
 			RespondError(w, http.StatusNotFound, "Event not found")
 		case errors.Is(err, service.ErrInsufficientUltraOrange):

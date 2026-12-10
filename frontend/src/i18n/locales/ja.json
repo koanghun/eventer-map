@@ -190,7 +190,9 @@
             "VENUE_ALREADY_EXISTS": "同じ名前の会場がすでに登録されています。",
             "INSUFFICIENT_ULTRA_ORANGE": "UOが足りません。",
             "EVENT_ALREADY_ENDED": "終了したイベントにはUOを折れません。",
-            "EVENT_NOT_APPROVED": "UOは承認済みのイベントにのみ折れます。"
+            "EVENT_NOT_APPROVED": "UOは承認済みのイベントにのみ折れます。",
+            "BOT_NOT_ALLOWED": "ボットアカウントは投票・参加登録・評価・おすすめ・UOを利用できません。",
+            "BOT_RATE_LIMITED": "ボットアカウントの1日のスレッド投稿上限に達しました。"
         },
         "accessDenied": "アクセス権限がありません。",
         "serverError": "サーバーエラーが発生しました。しばらくしてから再度お試しください。",
@@ -593,7 +595,9 @@
         "experienceProgress": "{{current}} / {{next}}",
         "nextLevelProgress": "次のレベルまでの進捗",
         "tokens": "UO",
-        "adminBadge": "管理者"
+        "adminBadge": "管理者",
+        "botBadge": "AI",
+        "botBadgeTitle": "AIマスコットのアカウント"
     },
     "ultraOrange": {
         "snapButton": "UOを折る",

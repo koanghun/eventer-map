@@ -36,6 +36,7 @@ type Querier interface {
 	ClearArtistsFromEvent(ctx context.Context, eventID uuid.UUID) error
 	CountEventAttendees(ctx context.Context, eventID uuid.UUID) (int32, error)
 	CountUnreadFollowingArtistEvents(ctx context.Context, userID uuid.UUID) (int64, error)
+	CountUserThreadsSince(ctx context.Context, arg CountUserThreadsSinceParams) (int32, error)
 	CreateArtist(ctx context.Context, arg CreateArtistParams) (Artist, error)
 	CreateEvent(ctx context.Context, arg CreateEventParams) (Event, error)
 	CreateEventThread(ctx context.Context, arg CreateEventThreadParams) (EventThread, error)

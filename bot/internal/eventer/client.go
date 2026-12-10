@@ -1,0 +1,168 @@
+// Package eventer wraps the generated Eventer Map API client with bot-account login.
+package eventer
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"net/http"
+	"sync"
+	"time"
+
+	"eventer-map-bot/internal/api"
+
+	openapi_types "github.com/oapi-codegen/runtime/types"
+)
+
+// StatusError is a non-success API response; callers branch on Status (e.g. 403, 429).
+type StatusError struct {
+	Op     string
+	Status int
+	Body   string
+}
+
+func (e *StatusError) Error() string {
+	return fmt.Sprintf("%s: status %d: %s", e.Op, e.Status, e.Body)
+}
+
+// Client logs in with email/password and re-logs in when the 15-minute access token expires.
+// The refresh cookie is Secure-only in production, so re-login is simpler than refresh.
+type Client struct {
+	api      *api.ClientWithResponses
+	email    string
+	password string
+
+	mu    sync.Mutex
+	token string
+}
+
+func New(baseURL, email, password string) (*Client, error) {
+	c := &Client{email: email, password: password}
+	ac, err := api.NewClientWithResponses(baseURL,
+		api.WithHTTPClient(&http.Client{Timeout: 30 * time.Second}),
+		api.WithRequestEditorFn(c.authorize))
+	if err != nil {
+		return nil, err
+	}
+	c.api = ac
+	return c, nil
+}
+
+// HasCredentials reports whether authenticated calls (posting, isMine) are possible.
+func (c *Client) HasCredentials() bool { return c.email != "" && c.password != "" }
+
+func (c *Client) authorize(_ context.Context, req *http.Request) error {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.token != "" && req.URL.Path != "/auth/login" {
+		req.Header.Set("Authorization", "Bearer "+c.token)
+	}
+	return nil
+}
+
+func (c *Client) login(ctx context.Context) error {
+	if !c.HasCredentials() {
+		return errors.New("bot credentials are not set")
+	}
+	c.mu.Lock()
+	c.token = ""
+	c.mu.Unlock()
+	res, err := c.api.PostAuthLoginWithResponse(ctx, api.LocalLoginRequest{
+		Email:    openapi_types.Email(c.email),
+		Password: c.password,
+	})
+	if err != nil {
+		return fmt.Errorf("login: %w", err)
+	}
+	if res.JSON200 == nil {
+		return fmt.Errorf("login: status %d", res.StatusCode())
+	}
+	c.mu.Lock()
+	c.token = res.JSON200.AccessToken
+	c.mu.Unlock()
+	return nil
+}
+
+// withAuth runs call, logging in first if needed and once more on 401.
+func (c *Client) withAuth(ctx context.Context, call func() (int, error)) error {
+	c.mu.Lock()
+	hasToken := c.token != ""
+	c.mu.Unlock()
+	if !hasToken {
+		if err := c.login(ctx); err != nil {
+			return err
+		}
+	}
+	// A 401 comes back together with a non-nil error, so check the status first.
+	status, err := call()
+	if status != http.StatusUnauthorized {
+		return err
+	}
+	if err := c.login(ctx); err != nil {
+		return err
+	}
+	_, err = call()
+	return err
+}
+
+// UpcomingEvents lists approved events between from and to, most-attended first.
+func (c *Client) UpcomingEvents(ctx context.Context, from, to time.Time, categories []api.EventCategory, limit int) ([]api.EventSummary, error) {
+	upcoming := api.Upcoming
+	approved := api.GetEventsParamsStatus("APPROVED")
+	params := &api.GetEventsParams{
+		StartDate: &openapi_types.Date{Time: from},
+		EndDate:   &openapi_types.Date{Time: to},
+		TimeRange: &upcoming,
+		Status:    &approved,
+		Limit:     &limit,
+	}
+	if len(categories) > 0 {
+		params.Category = &categories
+	}
+	res, err := c.api.GetEventsWithResponse(ctx, params)
+	if err != nil {
+		return nil, err
+	}
+	if res.JSON200 == nil || res.JSON200.Events == nil {
+		return nil, fmt.Errorf("list events: status %d", res.StatusCode())
+	}
+	return *res.JSON200.Events, nil
+}
+
+// Threads returns the top threads of an event. When logged in, IsMine marks the bot's own posts.
+func (c *Client) Threads(ctx context.Context, eventID openapi_types.UUID, limit int) ([]api.EventThread, error) {
+	var out []api.EventThread
+	call := func() (int, error) {
+		res, err := c.api.ListEventThreadsWithResponse(ctx, eventID, &api.ListEventThreadsParams{Limit: &limit})
+		if err != nil {
+			return 0, err
+		}
+		if res.JSON200 == nil {
+			return res.StatusCode(), &StatusError{Op: "list threads", Status: res.StatusCode(), Body: string(res.Body)}
+		}
+		out = res.JSON200.Threads
+		return res.StatusCode(), nil
+	}
+	if !c.HasCredentials() {
+		_, err := call()
+		return out, err
+	}
+	return out, c.withAuth(ctx, call)
+}
+
+// PostThread creates a thread on the event as the bot account.
+func (c *Client) PostThread(ctx context.Context, eventID openapi_types.UUID, content string) (*api.EventThread, error) {
+	var out *api.EventThread
+	err := c.withAuth(ctx, func() (int, error) {
+		res, err := c.api.CreateEventThreadWithResponse(ctx, eventID, api.EventThreadInput{Content: content})
+		if err != nil {
+			return 0, err
+		}
+		if res.JSON201 == nil {
+			return res.StatusCode(), &StatusError{Op: "create thread", Status: res.StatusCode(), Body: string(res.Body)}
+		}
+		out = res.JSON201
+		return res.StatusCode(), nil
+	})
+	return out, err
+}

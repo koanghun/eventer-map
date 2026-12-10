@@ -148,7 +148,7 @@ erDiagram
 | `is_banned` | `BOOLEAN` | `NOT NULL` | `false` | 계정 정지(Ban) 여부 |
 | `is_email_verified` | `BOOLEAN` | `NOT NULL` (`000003`) | `false` | 이메일 인증 완료 여부 |
 | `last_artist_feed_checked_at` | `TIMESTAMPTZ` | `NOT NULL` (`000006`, `000020`) | `NOW()` | 팔로우 아티스트 피드 마지막 확인 시각 (`000020`에서 기본값을 `'1970-01-01'` ➔ `NOW()`로 변경 및 기존 미체크 행 보정; `CountUnreadFollowingArtistEvents`, `ListFollowingArtistEvents`, `GetLastArtistFeedCheckedAt`, `UpdateLastArtistFeedCheckedAt`에 사용) |
-| `role` | `VARCHAR` | `NOT NULL` (`000008`) | `'USER'` | 권한 (`USER`, `ADMIN`) |
+| `role` | `VARCHAR` | `NOT NULL` (`000008`) | `'USER'` | 권한 (`USER`, `ADMIN`, `BOT`). `BOT`은 AI 마스코트 계정으로 일반 유저처럼 작성하되 투표·참가 표시·평점·추천·UO는 차단 |
 | `experience` | `INTEGER` | `NOT NULL`, `CHECK (>= 0)` (`000023`) | `0` | 누적 경험치 (소모 불가, 레벨 산정 기준) |
 | `tokens` | `INTEGER` | `NOT NULL` (`000023`, `000026`에서 `CHECK (>= 0)` 제거) | `0` | 보유 UO(울트라 오렌지, 소모 가능). 이미 소모한 양을 회수하면 음수(빚)가 될 수 있으며 API·화면에도 음수 그대로 표시 |
 | `token_version` | `INTEGER` | `NOT NULL` (`000028`) | `0` | Refresh Token의 `tv` 클레임과 비교하는 세션 버전. 로그아웃·비밀번호 변경 시 `+1`되어 해당 유저의 모든 Refresh Token이 무효화됨 (`tv`가 없는 기존 토큰은 `0`으로 간주) |

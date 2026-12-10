@@ -7,6 +7,7 @@ jest.mock('react-i18next', () => ({
         t: (key: string, opts?: Record<string, unknown> | string) => {
             if (key === 'points.levelShort' && typeof opts === 'object') return `Lv.${opts.level}`;
             if (key === 'points.adminBadge') return 'Admin';
+            if (key === 'points.botBadge') return 'AI';
             return key;
         },
     }),
@@ -23,5 +24,11 @@ describe('LevelBadge', () => {
         render(<LevelBadge level={12} isAdmin />);
         expect(screen.queryByText('Lv.12')).not.toBeInTheDocument();
         expect(screen.getByText('Admin')).toHaveAttribute('data-tier', 'admin');
+    });
+
+    it('shows the AI badge instead of the level for the mascot bot', () => {
+        render(<LevelBadge level={3} isBot />);
+        expect(screen.queryByText('Lv.3')).not.toBeInTheDocument();
+        expect(screen.getByText('AI')).toHaveAttribute('data-tier', 'bot');
     });
 });

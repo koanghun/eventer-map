@@ -87,6 +87,14 @@ func threadStubRows(threadID, eventID, authorID uuid.UUID) driver.Rows {
 	}
 }
 
+// humanUserRows answers the attendance path's user lookup with a regular (non-bot) user.
+func humanUserRows(query string, _ []driver.NamedValue) (driver.Rows, error) {
+	if strings.Contains(query, "name: GetUserByID") {
+		return userStubRows(repository.User{ID: uuid.New()}), nil
+	}
+	return &stubRows{}, nil
+}
+
 func newPointStubDB(calls *[]pointCall, state *stubTxState, queryFn func(string, []driver.NamedValue) (driver.Rows, error)) *sql.DB {
 	return sql.OpenDB(&stubConnector{state: state, execFn: pointRecorder(calls), queryFn: queryFn})
 }
@@ -194,7 +202,7 @@ func TestPutEventActionAttendPoints(t *testing.T) {
 		t.Run(c.name, func(t *testing.T) {
 			var calls []pointCall
 			// No existing rating (empty rows → sql.ErrNoRows), so only the attendance points move.
-			db := newPointStubDB(&calls, nil, nil)
+			db := newPointStubDB(&calls, nil, humanUserRows)
 			svc := NewEventService(store.New(db))
 
 			if err := svc.PutEventAction(context.Background(), userID, eventID, c.status); err != nil {
@@ -208,7 +216,8 @@ func TestPutEventActionAttendPoints(t *testing.T) {
 func TestPutEventActionAlreadyAttendingAwardsNothing(t *testing.T) {
 	var calls []pointCall
 	db := sql.OpenDB(&stubConnector{
-		execFn: pointRecorder(&calls),
+		execFn:  pointRecorder(&calls),
+		queryFn: humanUserRows,
 		rowsAffectedFn: func(query string) int64 {
 			if strings.Contains(query, "name: AttendEvent") {
 				return 0 // already attending: no state change
@@ -343,7 +352,7 @@ func TestPutEventActionSerializesBeforeReadingAttendance(t *testing.T) {
 	for _, status := range []int32{0, 1, 2} {
 		t.Run(fmt.Sprintf("status %d", status), func(t *testing.T) {
 			var execs []string
-			db := sql.OpenDB(&stubConnector{execFn: func(query string, _ []driver.NamedValue) {
+			db := sql.OpenDB(&stubConnector{queryFn: humanUserRows, execFn: func(query string, _ []driver.NamedValue) {
 				for _, name := range []string{"LockUserEventAction", "AttendEvent", "LeaveEventAttendance"} {
 					if strings.Contains(query, "name: "+name+" ") {
 						execs = append(execs, name)
@@ -386,6 +395,8 @@ func TestRateEventAwardsOnlyFirstRating(t *testing.T) {
 			var calls []pointCall
 			db := newPointStubDB(&calls, nil, func(query string, _ []driver.NamedValue) (driver.Rows, error) {
 				switch {
+				case strings.Contains(query, "name: GetUserByID"):
+					return userStubRows(repository.User{ID: userID}), nil
 				case strings.Contains(query, "name: GetEventForUpdate"):
 					return eventStubRows(eventID, time.Now().Add(-time.Hour), "APPROVED"), nil
 				case strings.Contains(query, "name: GetUserEventAction"):

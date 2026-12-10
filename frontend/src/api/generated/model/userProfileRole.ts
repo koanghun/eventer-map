@@ -6,7 +6,7 @@
  */
 
 /**
- * 사용자 권한
+ * 사용자 권한 (BOT은 AI 마스코트 계정)
  */
 export type UserProfileRole = typeof UserProfileRole[keyof typeof UserProfileRole];
 
@@ -15,4 +15,5 @@ export type UserProfileRole = typeof UserProfileRole[keyof typeof UserProfileRol
 export const UserProfileRole = {
   USER: 'USER',
   ADMIN: 'ADMIN',
+  BOT: 'BOT',
 } as const;

@@ -596,7 +596,7 @@ export const putEventsEventIdAction = (
   
 
 
-export const getPutEventsEventIdActionMutationOptions = <TError = unknown,
+export const getPutEventsEventIdActionMutationOptions = <TError = void,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof putEventsEventIdAction>>, TError,{eventId: string;data: PutEventsEventIdActionBody}, TContext>, request?: SecondParameter<typeof customInstance>}
 ): UseMutationOptions<Awaited<ReturnType<typeof putEventsEventIdAction>>, TError,{eventId: string;data: PutEventsEventIdActionBody}, TContext> => {
 const {mutation: mutationOptions, request: requestOptions} = options ?? {};
@@ -617,12 +617,12 @@ const {mutation: mutationOptions, request: requestOptions} = options ?? {};
 
     export type PutEventsEventIdActionMutationResult = NonNullable<Awaited<ReturnType<typeof putEventsEventIdAction>>>
     export type PutEventsEventIdActionMutationBody = PutEventsEventIdActionBody
-    export type PutEventsEventIdActionMutationError = unknown
+    export type PutEventsEventIdActionMutationError = void
 
     /**
  * @summary 이벤트 액션(상태) 변경
  */
-export const usePutEventsEventIdAction = <TError = unknown,
+export const usePutEventsEventIdAction = <TError = void,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof putEventsEventIdAction>>, TError,{eventId: string;data: PutEventsEventIdActionBody}, TContext>, request?: SecondParameter<typeof customInstance>}
 ): UseMutationResult<
         Awaited<ReturnType<typeof putEventsEventIdAction>>,
