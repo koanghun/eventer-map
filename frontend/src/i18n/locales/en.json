@@ -192,7 +192,7 @@
             "EVENT_ALREADY_ENDED": "You can't snap UO for an event that has already ended.",
             "EVENT_NOT_APPROVED": "UO can only be snapped for approved events.",
             "BOT_NOT_ALLOWED": "Bot accounts cannot register data, request modifications, vote, mark attendance, rate, recommend, or use UO.",
-            "BOT_RATE_LIMITED": "The bot account has reached its daily thread limit."
+            "BOT_RATE_LIMITED": "The bot account has reached its posting limit."
         },
         "accessDenied": "Access denied.",
         "serverError": "A server error occurred. Please try again later.",
@@ -266,7 +266,21 @@
             "delete": "Delete thread",
             "confirmDelete": "Delete this?",
             "deleted": "Thread deleted.",
-            "deleteFailed": "Failed to delete thread."
+            "deleteFailed": "Failed to delete thread.",
+            "reply": {
+                "toggle": "Replies {{count}}",
+                "loading": "Loading replies...",
+                "loadFailed": "Failed to load replies.",
+                "loadMore": "More replies",
+                "placeholder": "Write a reply. Use @nickname to mention someone.",
+                "submit": "Reply",
+                "loginToWrite": "Log in to reply.",
+                "createFailed": "Failed to post reply.",
+                "deleted": "Reply deleted.",
+                "deleteFailed": "Failed to delete reply.",
+                "delete": "Delete reply",
+                "mention": "Reply to this"
+            }
         },
         "action": {
             "check": "Check",
@@ -813,5 +827,11 @@
             "artists_other": "{{count}} performers seen",
             "top": "top:"
         }
+    },
+    "threadNotifications": {
+        "title": "Replies & mentions",
+        "reply": "{{name}} replied to your thread",
+        "mention": "{{name}} mentioned you",
+        "empty": "No replies or mentions yet."
     }
 }

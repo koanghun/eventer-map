@@ -82,6 +82,7 @@ DB의 스키마 변경 사항은 `backend/db/migration/` 폴더 안의 `.sql` �
 | `000038` | `000038_drop_venue_google_map_id` | 미사용 `venues.google_map_id`와 `idx_venues_google_map_id` 제거(공연장 위치는 OpenStreetMap 사용, 중복 검사는 정규화된 이름만). 롤백(down)은 컬럼을 빈 문자열로 다시 만들고 인덱스를 재생성하지만 삭제된 값은 복구되지 않음 |
 | `000039` | `000039_add_venue_english_name` | 영문 검색(#54)용 `venues.english_name`(`VARCHAR NULL`)과 같은 규칙(NFKC·소문자·공백 제거)의 생성 컬럼 `normalized_english_name`, 부분 일치용 `idx_venues_normalized_english_name_trgm`(GIN trigram, `status != 'REJECTED'`) 추가. 기존 공연장은 `NULL`(수정 요청으로 채움). 롤백(down)은 인덱스와 두 컬럼을 삭제 |
 | `000040` | `000040_drop_user_point_ledger` | 포인트 원장 `user_point_ledger` 삭제(이후 지급·회수는 원본 행 기준). 삭제 전에 원본 행(작성 콘텐츠, 참가, 평가, 크레딧·신뢰 투표, 추천) 중 원장에 지급 기록이 없는 것(`000023` 이전 데이터)의 포인트를 경험치·UO에 소급 지급. **반드시 migrate 먼저, 직후 배포**: migrate 후 배포 전까지는 구 코드가 원장에 쓰려다 포인트가 걸린 요청이 500. 반대로 배포를 먼저 하면 그 사이 새 코드가 만든 원본 행은 원장 기록이 없어 이 마이그레이션이 한 번 더 소급 지급함(이중 지급). 롤백(down)은 원장을 다시 만들고 현재 원본 행을 모두 지급된 것으로 채우지만, 소급 지급한 잔액은 되돌리지 않음 |
+| `000041` | `000041_add_thread_replies_and_notifications` | 스레드 답글 `event_thread_replies`(깊이 1단, 1~1,000자)와 답글·멘션 알림 `user_notifications`(`kind` `THREAD_REPLY`/`MENTION`, `UNIQUE NULLS NOT DISTINCT (recipient_id, thread_id, reply_id)`, Postgres 15+) 및 인덱스 추가. 새 테이블만 만들므로 배포 전 migrate 필요(구 코드는 영향 없음). 롤백(down)은 두 테이블 삭제(답글·알림 데이터 소실) |
 
 ### 새 마이그레이션 파일 생성 명령어
 ```bash

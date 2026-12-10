@@ -36,10 +36,13 @@ type Querier interface {
 	ClearArtistsFromEvent(ctx context.Context, eventID uuid.UUID) error
 	CountEventAttendees(ctx context.Context, eventID uuid.UUID) (int32, error)
 	CountUnreadFollowingArtistEvents(ctx context.Context, userID uuid.UUID) (int64, error)
+	CountUnreadUserNotifications(ctx context.Context, recipientID uuid.UUID) (int32, error)
+	CountUserThreadRepliesSince(ctx context.Context, arg CountUserThreadRepliesSinceParams) (int32, error)
 	CountUserThreadsSince(ctx context.Context, arg CountUserThreadsSinceParams) (int32, error)
 	CreateArtist(ctx context.Context, arg CreateArtistParams) (Artist, error)
 	CreateEvent(ctx context.Context, arg CreateEventParams) (Event, error)
 	CreateEventThread(ctx context.Context, arg CreateEventThreadParams) (EventThread, error)
+	CreateEventThreadReply(ctx context.Context, arg CreateEventThreadReplyParams) (EventThreadReply, error)
 	CreateModificationRequest(ctx context.Context, arg CreateModificationRequestParams) (ModificationRequest, error)
 	// Also purges the user's expired tokens, so the table needs no background cleanup.
 	CreateRefreshToken(ctx context.Context, arg CreateRefreshTokenParams) error
@@ -51,6 +54,7 @@ type Querier interface {
 	DeleteEvent(ctx context.Context, id uuid.UUID) (DeleteEventRow, error)
 	DeleteEventCreditVote(ctx context.Context, arg DeleteEventCreditVoteParams) (int64, error)
 	DeleteEventThread(ctx context.Context, id uuid.UUID) (int64, error)
+	DeleteEventThreadReply(ctx context.Context, id uuid.UUID) (int64, error)
 	DeleteExpiredModificationRequests(ctx context.Context, createdAt time.Time) ([]ModificationRequest, error)
 	DeleteModificationRequest(ctx context.Context, id uuid.UUID) (int64, error)
 	DeleteModificationRequestVote(ctx context.Context, arg DeleteModificationRequestVoteParams) (int64, error)
@@ -69,6 +73,8 @@ type Querier interface {
 	DeleteVenueCreditVote(ctx context.Context, arg DeleteVenueCreditVoteParams) (int64, error)
 	DeleteVerificationToken(ctx context.Context, email string) error
 	FindDuplicateVenue(ctx context.Context, arg FindDuplicateVenueParams) (Venue, error)
+	// 멘션 후보 닉네임 중 실제 존재하는 유저
+	FindUsersByDisplayNames(ctx context.Context, names []string) ([]FindUsersByDisplayNamesRow, error)
 	FollowArtist(ctx context.Context, arg FollowArtistParams) error
 	FollowUser(ctx context.Context, arg FollowUserParams) error
 	GetArtist(ctx context.Context, id uuid.UUID) (Artist, error)
@@ -78,6 +84,7 @@ type Querier interface {
 	GetEventAttendees(ctx context.Context, arg GetEventAttendeesParams) ([]GetEventAttendeesRow, error)
 	GetEventForUpdate(ctx context.Context, id uuid.UUID) (Event, error)
 	GetEventThread(ctx context.Context, id uuid.UUID) (EventThread, error)
+	GetEventThreadReply(ctx context.Context, id uuid.UUID) (EventThreadReply, error)
 	// 단건 스레드 + 작성자 닉네임 + 조회자 추천 여부
 	GetEventThreadView(ctx context.Context, arg GetEventThreadViewParams) (GetEventThreadViewRow, error)
 	GetLastArtistFeedCheckedAt(ctx context.Context, id uuid.UUID) (GetLastArtistFeedCheckedAtRow, error)
@@ -97,10 +104,15 @@ type Querier interface {
 	IncrementUserTokenVersion(ctx context.Context, id uuid.UUID) error
 	IncrementVerificationAttempts(ctx context.Context, email string) (int32, error)
 	InsertThreadRecommendation(ctx context.Context, arg InsertThreadRecommendationParams) (int64, error)
+	// 본인 행동이거나 수신자와 행위자가 차단 관계면 만들지 않습니다. 같은 글의 중복 알림은 무시합니다.
+	InsertUserNotification(ctx context.Context, arg InsertUserNotificationParams) (int64, error)
 	// 참가(status=2) 중이면 관심(status=1)으로 내립니다. 참가 중이었던 경우에만 1을 반환합니다(포인트 회수 기준).
 	LeaveEventAttendance(ctx context.Context, arg LeaveEventAttendanceParams) (int64, error)
 	ListArtistFollowers(ctx context.Context, arg ListArtistFollowersParams) ([]ListArtistFollowersRow, error)
 	ListArtists(ctx context.Context, arg ListArtistsParams) ([]Artist, error)
+	// 오래된 순 → id 순, (created_at, id) 커서 페이지네이션.
+	// 조회자와 차단 관계에 있는 작성자의 답글은 제외합니다.
+	ListEventThreadReplies(ctx context.Context, arg ListEventThreadRepliesParams) ([]ListEventThreadRepliesRow, error)
 	// 추천수 내림차순 → 최신순 → id 순 정렬, 복합 커서 기반 페이지네이션.
 	// 조회자와 차단 관계에 있는 작성자의 스레드는 제외합니다.
 	ListEventThreads(ctx context.Context, arg ListEventThreadsParams) ([]ListEventThreadsRow, error)
@@ -118,14 +130,19 @@ type Querier interface {
 	ListMyActionEvents(ctx context.Context, arg ListMyActionEventsParams) ([]ListMyActionEventsRow, error)
 	// Haversine distance; the latitude band prefilter keeps the scan cheap without an extension.
 	ListNearbyVenues(ctx context.Context, arg ListNearbyVenuesParams) ([]ListNearbyVenuesRow, error)
+	// 봇 연속 대화 상한 판정용: 스레드의 최근 답글 작성자 (최신순)
+	ListRecentThreadReplyAuthors(ctx context.Context, arg ListRecentThreadReplyAuthorsParams) ([]uuid.NullUUID, error)
 	ListSustainedHighTrustModificationRequests(ctx context.Context, highTrustSince sql.NullTime) ([]ModificationRequest, error)
 	ListUserAttendedArtistCountsInRange(ctx context.Context, arg ListUserAttendedArtistCountsInRangeParams) ([]ListUserAttendedArtistCountsInRangeRow, error)
 	ListUserAttendedEventsInRange(ctx context.Context, arg ListUserAttendedEventsInRangeParams) ([]ListUserAttendedEventsInRangeRow, error)
 	ListUserEventActions(ctx context.Context, userID uuid.UUID) ([]ListUserEventActionsRow, error)
+	// 최신순. 알림을 만든 뒤 차단한 행위자의 알림은 제외합니다.
+	ListUserNotifications(ctx context.Context, arg ListUserNotificationsParams) ([]ListUserNotificationsRow, error)
 	// 같은 (유저, 이벤트)의 참가·평가 변경을 트랜잭션 끝까지 직렬화합니다.
 	// 상태 판정과 덮어쓰기 사이에 다른 요청이 끼어들어 포인트가 이중 지급되는 것을 막습니다.
 	LockUserEventAction(ctx context.Context, arg LockUserEventActionParams) error
 	LockVenueRegistration(ctx context.Context, lockKey string) error
+	MarkUserNotificationsRead(ctx context.Context, arg MarkUserNotificationsReadParams) (int64, error)
 	PromoteSustainedArtists(ctx context.Context, highCreditSince sql.NullTime) error
 	// Sustained Lifecycle Transitions (Promote / Delete after sustained duration)
 	PromoteSustainedEvents(ctx context.Context, highCreditSince sql.NullTime) error

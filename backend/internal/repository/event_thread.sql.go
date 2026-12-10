@@ -141,6 +141,7 @@ SELECT
     COALESCE(u.experience, 0)::int AS author_experience,
     COALESCE(u.role = 'ADMIN', false)::bool AS author_is_admin,
     COALESCE(u.role = 'BOT', false)::bool AS author_is_bot,
+    (SELECT COUNT(*) FROM event_thread_replies rp WHERE rp.thread_id = t.id)::int AS reply_count,
     EXISTS (
         SELECT 1 FROM thread_recommendations r
         WHERE r.thread_id = t.id AND r.user_id = $1::uuid
@@ -168,6 +169,7 @@ type GetEventThreadViewRow struct {
 	AuthorExperience  int32
 	AuthorIsAdmin     bool
 	AuthorIsBot       bool
+	ReplyCount        int32
 	IsRecommended     bool
 }
 
@@ -187,6 +189,7 @@ func (q *Queries) GetEventThreadView(ctx context.Context, arg GetEventThreadView
 		&i.AuthorExperience,
 		&i.AuthorIsAdmin,
 		&i.AuthorIsBot,
+		&i.ReplyCount,
 		&i.IsRecommended,
 	)
 	return i, err
@@ -224,6 +227,7 @@ SELECT
     COALESCE(u.experience, 0)::int AS author_experience,
     COALESCE(u.role = 'ADMIN', false)::bool AS author_is_admin,
     COALESCE(u.role = 'BOT', false)::bool AS author_is_bot,
+    (SELECT COUNT(*) FROM event_thread_replies rp WHERE rp.thread_id = t.id)::int AS reply_count,
     EXISTS (
         SELECT 1 FROM thread_recommendations r
         WHERE r.thread_id = t.id AND r.user_id = $1::uuid
@@ -273,6 +277,7 @@ type ListEventThreadsRow struct {
 	AuthorExperience  int32
 	AuthorIsAdmin     bool
 	AuthorIsBot       bool
+	ReplyCount        int32
 	IsRecommended     bool
 }
 
@@ -306,6 +311,7 @@ func (q *Queries) ListEventThreads(ctx context.Context, arg ListEventThreadsPara
 			&i.AuthorExperience,
 			&i.AuthorIsAdmin,
 			&i.AuthorIsBot,
+			&i.ReplyCount,
 			&i.IsRecommended,
 		); err != nil {
 			return nil, err

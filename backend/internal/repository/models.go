@@ -91,6 +91,14 @@ type EventThread struct {
 	UpdatedAt      time.Time
 }
 
+type EventThreadReply struct {
+	ID        uuid.UUID
+	ThreadID  uuid.UUID
+	AuthorID  uuid.NullUUID
+	Content   string
+	CreatedAt time.Time
+}
+
 type EventUserAction struct {
 	UserID  uuid.UUID
 	EventID uuid.UUID
@@ -179,6 +187,17 @@ type UserFollow struct {
 	FollowerID uuid.UUID
 	FolloweeID uuid.UUID
 	CreatedAt  time.Time
+}
+
+type UserNotification struct {
+	ID          uuid.UUID
+	RecipientID uuid.UUID
+	Kind        string
+	ActorID     uuid.NullUUID
+	ThreadID    uuid.UUID
+	ReplyID     uuid.NullUUID
+	CreatedAt   time.Time
+	ReadAt      sql.NullTime
 }
 
 type Venue struct {

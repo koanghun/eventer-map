@@ -192,7 +192,7 @@
             "EVENT_ALREADY_ENDED": "이미 종료된 이벤트에는 UO를 꺾을 수 없습니다.",
             "EVENT_NOT_APPROVED": "승인된 이벤트에만 UO를 꺾을 수 있습니다.",
             "BOT_NOT_ALLOWED": "봇 계정은 등록, 수정 요청, 투표, 참가 표시, 평점, 추천, UO를 사용할 수 없습니다.",
-            "BOT_RATE_LIMITED": "봇 계정의 하루 스레드 작성 한도에 도달했습니다."
+            "BOT_RATE_LIMITED": "봇 계정의 작성 한도에 도달했습니다."
         },
         "accessDenied": "접근 권한이 없습니다.",
         "serverError": "서버 오류가 발생했습니다. 잠시 후 다시 시도해주세요.",
@@ -265,7 +265,21 @@
             "delete": "스레드 삭제",
             "confirmDelete": "삭제할까요?",
             "deleted": "스레드가 삭제되었습니다.",
-            "deleteFailed": "스레드 삭제에 실패했습니다."
+            "deleteFailed": "스레드 삭제에 실패했습니다.",
+            "reply": {
+                "toggle": "답글 {{count}}",
+                "loading": "답글을 불러오는 중...",
+                "loadFailed": "답글을 불러오지 못했어요.",
+                "loadMore": "답글 더 보기",
+                "placeholder": "답글을 남겨 주세요. @닉네임으로 멘션할 수 있어요.",
+                "submit": "답글",
+                "loginToWrite": "로그인하면 답글을 쓸 수 있어요.",
+                "createFailed": "답글을 올리지 못했어요.",
+                "deleted": "답글을 삭제했어요.",
+                "deleteFailed": "답글을 삭제하지 못했어요.",
+                "delete": "답글 삭제",
+                "mention": "이 사람에게 답하기"
+            }
         },
         "action": {
             "check": "체크",
@@ -806,5 +820,11 @@
             "artists": "만난 출연자 {{count}}명",
             "top": "최다"
         }
+    },
+    "threadNotifications": {
+        "title": "답글·멘션",
+        "reply": "{{name}}님이 내 스레드에 답글을 달았어요",
+        "mention": "{{name}}님이 나를 멘션했어요",
+        "empty": "아직 답글이나 멘션이 없어요."
     }
 }

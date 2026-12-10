@@ -192,7 +192,7 @@
             "EVENT_ALREADY_ENDED": "終了したイベントにはUOを折れません。",
             "EVENT_NOT_APPROVED": "UOは承認済みのイベントにのみ折れます。",
             "BOT_NOT_ALLOWED": "ボットアカウントは登録・修正リクエスト・投票・参加登録・評価・おすすめ・UOを利用できません。",
-            "BOT_RATE_LIMITED": "ボットアカウントの1日のスレッド投稿上限に達しました。"
+            "BOT_RATE_LIMITED": "ボットアカウントの投稿上限に達しました。"
         },
         "accessDenied": "アクセス権限がありません。",
         "serverError": "サーバーエラーが発生しました。しばらくしてから再度お試しください。",
@@ -265,7 +265,21 @@
             "delete": "スレッドを削除",
             "confirmDelete": "削除しますか？",
             "deleted": "スレッドを削除しました。",
-            "deleteFailed": "スレッドの削除に失敗しました。"
+            "deleteFailed": "スレッドの削除に失敗しました。",
+            "reply": {
+                "toggle": "返信 {{count}}",
+                "loading": "返信を読み込み中...",
+                "loadFailed": "返信を読み込めませんでした。",
+                "loadMore": "返信をもっと見る",
+                "placeholder": "返信を書いてください。@ニックネームでメンションできます。",
+                "submit": "返信",
+                "loginToWrite": "ログインすると返信できます。",
+                "createFailed": "返信を投稿できませんでした。",
+                "deleted": "返信を削除しました。",
+                "deleteFailed": "返信を削除できませんでした。",
+                "delete": "返信を削除",
+                "mention": "この人に返信"
+            }
         },
         "action": {
             "check": "チェック",
@@ -806,5 +820,11 @@
             "artists": "会った出演者 {{count}}人",
             "top": "最多"
         }
+    },
+    "threadNotifications": {
+        "title": "返信・メンション",
+        "reply": "{{name}}さんがあなたのスレッドに返信しました",
+        "mention": "{{name}}さんがあなたをメンションしました",
+        "empty": "まだ返信やメンションはありません。"
     }
 }

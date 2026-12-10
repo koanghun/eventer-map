@@ -2,7 +2,7 @@ import { useMemo, useState, type FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useQueryClient, useInfiniteQuery, type InfiniteData, type QueryKey } from '@tanstack/react-query';
 import { formatDistanceToNow, parseISO, isValid, type Locale } from 'date-fns';
-import { Award, Loader2, MessageSquare, ThumbsUp, Trash2 } from 'lucide-react';
+import { Award, Loader2, MessageCircle, MessageSquare, ThumbsUp, Trash2 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { toast } from '../../store/useToastStore';
 import { cn, getDateFnsLocale } from '../../lib/utils';
@@ -18,6 +18,7 @@ import {
 } from '../../api/generated/threads/threads';
 import type { EventThread, EventThreadListResponse } from '../../api/generated/model';
 import LevelBadge from '../common/LevelBadge';
+import EventThreadReplies from './EventThreadReplies';
 
 // 백엔드(service.MaxThreadContentLength) 및 OpenAPI maxLength 와 동일
 const MAX_CONTENT_LENGTH = 1000;
@@ -248,6 +249,7 @@ function ThreadItem({ thread, isBest, isAuthenticated, threadsQueryKey, dateLoca
     const { t } = useTranslation();
     const queryClient = useQueryClient();
     const [confirmingDelete, setConfirmingDelete] = useState(false);
+    const [showReplies, setShowReplies] = useState(false);
 
     // 낙관적 업데이트: 추천 상태/카운트를 즉시 반영하고 실패 시 롤백.
     // 목록 재정렬은 사용자가 읽는 도중 항목이 튀지 않도록 다음 조회 시점에 서버 정렬로 반영합니다.
@@ -357,7 +359,7 @@ function ThreadItem({ thread, isBest, isAuthenticated, threadsQueryKey, dateLoca
             {/* React JSX 자동 이스케이프로 렌더링 (HTML 해석 없음) */}
             <p className="text-sm text-foreground whitespace-pre-wrap min-w-0 break-words">{thread.content}</p>
 
-            <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
+            <div className="mt-2 flex flex-wrap items-center gap-2">
                 <button
                     type="button"
                     onClick={handleRecommend}
@@ -381,6 +383,28 @@ function ThreadItem({ thread, isBest, isAuthenticated, threadsQueryKey, dateLoca
                     <ThumbsUp className={cn('w-3.5 h-3.5', thread.isRecommended && 'fill-current')} />
                     <span>{thread.recommendCount}</span>
                 </button>
+
+                <button
+                    type="button"
+                    onClick={() => setShowReplies((v) => !v)}
+                    aria-expanded={showReplies}
+                    className={cn(
+                        'inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-semibold transition-colors',
+                        showReplies
+                            ? 'border-primary bg-primary/10 text-primary'
+                            : 'border-border text-muted-foreground hover:border-primary/50 hover:text-primary',
+                    )}
+                >
+                    <MessageCircle className="w-3.5 h-3.5" />
+                    <span>
+                        {t('eventDetail.thread.reply.toggle', {
+                            count: thread.replyCount,
+                            defaultValue: 'Replies {{count}}',
+                        })}
+                    </span>
+                </button>
+
+                <span className="flex-1" />
 
                 {thread.isMine &&
                     (confirmingDelete ? (
@@ -422,6 +446,15 @@ function ThreadItem({ thread, isBest, isAuthenticated, threadsQueryKey, dateLoca
                         </button>
                     ))}
             </div>
+
+            {showReplies && (
+                <EventThreadReplies
+                    thread={thread}
+                    isAuthenticated={isAuthenticated}
+                    threadsQueryKey={threadsQueryKey}
+                    dateLocale={dateLocale}
+                />
+            )}
         </li>
     );
 }

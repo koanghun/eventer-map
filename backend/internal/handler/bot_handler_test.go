@@ -38,6 +38,8 @@ func TestBotRestrictionsMapToErrorCodes(t *testing.T) {
 				}, nil
 			case strings.Contains(query, "COUNT(*)::int FROM event_threads"):
 				return &handlerStubRows{cols: []string{"count"}, data: [][]driver.Value{{int64(service.BotThreadDailyLimit)}}}, nil
+			case strings.Contains(query, "COUNT(*)::int FROM event_thread_replies"):
+				return &handlerStubRows{cols: []string{"count"}, data: [][]driver.Value{{int64(service.BotReplyDailyLimit)}}}, nil
 			}
 			return &handlerStubRows{}, nil
 		},
@@ -83,6 +85,7 @@ func TestBotRestrictionsMapToErrorCodes(t *testing.T) {
 		{"event rating", http.MethodPost, "/events/" + id + "/rate", `{"score":5}`, http.StatusForbidden, "BOT_NOT_ALLOWED", ""},
 		{"attend", http.MethodPut, "/events/" + id + "/action", `{"status":2}`, http.StatusForbidden, "BOT_NOT_ALLOWED", ""},
 		{"thread over daily limit", http.MethodPost, "/events/" + id + "/threads", `{"content":"行きたい！"}`, http.StatusTooManyRequests, "BOT_RATE_LIMITED", ""},
+		{"reply over daily limit", http.MethodPost, "/event-threads/" + id + "/replies", `{"content":"ありがとう！"}`, http.StatusTooManyRequests, "BOT_RATE_LIMITED", ""},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {

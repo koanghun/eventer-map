@@ -42,6 +42,7 @@ type ThreadView struct {
 	AuthorIsBot       bool
 	Content           string
 	RecommendCount    int32
+	ReplyCount        int32
 	IsRecommended     bool
 	IsMine            bool
 	CreatedAt         time.Time
@@ -113,7 +114,7 @@ func newThreadView(
 	authorExperience int32,
 	authorIsAdmin, authorIsBot bool,
 	content string,
-	recommendCount int32,
+	recommendCount, replyCount int32,
 	isRecommended bool,
 	createdAt, updatedAt time.Time,
 	viewerID *uuid.UUID,
@@ -127,6 +128,7 @@ func newThreadView(
 		AuthorIsBot:       authorIsBot,
 		Content:           content,
 		RecommendCount:    recommendCount,
+		ReplyCount:        replyCount,
 		IsRecommended:     isRecommended,
 		CreatedAt:         createdAt,
 		UpdatedAt:         updatedAt,
@@ -216,7 +218,7 @@ func (s *ThreadService) ListThreads(
 	for _, r := range rows {
 		views = append(views, newThreadView(
 			r.ID, r.EventID, r.AuthorID, r.AuthorDisplayName, r.AuthorExperience, r.AuthorIsAdmin, r.AuthorIsBot, r.Content,
-			r.RecommendCount, r.IsRecommended, r.CreatedAt, r.UpdatedAt, viewerID,
+			r.RecommendCount, r.ReplyCount, r.IsRecommended, r.CreatedAt, r.UpdatedAt, viewerID,
 		))
 	}
 	return views, nextCursor, nil
@@ -264,6 +266,13 @@ func (s *ThreadService) CreateThread(ctx context.Context, eventID, authorID uuid
 		if err != nil {
 			return err
 		}
+		mentioned, err := resolveMentions(ctx, q, normalized)
+		if err != nil {
+			return err
+		}
+		if err := notify(ctx, q, NotificationKindMention, mentioned, authorID, created.ID, uuid.NullUUID{}); err != nil {
+			return err
+		}
 		return awardPoints(ctx, q, authorID, PointCreateThread)
 	}); err != nil {
 		return nil, err
@@ -280,7 +289,7 @@ func (s *ThreadService) CreateThread(ctx context.Context, eventID, authorID uuid
 
 	v := newThreadView(
 		row.ID, row.EventID, row.AuthorID, row.AuthorDisplayName, row.AuthorExperience, row.AuthorIsAdmin, row.AuthorIsBot, row.Content,
-		row.RecommendCount, row.IsRecommended, row.CreatedAt, row.UpdatedAt, &viewer,
+		row.RecommendCount, row.ReplyCount, row.IsRecommended, row.CreatedAt, row.UpdatedAt, &viewer,
 	)
 	return &v, nil
 }

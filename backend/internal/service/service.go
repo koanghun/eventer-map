@@ -16,14 +16,15 @@ import (
 
 // Services holds all the domain services
 type Services struct {
-	Auth   *AuthService
-	Event  *EventService
-	User   *UserService
-	Artist *ArtistService
-	Venue  *VenueService
-	Stats  *StatsService
-	Thread *ThreadService
-	Credit *CreditService
+	Auth         *AuthService
+	Event        *EventService
+	User         *UserService
+	Artist       *ArtistService
+	Venue        *VenueService
+	Stats        *StatsService
+	Thread       *ThreadService
+	Credit       *CreditService
+	Notification *NotificationService
 }
 
 // Store is the persistence port the domain services depend on.
@@ -51,6 +52,8 @@ func NewServices(store Store, deps Deps) *Services {
 		Stats:  NewStatsService(store),
 		Thread: NewThreadService(store),
 		Credit: NewCreditService(store, deps.Uploader),
+
+		Notification: NewNotificationService(store),
 	}
 }
 
@@ -76,7 +79,7 @@ const BotThreadDailyLimit = 5
 
 var (
 	ErrBotNotAllowed  = errors.New("bot accounts cannot perform this action")
-	ErrBotRateLimited = errors.New("bot thread limit reached")
+	ErrBotRateLimited = errors.New("bot posting limit reached")
 )
 
 // rejectBot blocks governance and ranking signals (votes, ratings, recommendations, boosts) from bots.

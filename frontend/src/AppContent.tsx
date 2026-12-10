@@ -7,6 +7,7 @@ import { useAuth } from './context/AuthContext';
 import { useDocumentMeta } from './hooks/useDocumentMeta';
 import UserProfile from './components/common/UserProfile';
 import { ArtistNotificationBell } from './components/common/ArtistNotificationBell';
+import { ThreadNotificationBell } from './components/common/ThreadNotificationBell';
 import DailyVisitCounter from './components/common/DailyVisitCounter';
 import ContactLinks from './components/common/ContactLinks';
 import AuthPanel from './components/auth/AuthPanel';
@@ -109,6 +110,7 @@ export default function AppContent() {
                             </div>
                         ) : isAuthenticated ? (
                             <div className="flex items-center gap-2">
+                                <ThreadNotificationBell />
                                 <ArtistNotificationBell />
                                 <UserProfile />
                             </div>

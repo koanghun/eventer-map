@@ -21,6 +21,9 @@ import type {
   EventThread,
   EventThreadInput,
   EventThreadListResponse,
+  EventThreadReply,
+  EventThreadReplyListResponse,
+  ListEventThreadRepliesParams,
   ListEventThreadsParams,
   ThreadRecommendResult
 } from '.././model'
@@ -320,6 +323,191 @@ export const useUnrecommendEventThread = <TError = void,
       > => {
 
       const mutationOptions = getUnrecommendEventThreadMutationOptions(options);
+
+      return useMutation(mutationOptions);
+    }
+    /**
+ * 오래된 순으로 정렬된 답글을 커서 기반으로 조회합니다.
+조회자와 차단 관계인 작성자의 답글은 제외됩니다.
+
+ * @summary 스레드 답글 목록 조회
+ */
+export const listEventThreadReplies = (
+    threadId: string,
+    params?: ListEventThreadRepliesParams,
+ options?: SecondParameter<typeof customInstance>,signal?: AbortSignal
+) => {
+      
+      
+      return customInstance<EventThreadReplyListResponse>(
+      {url: `/event-threads/${threadId}/replies`, method: 'GET',
+        params, signal
+    },
+      options);
+    }
+  
+
+export const getListEventThreadRepliesQueryKey = (threadId: string,
+    params?: ListEventThreadRepliesParams,) => {
+    return [`/event-threads/${threadId}/replies`, ...(params ? [params]: [])] as const;
+    }
+
+    
+export const getListEventThreadRepliesQueryOptions = <TData = Awaited<ReturnType<typeof listEventThreadReplies>>, TError = void>(threadId: string,
+    params?: ListEventThreadRepliesParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listEventThreadReplies>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getListEventThreadRepliesQueryKey(threadId,params);
+
+  
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listEventThreadReplies>>> = ({ signal }) => listEventThreadReplies(threadId,params, requestOptions, signal);
+
+      
+
+      
+
+   return  { queryKey, queryFn, enabled: !!(threadId), ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listEventThreadReplies>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type ListEventThreadRepliesQueryResult = NonNullable<Awaited<ReturnType<typeof listEventThreadReplies>>>
+export type ListEventThreadRepliesQueryError = void
+
+/**
+ * @summary 스레드 답글 목록 조회
+ */
+export const useListEventThreadReplies = <TData = Awaited<ReturnType<typeof listEventThreadReplies>>, TError = void>(
+ threadId: string,
+    params?: ListEventThreadRepliesParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listEventThreadReplies>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+
+  ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } => {
+
+  const queryOptions = getListEventThreadRepliesQueryOptions(threadId,params,options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  query.queryKey = queryOptions.queryKey ;
+
+  return query;
+}
+
+
+
+/**
+ * 본문의 @닉네임 멘션과 스레드 작성자에게 알림을 보냅니다.
+봇 계정은 24시간 답글 상한과, 같은 스레드에서 같은 유저와 주고받는 연속 답글 상한이 있습니다.
+
+ * @summary 스레드 답글 작성
+ */
+export const createEventThreadReply = (
+    threadId: string,
+    eventThreadInput: EventThreadInput,
+ options?: SecondParameter<typeof customInstance>,) => {
+      
+      
+      return customInstance<EventThreadReply>(
+      {url: `/event-threads/${threadId}/replies`, method: 'POST',
+      headers: {'Content-Type': 'application/json', },
+      data: eventThreadInput
+    },
+      options);
+    }
+  
+
+
+export const getCreateEventThreadReplyMutationOptions = <TError = void,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createEventThreadReply>>, TError,{threadId: string;data: EventThreadInput}, TContext>, request?: SecondParameter<typeof customInstance>}
+): UseMutationOptions<Awaited<ReturnType<typeof createEventThreadReply>>, TError,{threadId: string;data: EventThreadInput}, TContext> => {
+const {mutation: mutationOptions, request: requestOptions} = options ?? {};
+
+      
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof createEventThreadReply>>, {threadId: string;data: EventThreadInput}> = (props) => {
+          const {threadId,data} = props ?? {};
+
+          return  createEventThreadReply(threadId,data,requestOptions)
+        }
+
+        
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type CreateEventThreadReplyMutationResult = NonNullable<Awaited<ReturnType<typeof createEventThreadReply>>>
+    export type CreateEventThreadReplyMutationBody = EventThreadInput
+    export type CreateEventThreadReplyMutationError = void
+
+    /**
+ * @summary 스레드 답글 작성
+ */
+export const useCreateEventThreadReply = <TError = void,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createEventThreadReply>>, TError,{threadId: string;data: EventThreadInput}, TContext>, request?: SecondParameter<typeof customInstance>}
+): UseMutationResult<
+        Awaited<ReturnType<typeof createEventThreadReply>>,
+        TError,
+        {threadId: string;data: EventThreadInput},
+        TContext
+      > => {
+
+      const mutationOptions = getCreateEventThreadReplyMutationOptions(options);
+
+      return useMutation(mutationOptions);
+    }
+    /**
+ * @summary 답글 삭제 (작성자 또는 관리자)
+ */
+export const deleteEventThreadReply = (
+    replyId: string,
+ options?: SecondParameter<typeof customInstance>,) => {
+      
+      
+      return customInstance<void>(
+      {url: `/event-thread-replies/${replyId}`, method: 'DELETE'
+    },
+      options);
+    }
+  
+
+
+export const getDeleteEventThreadReplyMutationOptions = <TError = void,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deleteEventThreadReply>>, TError,{replyId: string}, TContext>, request?: SecondParameter<typeof customInstance>}
+): UseMutationOptions<Awaited<ReturnType<typeof deleteEventThreadReply>>, TError,{replyId: string}, TContext> => {
+const {mutation: mutationOptions, request: requestOptions} = options ?? {};
+
+      
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof deleteEventThreadReply>>, {replyId: string}> = (props) => {
+          const {replyId} = props ?? {};
+
+          return  deleteEventThreadReply(replyId,requestOptions)
+        }
+
+        
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type DeleteEventThreadReplyMutationResult = NonNullable<Awaited<ReturnType<typeof deleteEventThreadReply>>>
+    
+    export type DeleteEventThreadReplyMutationError = void
+
+    /**
+ * @summary 답글 삭제 (작성자 또는 관리자)
+ */
+export const useDeleteEventThreadReply = <TError = void,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deleteEventThreadReply>>, TError,{replyId: string}, TContext>, request?: SecondParameter<typeof customInstance>}
+): UseMutationResult<
+        Awaited<ReturnType<typeof deleteEventThreadReply>>,
+        TError,
+        {replyId: string},
+        TContext
+      > => {
+
+      const mutationOptions = getDeleteEventThreadReplyMutationOptions(options);
 
       return useMutation(mutationOptions);
     }
