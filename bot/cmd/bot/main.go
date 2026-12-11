@@ -2,6 +2,7 @@
 //
 // Credentials come from the environment only: EVENTER_BOT_EMAIL, EVENTER_BOT_PASSWORD.
 // Without --post it is a dry run: drafts are generated and logged but never published.
+// Flagged posts are only logged unless both --post and --report are given.
 // Answering replies and mentions reads the bot's notifications, so it needs the credentials even in a dry run.
 package main
 
@@ -37,6 +38,8 @@ func main() {
 	maxRepliesPerDay := flag.Int("max-replies-per-day", 20, "max real replies to users per rolling 24h; 0 turns replies off, above 30 (the server cap) is lowered to 30")
 	lookAhead := flag.Duration("look-ahead", 30*24*time.Hour, "how far ahead to look for events")
 	sourcesPath := flag.String("sources", os.Getenv("BOT_SOURCES"), "JSON list of pages to propose events from (env BOT_SOURCES); empty disables proposals. List each page by its final URL: redirects to another scheme or host are refused")
+	patrol := flag.Bool("patrol", true, "judge other users' posts the bot reads, and skip the ones it flags")
+	report := flag.Bool("report", false, "with --post, report flagged posts and call for the admins in a reply (default: only log them)")
 	listProposals := flag.Bool("proposals", false, "print upcoming event proposals and exit")
 	flag.Parse()
 
@@ -53,6 +56,13 @@ func main() {
 	email, password := os.Getenv("EVENTER_BOT_EMAIL"), os.Getenv("EVENTER_BOT_PASSWORD")
 	if *post && (email == "" || password == "") {
 		log.Fatal("--post requires EVENTER_BOT_EMAIL and EVENTER_BOT_PASSWORD")
+	}
+
+	if *report && !*post {
+		log.Fatal("--report requires --post")
+	}
+	if *report && !*patrol {
+		log.Fatal("--report requires --patrol")
 	}
 
 	var sources []source.Source
@@ -83,6 +93,9 @@ func main() {
 
 		MaxRepliesPerDay: *maxRepliesPerDay,
 
+		Patrol: *patrol,
+		Report: *report,
+
 		Sources: sources,
 	}, apiClient, llm.New(*llmURL, *llmModel, os.Getenv("BOT_LLM_API_KEY")), st)
 
@@ -92,6 +105,9 @@ func main() {
 	mode := "dry-run"
 	if *post {
 		mode = "POST"
+	}
+	if *report {
+		mode += ", REPORT"
 	}
 	log.Printf("イベマちゃん started (%s, interval %s, %d source(s))", mode, *interval, len(sources))
 	for {

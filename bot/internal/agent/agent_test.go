@@ -49,6 +49,12 @@ type fakeWorld struct {
 	llmStatus     int              // LLM HTTP status; 0 = 200
 
 	events []map[string]any // upcoming events in attendance order; nil = the one default event
+
+	// patrol
+	judge        func(post string) string // LLM answer to verdict requests; nil = NONE
+	judgeCalls   int
+	reportStatus int      // status for POST reports; 0 = 204
+	reports      []string // "KIND id REASON note" of each report filed
 }
 
 func (f *fakeWorld) promptsWith(substr string) []string {
@@ -106,6 +112,27 @@ func (f *fakeWorld) api() http.Handler {
 			"isMine": true, "createdAt": time.Now().Format(time.RFC3339),
 		})
 	})
+	report := func(kind string) http.HandlerFunc {
+		return func(w http.ResponseWriter, r *http.Request) {
+			var body api.ContentReportInput
+			_ = json.NewDecoder(r.Body).Decode(&body)
+			f.mu.Lock()
+			defer f.mu.Unlock()
+			if f.reportStatus != 0 {
+				w.WriteHeader(f.reportStatus)
+				_, _ = w.Write([]byte(`{"code":"REFUSED"}`))
+				return
+			}
+			note := ""
+			if body.Note != nil {
+				note = *body.Note
+			}
+			f.reports = append(f.reports, kind+" "+r.PathValue("id")+" "+string(body.Reason)+" "+note)
+			w.WriteHeader(http.StatusNoContent)
+		}
+	}
+	mux.HandleFunc("POST /event-threads/{id}/reports", report("THREAD"))
+	mux.HandleFunc("POST /event-thread-replies/{id}/reports", report("REPLY"))
 	mux.HandleFunc("GET /venues/search", func(w http.ResponseWriter, _ *http.Request) {
 		writeJSON(w, append([]map[string]any{}, f.venues...))
 	})
@@ -190,6 +217,24 @@ func (f *fakeWorld) llm() http.Handler {
 			f.mu.Lock()
 			f.extractCalls++
 			out := f.extract
+			f.mu.Unlock()
+			writeJSON(w, map[string]any{"choices": []map[string]any{{
+				"finish_reason": "stop", "message": map[string]string{"role": "assistant", "content": out},
+			}}})
+			return
+		}
+		if len(req.Messages) > 1 && strings.Contains(req.Messages[0].Content, "投稿チェック係") {
+			f.mu.Lock()
+			f.judgeCalls++
+			if f.llmStatus != 0 {
+				f.mu.Unlock()
+				http.Error(w, "llm down", f.llmStatus)
+				return
+			}
+			out := "判定: NONE\n理由: 問題なし"
+			if f.judge != nil {
+				out = f.judge(req.Messages[len(req.Messages)-1].Content)
+			}
 			f.mu.Unlock()
 			writeJSON(w, map[string]any{"choices": []map[string]any{{
 				"finish_reason": "stop", "message": map[string]string{"role": "assistant", "content": out},

@@ -95,13 +95,30 @@ func mentionPrefix(name string) string {
 	return "@" + name + " "
 }
 
-// respond answers at most repliesPerTick new replies to the bot's threads and mentions of the bot.
+// respond judges new replies to the bot's threads and mentions of the bot, then answers at most
+// repliesPerTick of them.
 func (a *Agent) respond(ctx context.Context, now time.Time) error {
-	if a.cfg.MaxRepliesPerDay <= 0 {
+	if a.cfg.MaxRepliesPerDay <= 0 && !a.cfg.Patrol {
 		return nil // replies turned off
 	}
 	if !a.api.HasCredentials() {
 		return nil // notifications need the bot account; a credential-less dry run skips replies
+	}
+	notifs, err := a.api.Notifications(ctx, notificationsToFetch)
+	if err != nil {
+		return err
+	}
+	slices.SortFunc(notifs, func(x, y api.UserNotification) int { return x.CreatedAt.Compare(y.CreatedAt) })
+	if a.cfg.Patrol {
+		if err := a.patrol(ctx, now, notificationTargets(notifs, now)); err != nil {
+			return err
+		}
+		if now.Before(a.pausedUntil) {
+			return nil // a report was refused with 403
+		}
+	}
+	if a.cfg.MaxRepliesPerDay <= 0 {
+		return nil // replies turned off
 	}
 	if a.me == "" {
 		me, err := a.api.Me(ctx)
@@ -110,11 +127,6 @@ func (a *Agent) respond(ctx context.Context, now time.Time) error {
 		}
 		a.me = me
 	}
-	notifs, err := a.api.Notifications(ctx, notificationsToFetch)
-	if err != nil {
-		return err
-	}
-	slices.SortFunc(notifs, func(x, y api.UserNotification) int { return x.CreatedAt.Compare(y.CreatedAt) })
 
 	dryRun := !a.cfg.Post
 	replied := 0
@@ -136,6 +148,22 @@ func (a *Agent) respond(ctx context.Context, now time.Time) error {
 				return err
 			}
 			continue
+		}
+		if t, ok := notificationTarget(n); ok && a.cfg.Patrol {
+			bad, judged, err := a.flagged(ctx, t.kind, t.id.String())
+			if err != nil {
+				return err
+			}
+			if !judged {
+				continue // answered once it has a verdict
+			}
+			if bad {
+				a.cfg.Logf("reply skipped (flagged): notification %s", id)
+				if err := a.store.PutHandled(ctx, id, "skip: flagged", dryRun, now); err != nil {
+					return err
+				}
+				continue
+			}
 		}
 		if a.cfg.Post {
 			total, err := a.store.CountSince(ctx, kindThreadReply, now.Add(-capWindow))
