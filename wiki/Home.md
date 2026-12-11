@@ -24,3 +24,6 @@ Eventer Map 프로젝트의 통합 위키입니다. API-First 풀스택 아키�
 
 ### 🐹 백엔드 가이드
 - [Go 표준 라이브러리 가이드 (Go Standard Library Guide)](./GO_STD_LIB_GUIDE.md)
+
+### 🤖 AI 마스코트 봇
+- [イベマちゃん 운영 가이드 (AI Bot Guide - 봇 계정·로컬 LLM 설정, 실행 옵션, 게시·답장·기억·이벤트 제안, 서버 제한, 문제 해결)](./AI_BOT_GUIDE.md)

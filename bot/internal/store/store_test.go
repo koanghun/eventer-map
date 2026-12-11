@@ -203,3 +203,66 @@ func TestHandledNotifications(t *testing.T) {
 		t.Fatalf("CountRepliesTo = %d, %v; want 1 real reply to u1", n, err)
 	}
 }
+
+func TestUserNotes(t *testing.T) {
+	ctx := context.Background()
+	s, err := Open(filepath.Join(t.TempDir(), "bot.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	must := func(err error) {
+		t.Helper()
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	nov := time.Date(2026, 11, 1, 0, 0, 0, 0, time.UTC)
+	dec := nov.AddDate(0, 1, 0)
+	for i, said := range []string{"一", "二", "三", "四"} {
+		must(s.Record(ctx, Action{Kind: "thread_reply", EventID: "e", EventTitle: "公演", TargetUser: "u1",
+			UserSaid: said, Content: "返事" + said, At: nov.Add(time.Duration(10+i*10) * 24 * time.Hour)})) // 11-11, 11-21, 12-01, 12-11
+	}
+	got, err := s.ExchangesWith(ctx, "thread_reply", "u1", 3)
+	must(err)
+	if len(got) != 3 || got[0].UserSaid != "二" || got[2].UserSaid != "四" || got[2].Replied != "返事四" || got[0].EventTitle != "公演" || got[0].User != "u1" {
+		t.Fatalf("ExchangesWith = %+v, want the newest three, oldest first", got)
+	}
+	before, err := s.ExchangesBefore(ctx, "thread_reply", dec)
+	must(err)
+	if len(before) != 2 || before[0].UserSaid != "一" {
+		t.Fatalf("ExchangesBefore = %+v, want November's two", before)
+	}
+
+	must(s.PutMonthNote(ctx, "thread_reply", "u1", "2026-11", "十一月のメモ", nov, dec, dec))
+	if err := s.PutMonthNote(ctx, "thread_reply", "u1", "2026-11", "again", nov, dec, dec); err == nil {
+		t.Fatal("a month must be summarized once")
+	}
+	got, err = s.ExchangesWith(ctx, "thread_reply", "u1", 10)
+	must(err)
+	if len(got) != 2 || got[0].UserSaid != "三" {
+		t.Fatalf("after the month note, ExchangesWith = %+v, want only December's", got)
+	}
+	// The bot's own replies stay in the log for caps.
+	if n, err := s.CountRepliesTo(ctx, "thread_reply", "u1", nov); err != nil || n != 4 {
+		t.Fatalf("CountRepliesTo after summarizing = %d, %v; want 4", n, err)
+	}
+
+	must(s.PutMonthNote(ctx, "thread_reply", "u1", "2026-10", "十月のメモ", nov, nov, dec))
+	must(s.PutMonthNote(ctx, "thread_reply", "u2", "2026-11", "別の人", nov, nov, dec))
+	users, err := s.UsersWithMonthNotes(ctx, 2)
+	must(err)
+	if len(users) != 1 || users[0] != "u1" {
+		t.Fatalf("UsersWithMonthNotes(2) = %v", users)
+	}
+	must(s.CondenseNotes(ctx, "u1", "まとめ", dec))
+	must(s.PutMonthNote(ctx, "thread_reply", "u1", "2026-12", "十二月のメモ", dec, dec, dec))
+	notes, err := s.UserNotes(ctx, "u1")
+	must(err)
+	if len(notes) != 2 || notes[0] != (UserNote{YearNote, "まとめ"}) || notes[1].Period != "2026-12" {
+		t.Fatalf("UserNotes = %+v, want the year note then December", notes)
+	}
+	if users, _ := s.UsersWithMonthNotes(ctx, 2); len(users) != 0 {
+		t.Fatalf("the year note must not count as a month: %v", users)
+	}
+}
