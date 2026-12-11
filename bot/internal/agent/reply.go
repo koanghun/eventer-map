@@ -170,6 +170,11 @@ func (a *Agent) respond(ctx context.Context, now time.Time) error {
 			if err != nil {
 				return err
 			}
+			chimes, err := a.store.CountChimesSince(ctx, now.Add(-capWindow), false)
+			if err != nil {
+				return err
+			}
+			total -= chimes // chime-ins have their own cap
 			if total >= a.cfg.MaxRepliesPerDay {
 				a.cfg.Logf("reply cap reached (%d/%d), leaving the rest for later", total, a.cfg.MaxRepliesPerDay)
 				return nil

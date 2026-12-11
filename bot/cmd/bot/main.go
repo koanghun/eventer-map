@@ -34,7 +34,7 @@ func main() {
 	post := flag.Bool("post", false, "publish posts (default: dry run)")
 	once := flag.Bool("once", false, "run one cycle and exit")
 	interval := flag.Duration("interval", 30*time.Minute, "time between cycles")
-	maxPerDay := flag.Int("max-per-day", 3, "max real posts per rolling 24h")
+	maxPerDay := flag.Int("max-per-day", 10, "max real posts per rolling 24h (the server allows 10)")
 	maxRepliesPerDay := flag.Int("max-replies-per-day", 20, "max real replies to users per rolling 24h; 0 turns replies off, above 30 (the server cap) is lowered to 30")
 	lookAhead := flag.Duration("look-ahead", 30*24*time.Hour, "how far ahead to look for events")
 	sourcesPath := flag.String("sources", os.Getenv("BOT_SOURCES"), "JSON list of pages to propose events from (env BOT_SOURCES); empty disables proposals. List each page by its final URL: redirects to another scheme or host are refused")

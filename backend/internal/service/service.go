@@ -75,7 +75,7 @@ type userLookup interface {
 const RoleBot = "BOT"
 
 // BotThreadDailyLimit caps bot thread posts per rolling 24h as a server-side backstop.
-const BotThreadDailyLimit = 5
+const BotThreadDailyLimit = 10
 
 var (
 	ErrBotNotAllowed  = errors.New("bot accounts cannot perform this action")
