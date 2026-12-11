@@ -72,6 +72,7 @@ type Agent struct {
 	me          string // the bot's display name, fetched once for reply triage
 
 	judged           int       // LLM verdicts this tick
+	chimeScan        int       // where the next chime-in scan starts among the cared-about events
 	reportsHeldUntil time.Time // after the server refused a report with 429
 
 	checked map[string]string // source URL -> day it was last read
@@ -122,6 +123,13 @@ func (a *Agent) Tick(ctx context.Context) error {
 	}
 	if now.Before(a.pausedUntil) {
 		return nil // a reply was refused with 403
+	}
+	// Chiming in is independent of the thread post below; its failures are logged, not fatal.
+	if err := a.chimeIn(ctx, now); err != nil {
+		a.cfg.Logf("chime-in failed: %v", err)
+	}
+	if now.Before(a.pausedUntil) {
+		return nil
 	}
 	if a.cfg.Post {
 		n, err := a.store.CountSince(ctx, kindThreadPost, now.Add(-capWindow))

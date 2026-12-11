@@ -79,11 +79,12 @@ CREATE TABLE IF NOT EXISTS reflections (
 var addedColumns = []struct{ name, def string }{
 	{"event_title", "TEXT NOT NULL DEFAULT ''"},
 	{"artist", "TEXT NOT NULL DEFAULT ''"},
-	{"recommends", "INTEGER"},                   // NULL until checked on the server
-	{"target_user", "TEXT NOT NULL DEFAULT ''"}, // user a reply answers
-	{"user_said", "TEXT NOT NULL DEFAULT ''"},   // for replies: the post answered, kept as that user's words
-	{"category", "TEXT NOT NULL DEFAULT ''"},    // the event's category, for taste
-	{"repliers", "INTEGER"},                     // distinct users who replied to a post; NULL until checked
+	{"recommends", "INTEGER"},                     // NULL until checked on the server
+	{"target_user", "TEXT NOT NULL DEFAULT ''"},   // user a reply answers
+	{"user_said", "TEXT NOT NULL DEFAULT ''"},     // for replies: the post answered, kept as that user's words
+	{"category", "TEXT NOT NULL DEFAULT ''"},      // the event's category, for taste
+	{"repliers", "INTEGER"},                       // distinct users who replied to a post; NULL until checked
+	{"chimed_thread", "TEXT NOT NULL DEFAULT ''"}, // for replies the bot chimed in with unasked: the thread
 }
 
 type Store struct{ db *sql.DB }
@@ -143,6 +144,7 @@ type Action struct {
 	Category   string // the event's category
 	TargetUser string // for replies: the user answered
 	UserSaid   string // for replies: what the user wrote, remembered only as their words
+	Chimed     string // for replies nobody asked for: the thread the bot chimed in on
 	ThreadID   string
 	Content    string
 	DryRun     bool
@@ -155,8 +157,8 @@ func (s *Store) Record(ctx context.Context, a Action) error {
 		threadID = a.ThreadID
 	}
 	_, err := s.db.ExecContext(ctx,
-		`INSERT INTO actions (kind, event_id, event_title, artist, category, target_user, user_said, thread_id, content, dry_run, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		a.Kind, a.EventID, a.EventTitle, a.Artist, a.Category, a.TargetUser, a.UserSaid, threadID, a.Content, a.DryRun, a.At.UTC().Format(time.RFC3339))
+		`INSERT INTO actions (kind, event_id, event_title, artist, category, target_user, user_said, chimed_thread, thread_id, content, dry_run, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		a.Kind, a.EventID, a.EventTitle, a.Artist, a.Category, a.TargetUser, a.UserSaid, a.Chimed, threadID, a.Content, a.DryRun, a.At.UTC().Format(time.RFC3339))
 	return err
 }
 
@@ -639,5 +641,23 @@ func (s *Store) CountReportsSince(ctx context.Context, t time.Time) (int, error)
 	err := s.db.QueryRowContext(ctx,
 		`SELECT COUNT(*) FROM screenings WHERE outcome LIKE 'reported%' AND dry_run = 0 AND created_at >= ?`,
 		t.UTC().Format(time.RFC3339)).Scan(&n)
+	return n, err
+}
+
+// Chimed reports whether the bot already chimed in on a thread. A dry-run chime only counts in
+// dry-run mode, so switching to --post still chimes in where a dry run only drafted.
+func (s *Store) Chimed(ctx context.Context, threadID string, dryRun bool) (bool, error) {
+	var n int
+	err := s.db.QueryRowContext(ctx,
+		`SELECT COUNT(*) FROM actions WHERE chimed_thread = ? AND (dry_run = 0 OR ?)`, threadID, dryRun).Scan(&n)
+	return n > 0, err
+}
+
+// CountChimesSince counts chime-ins since t; dry runs count only in dry-run mode.
+func (s *Store) CountChimesSince(ctx context.Context, t time.Time, dryRun bool) (int, error) {
+	var n int
+	err := s.db.QueryRowContext(ctx,
+		`SELECT COUNT(*) FROM actions WHERE chimed_thread <> '' AND (dry_run = 0 OR ?) AND created_at >= ?`,
+		dryRun, t.UTC().Format(time.RFC3339)).Scan(&n)
 	return n, err
 }
