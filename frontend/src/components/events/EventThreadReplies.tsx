@@ -2,7 +2,7 @@ import { useState, type FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useInfiniteQuery, useQueryClient, type InfiniteData, type QueryKey } from '@tanstack/react-query';
 import { formatDistanceToNow, isValid, parseISO, type Locale } from 'date-fns';
-import { CornerDownRight, Loader2, Trash2 } from 'lucide-react';
+import { CornerDownRight, Flag, Loader2, Trash2 } from 'lucide-react';
 import { toast } from '../../store/useToastStore';
 import { cn } from '../../lib/utils';
 import { Button } from '../ui/button';
@@ -20,6 +20,7 @@ import type {
     EventThreadReplyListResponse,
 } from '../../api/generated/model';
 import LevelBadge from '../common/LevelBadge';
+import ReportDialog, { type ReportTarget } from './ReportDialog';
 
 // 백엔드(service.MaxThreadContentLength) 및 OpenAPI maxLength 와 동일
 const MAX_CONTENT_LENGTH = 1000;
@@ -39,6 +40,7 @@ export default function EventThreadReplies({ thread, isAuthenticated, threadsQue
     const { t } = useTranslation();
     const queryClient = useQueryClient();
     const [content, setContent] = useState('');
+    const [reportTarget, setReportTarget] = useState<ReportTarget | null>(null);
     const repliesQueryKey = getListEventThreadRepliesQueryKey(thread.id, { limit: PAGE_SIZE });
 
     const repliesQuery = useInfiniteQuery({
@@ -147,6 +149,7 @@ export default function EventThreadReplies({ thread, isAuthenticated, threadsQue
                                     canMention={isAuthenticated}
                                     isDeleting={deleteMutation.isPending && deleteMutation.variables?.replyId === reply.id}
                                     onMention={handleMention}
+                                    onReport={() => setReportTarget({ kind: 'reply', id: reply.id })}
                                     onDelete={() => deleteMutation.mutate({ replyId: reply.id })}
                                 />
                             ))}
@@ -198,6 +201,7 @@ export default function EventThreadReplies({ thread, isAuthenticated, threadsQue
                     {t('eventDetail.thread.reply.loginToWrite', 'Log in to reply.')}
                 </p>
             )}
+            <ReportDialog target={reportTarget} onClose={() => setReportTarget(null)} />
         </div>
     );
 }
@@ -208,10 +212,11 @@ interface ReplyItemProps {
     canMention: boolean;
     isDeleting: boolean;
     onMention: (name: string) => void;
+    onReport: () => void;
     onDelete: () => void;
 }
 
-function ReplyItem({ reply, dateLocale, canMention, isDeleting, onMention, onDelete }: ReplyItemProps) {
+function ReplyItem({ reply, dateLocale, canMention, isDeleting, onMention, onReport, onDelete }: ReplyItemProps) {
     const { t } = useTranslation();
     const [confirmingDelete, setConfirmingDelete] = useState(false);
     const createdAt = parseISO(reply.createdAt);
@@ -241,6 +246,17 @@ function ReplyItem({ reply, dateLocale, canMention, isDeleting, onMention, onDel
                         className="text-muted-foreground hover:text-primary transition-colors"
                     >
                         {t('eventDetail.thread.reply.mention', 'Reply to this')}
+                    </button>
+                )}
+                {canMention && !reply.isMine && (
+                    <button
+                        type="button"
+                        onClick={onReport}
+                        className="inline-flex items-center gap-1 text-muted-foreground hover:text-destructive transition-colors"
+                        aria-label={t('eventDetail.thread.report.reply', 'Report reply')}
+                    >
+                        <Flag className="w-3 h-3" />
+                        {t('eventDetail.thread.report.button', 'Report')}
                     </button>
                 )}
                 {reply.isMine &&

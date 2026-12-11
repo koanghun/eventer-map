@@ -192,7 +192,9 @@
             "EVENT_ALREADY_ENDED": "You can't snap UO for an event that has already ended.",
             "EVENT_NOT_APPROVED": "UO can only be snapped for approved events.",
             "BOT_NOT_ALLOWED": "Bot accounts cannot register data, request modifications, vote, mark attendance, rate, recommend, or use UO.",
-            "BOT_RATE_LIMITED": "The bot account has reached its posting limit."
+            "BOT_RATE_LIMITED": "The bot account has reached its posting limit.",
+            "CANNOT_REPORT_OWN_POST": "You cannot report your own post.",
+            "ALREADY_REPORTED": "You have already reported this post."
         },
         "accessDenied": "Access denied.",
         "serverError": "A server error occurred. Please try again later.",
@@ -280,6 +282,25 @@
                 "deleteFailed": "Failed to delete reply.",
                 "delete": "Delete reply",
                 "mention": "Reply to this"
+            },
+            "report": {
+                "button": "Report",
+                "thread": "Report thread",
+                "reply": "Report reply",
+                "title": "Report this post",
+                "description": "An admin will review it. The post stays visible until then.",
+                "reason": "Reason",
+                "notePlaceholder": "Details (optional)",
+                "submit": "Report",
+                "done": "Report sent. An admin will review it.",
+                "failed": "Failed to send the report.",
+                "reasons": {
+                    "SPAM": "Spam or advertising",
+                    "HARASSMENT": "Abuse or harassment",
+                    "PERSONAL_INFO": "Exposes personal information",
+                    "INAPPROPRIATE": "Inappropriate content",
+                    "OTHER": "Other"
+                }
             }
         },
         "action": {
@@ -828,10 +849,33 @@
             "top": "top:"
         }
     },
+    "reports": {
+        "title": "Reports",
+        "description": "Delete the post or dismiss the report. Deleting a post settles every open report on it.",
+        "status": {
+            "OPEN": "Open",
+            "RESOLVED": "Resolved",
+            "DISMISSED": "Dismissed"
+        },
+        "loadFailed": "Failed to load reports.",
+        "empty": "No reports.",
+        "target": {
+            "THREAD": "Thread",
+            "REPLY": "Reply"
+        },
+        "reportedBy": "Reported by",
+        "postGone": "Post already deleted",
+        "note": "Note",
+        "openEvent": "Open event",
+        "deletePost": "Delete post",
+        "dismiss": "Dismiss",
+        "actionFailed": "Failed to process the report."
+    },
     "threadNotifications": {
         "title": "Replies & mentions",
         "reply": "{{name}} replied to your thread",
         "mention": "{{name}} mentioned you",
-        "empty": "No replies or mentions yet."
+        "empty": "No replies or mentions yet.",
+        "report": "{{name}} reported a post"
     }
 }

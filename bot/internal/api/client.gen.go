@@ -150,6 +150,72 @@ func (e ArtistSummaryStatus) Valid() bool {
 	}
 }
 
+// Defines values for ContentReportTargetKind.
+const (
+	REPLY  ContentReportTargetKind = "REPLY"
+	THREAD ContentReportTargetKind = "THREAD"
+)
+
+// Valid indicates whether the value is a known member of the ContentReportTargetKind enum.
+func (e ContentReportTargetKind) Valid() bool {
+	switch e {
+	case REPLY:
+		return true
+	case THREAD:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ContentReportReason.
+const (
+	ReportReasonHarassment    ContentReportReason = "HARASSMENT"
+	ReportReasonInappropriate ContentReportReason = "INAPPROPRIATE"
+	ReportReasonOther         ContentReportReason = "OTHER"
+	ReportReasonPersonalInfo  ContentReportReason = "PERSONAL_INFO"
+	ReportReasonSpam          ContentReportReason = "SPAM"
+)
+
+// Valid indicates whether the value is a known member of the ContentReportReason enum.
+func (e ContentReportReason) Valid() bool {
+	switch e {
+	case ReportReasonHarassment:
+		return true
+	case ReportReasonInappropriate:
+		return true
+	case ReportReasonOther:
+		return true
+	case ReportReasonPersonalInfo:
+		return true
+	case ReportReasonSpam:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ContentReportStatus.
+const (
+	DISMISSED ContentReportStatus = "DISMISSED"
+	OPEN      ContentReportStatus = "OPEN"
+	RESOLVED  ContentReportStatus = "RESOLVED"
+)
+
+// Valid indicates whether the value is a known member of the ContentReportStatus enum.
+func (e ContentReportStatus) Valid() bool {
+	switch e {
+	case DISMISSED:
+		return true
+	case OPEN:
+		return true
+	case RESOLVED:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for CreditVoteInputScore.
 const (
 	CreditVoteInputScoreMinus1 CreditVoteInputScore = -1
@@ -522,6 +588,7 @@ func (e UserEventActionStatus) Valid() bool {
 // Defines values for UserNotificationKind.
 const (
 	MENTION     UserNotificationKind = "MENTION"
+	REPORT      UserNotificationKind = "REPORT"
 	THREADREPLY UserNotificationKind = "THREAD_REPLY"
 )
 
@@ -529,6 +596,8 @@ const (
 func (e UserNotificationKind) Valid() bool {
 	switch e {
 	case MENTION:
+		return true
+	case REPORT:
 		return true
 	case THREADREPLY:
 		return true
@@ -861,6 +930,63 @@ type ArtistSummaryMyCreditScore int
 
 // ArtistSummaryStatus defines model for ArtistSummary.Status.
 type ArtistSummaryStatus string
+
+// ContentReport defines model for ContentReport.
+type ContentReport struct {
+	CreatedAt  time.Time           `json:"createdAt"`
+	EventId    *openapi_types.UUID `json:"eventId,omitempty"`
+	EventTitle *string             `json:"eventTitle,omitempty"`
+	Id         openapi_types.UUID  `json:"id"`
+	Note       string              `json:"note"`
+
+	// Reason SPAM: 스팸·광고, HARASSMENT: 욕설·괴롭힘, PERSONAL_INFO: 개인정보 노출, INAPPROPRIATE: 부적절한 내용, OTHER: 기타
+	Reason ContentReportReason `json:"reason"`
+
+	// ReplyId 신고된 답글 (스레드 신고이거나 지워지면 null)
+	ReplyId *openapi_types.UUID `json:"replyId,omitempty"`
+
+	// Reporter 신고한 유저 (탈퇴 시 null)
+	Reporter   *EventThreadAuthor `json:"reporter,omitempty"`
+	ResolvedAt *time.Time         `json:"resolvedAt,omitempty"`
+
+	// Status OPEN: 미처리, RESOLVED: 글 삭제로 처리됨, DISMISSED: 기각
+	Status ContentReportStatus `json:"status"`
+
+	// TargetAuthor 신고된 글의 작성자 (탈퇴 시 null)
+	TargetAuthor *EventThreadAuthor `json:"targetAuthor,omitempty"`
+
+	// TargetContent 신고 당시 글 본문 사본
+	TargetContent string                  `json:"targetContent"`
+	TargetKind    ContentReportTargetKind `json:"targetKind"`
+
+	// ThreadId 신고된 스레드, 또는 신고된 답글의 부모 스레드 (지워지면 null)
+	ThreadId *openapi_types.UUID `json:"threadId,omitempty"`
+}
+
+// ContentReportTargetKind defines model for ContentReport.TargetKind.
+type ContentReportTargetKind string
+
+// ContentReportInput defines model for ContentReportInput.
+type ContentReportInput struct {
+	// Note 신고 메모 (선택)
+	Note *string `json:"note,omitempty"`
+
+	// Reason SPAM: 스팸·광고, HARASSMENT: 욕설·괴롭힘, PERSONAL_INFO: 개인정보 노출, INAPPROPRIATE: 부적절한 내용, OTHER: 기타
+	Reason ContentReportReason `json:"reason"`
+}
+
+// ContentReportListResponse defines model for ContentReportListResponse.
+type ContentReportListResponse struct {
+	// NextCursor 다음 페이지 커서 (마지막 페이지면 null)
+	NextCursor *string         `json:"nextCursor,omitempty"`
+	Reports    []ContentReport `json:"reports"`
+}
+
+// ContentReportReason SPAM: 스팸·광고, HARASSMENT: 욕설·괴롭힘, PERSONAL_INFO: 개인정보 노출, INAPPROPRIATE: 부적절한 내용, OTHER: 기타
+type ContentReportReason string
+
+// ContentReportStatus OPEN: 미처리, RESOLVED: 글 삭제로 처리됨, DISMISSED: 기각
+type ContentReportStatus string
 
 // CreateModificationRequestInput defines model for CreateModificationRequestInput.
 type CreateModificationRequestInput struct {
@@ -1436,7 +1562,7 @@ type UserNotification struct {
 	Id         openapi_types.UUID `json:"id"`
 	IsRead     bool               `json:"isRead"`
 
-	// Kind THREAD_REPLY: 내 스레드에 답글, MENTION: 스레드 또는 답글에서 나를 멘션
+	// Kind THREAD_REPLY: 내 스레드에 답글, MENTION: 스레드 또는 답글에서 나를 멘션, REPORT: (관리자) 스레드 또는 답글이 신고됨
 	Kind UserNotificationKind `json:"kind"`
 
 	// ReplyId 답글에서 생긴 알림이면 답글 ID, 스레드 본문 멘션이면 null
@@ -1444,7 +1570,7 @@ type UserNotification struct {
 	ThreadId openapi_types.UUID  `json:"threadId"`
 }
 
-// UserNotificationKind THREAD_REPLY: 내 스레드에 답글, MENTION: 스레드 또는 답글에서 나를 멘션
+// UserNotificationKind THREAD_REPLY: 내 스레드에 답글, MENTION: 스레드 또는 답글에서 나를 멘션, REPORT: (관리자) 스레드 또는 답글이 신고됨
 type UserNotificationKind string
 
 // UserNotificationListResponse defines model for UserNotificationListResponse.
@@ -1698,6 +1824,15 @@ type PostAuthRefreshParams struct {
 	RefreshToken string `form:"refreshToken" json:"refreshToken"`
 }
 
+// ListContentReportsParams defines parameters for ListContentReports.
+type ListContentReportsParams struct {
+	Status *ContentReportStatus `form:"status,omitempty" json:"status,omitempty"`
+
+	// Cursor 이전 응답의 nextCursor 값 (불투명 문자열)
+	Cursor *string `form:"cursor,omitempty" json:"cursor,omitempty"`
+	Limit  *int    `form:"limit,omitempty" json:"limit,omitempty"`
+}
+
 // ListEventThreadRepliesParams defines parameters for ListEventThreadReplies.
 type ListEventThreadRepliesParams struct {
 	// Cursor 이전 응답의 nextCursor 값 (불투명 문자열)
@@ -1890,8 +2025,14 @@ type PostAuthSignupVerifyJSONRequestBody = VerifyEmailRequest
 // PostAuthXLoginJSONRequestBody defines body for PostAuthXLogin for application/json ContentType.
 type PostAuthXLoginJSONRequestBody = XOAuthCallbackRequest
 
+// ReportEventThreadReplyJSONRequestBody defines body for ReportEventThreadReply for application/json ContentType.
+type ReportEventThreadReplyJSONRequestBody = ContentReportInput
+
 // CreateEventThreadReplyJSONRequestBody defines body for CreateEventThreadReply for application/json ContentType.
 type CreateEventThreadReplyJSONRequestBody = EventThreadInput
+
+// ReportEventThreadJSONRequestBody defines body for ReportEventThread for application/json ContentType.
+type ReportEventThreadJSONRequestBody = ContentReportInput
 
 // PostEventsMultipartRequestBody defines body for PostEvents for multipart/form-data ContentType.
 type PostEventsMultipartRequestBody = EventInput
@@ -2251,10 +2392,42 @@ type ClientInterface interface {
 	// Corresponds with POST /auth/x/login (the `PostAuthXLogin` operationId).
 	PostAuthXLogin(ctx context.Context, body PostAuthXLoginJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// ListContentReports 신고 목록 조회 (관리자 전용)
+	//
+	// 상태별 최신순, 커서 기반입니다. 신고된 글이 지워져도 신고 당시 본문 사본이 남습니다.
+	//
+	// Corresponds with GET /content-reports (the `ListContentReports` operationId).
+	ListContentReports(ctx context.Context, params *ListContentReportsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// DismissContentReport 신고 기각 (관리자 전용)
+	//
+	// 글을 지우려면 기존 스레드·답글 삭제 API를 씁니다. 글이 지워지면 걸린 미처리 신고는 `RESOLVED`가 됩니다.
+	//
+	// Corresponds with POST /content-reports/{reportId}/dismiss (the `DismissContentReport` operationId).
+	DismissContentReport(ctx context.Context, reportId openapi_types.UUID, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// DeleteEventThreadReply 답글 삭제 (작성자 또는 관리자)
 	//
 	// Corresponds with DELETE /event-thread-replies/{replyId} (the `DeleteEventThreadReply` operationId).
 	DeleteEventThreadReply(ctx context.Context, replyId openapi_types.UUID, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ReportEventThreadReplyWithBody 답글 신고
+	//
+	// 스레드 신고와 같은 규칙입니다.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /event-thread-replies/{replyId}/reports (the `ReportEventThreadReply` operationId).
+	ReportEventThreadReplyWithBody(ctx context.Context, replyId openapi_types.UUID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ReportEventThreadReply 답글 신고
+	//
+	// 스레드 신고와 같은 규칙입니다.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /event-thread-replies/{replyId}/reports (the `ReportEventThreadReply` operationId).
+	ReportEventThreadReply(ctx context.Context, replyId openapi_types.UUID, body ReportEventThreadReplyJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// DeleteEventThread 스레드 삭제 (작성자 또는 관리자)
 	//
@@ -2298,6 +2471,28 @@ type ClientInterface interface {
 	//
 	// Corresponds with POST /event-threads/{threadId}/replies (the `CreateEventThreadReply` operationId).
 	CreateEventThreadReply(ctx context.Context, threadId openapi_types.UUID, body CreateEventThreadReplyJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ReportEventThreadWithBody 스레드 신고
+	//
+	// 같은 유저는 같은 글을 한 번만 신고할 수 있고, 자기 글은 신고할 수 없습니다.
+	// 신고되면 관리자에게 `REPORT` 알림이 갑니다. 신고된 글은 관리자가 처리할 때까지 그대로 보입니다.
+	// 봇 계정은 24시간 신고 상한이 있습니다.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /event-threads/{threadId}/reports (the `ReportEventThread` operationId).
+	ReportEventThreadWithBody(ctx context.Context, threadId openapi_types.UUID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ReportEventThread 스레드 신고
+	//
+	// 같은 유저는 같은 글을 한 번만 신고할 수 있고, 자기 글은 신고할 수 없습니다.
+	// 신고되면 관리자에게 `REPORT` 알림이 갑니다. 신고된 글은 관리자가 처리할 때까지 그대로 보입니다.
+	// 봇 계정은 24시간 신고 상한이 있습니다.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /event-threads/{threadId}/reports (the `ReportEventThread` operationId).
+	ReportEventThread(ctx context.Context, threadId openapi_types.UUID, body ReportEventThreadJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// GetEvents 이벤트 목록 조회 (지도 좌표 범위 및 참가자 순 정렬 지원)
 	//
@@ -3360,11 +3555,83 @@ func (c *Client) PostAuthXLogin(ctx context.Context, body PostAuthXLoginJSONRequ
 	return c.Client.Do(req)
 }
 
+// ListContentReports 신고 목록 조회 (관리자 전용)
+//
+// 상태별 최신순, 커서 기반입니다. 신고된 글이 지워져도 신고 당시 본문 사본이 남습니다.
+//
+// Corresponds with GET /content-reports (the `ListContentReports` operationId).
+func (c *Client) ListContentReports(ctx context.Context, params *ListContentReportsParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListContentReportsRequest(c.Server, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// DismissContentReport 신고 기각 (관리자 전용)
+//
+// 글을 지우려면 기존 스레드·답글 삭제 API를 씁니다. 글이 지워지면 걸린 미처리 신고는 `RESOLVED`가 됩니다.
+//
+// Corresponds with POST /content-reports/{reportId}/dismiss (the `DismissContentReport` operationId).
+func (c *Client) DismissContentReport(ctx context.Context, reportId openapi_types.UUID, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewDismissContentReportRequest(c.Server, reportId)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
 // DeleteEventThreadReply 답글 삭제 (작성자 또는 관리자)
 //
 // Corresponds with DELETE /event-thread-replies/{replyId} (the `DeleteEventThreadReply` operationId).
 func (c *Client) DeleteEventThreadReply(ctx context.Context, replyId openapi_types.UUID, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewDeleteEventThreadReplyRequest(c.Server, replyId)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ReportEventThreadReplyWithBody 답글 신고
+//
+// 스레드 신고와 같은 규칙입니다.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /event-thread-replies/{replyId}/reports (the `ReportEventThreadReply` operationId).
+func (c *Client) ReportEventThreadReplyWithBody(ctx context.Context, replyId openapi_types.UUID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewReportEventThreadReplyRequestWithBody(c.Server, replyId, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ReportEventThreadReply 답글 신고
+//
+// 스레드 신고와 같은 규칙입니다.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /event-thread-replies/{replyId}/reports (the `ReportEventThreadReply` operationId).
+func (c *Client) ReportEventThreadReply(ctx context.Context, replyId openapi_types.UUID, body ReportEventThreadReplyJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewReportEventThreadReplyRequest(c.Server, replyId, body)
 	if err != nil {
 		return nil, err
 	}
@@ -3468,6 +3735,48 @@ func (c *Client) CreateEventThreadReplyWithBody(ctx context.Context, threadId op
 // Corresponds with POST /event-threads/{threadId}/replies (the `CreateEventThreadReply` operationId).
 func (c *Client) CreateEventThreadReply(ctx context.Context, threadId openapi_types.UUID, body CreateEventThreadReplyJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewCreateEventThreadReplyRequest(c.Server, threadId, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ReportEventThreadWithBody 스레드 신고
+//
+// 같은 유저는 같은 글을 한 번만 신고할 수 있고, 자기 글은 신고할 수 없습니다.
+// 신고되면 관리자에게 `REPORT` 알림이 갑니다. 신고된 글은 관리자가 처리할 때까지 그대로 보입니다.
+// 봇 계정은 24시간 신고 상한이 있습니다.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /event-threads/{threadId}/reports (the `ReportEventThread` operationId).
+func (c *Client) ReportEventThreadWithBody(ctx context.Context, threadId openapi_types.UUID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewReportEventThreadRequestWithBody(c.Server, threadId, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ReportEventThread 스레드 신고
+//
+// 같은 유저는 같은 글을 한 번만 신고할 수 있고, 자기 글은 신고할 수 없습니다.
+// 신고되면 관리자에게 `REPORT` 알림이 갑니다. 신고된 글은 관리자가 처리할 때까지 그대로 보입니다.
+// 봇 계정은 24시간 신고 상한이 있습니다.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /event-threads/{threadId}/reports (the `ReportEventThread` operationId).
+func (c *Client) ReportEventThread(ctx context.Context, threadId openapi_types.UUID, body ReportEventThreadJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewReportEventThreadRequest(c.Server, threadId, body)
 	if err != nil {
 		return nil, err
 	}
@@ -5620,6 +5929,118 @@ func NewPostAuthXLoginRequestWithBody(server string, contentType string, body io
 	return req, nil
 }
 
+// NewListContentReportsRequest constructs an http.Request for the ListContentReports method
+func NewListContentReportsRequest(server string, params *ListContentReportsParams) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/content-reports")
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.Status != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "status", *params.Status, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Cursor != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "cursor", *params.Cursor, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Limit != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "limit", *params.Limit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewDismissContentReportRequest constructs an http.Request for the DismissContentReport method
+func NewDismissContentReportRequest(server string, reportId openapi_types.UUID) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "reportId", reportId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/content-reports/%s/dismiss", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
 // NewDeleteEventThreadReplyRequest constructs an http.Request for the DeleteEventThreadReply method
 func NewDeleteEventThreadReplyRequest(server string, replyId openapi_types.UUID) (*http.Request, error) {
 	var err error
@@ -5650,6 +6071,53 @@ func NewDeleteEventThreadReplyRequest(server string, replyId openapi_types.UUID)
 	if err != nil {
 		return nil, err
 	}
+
+	return req, nil
+}
+
+// NewReportEventThreadReplyRequest calls the generic ReportEventThreadReply builder with application/json body
+func NewReportEventThreadReplyRequest(server string, replyId openapi_types.UUID, body ReportEventThreadReplyJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewReportEventThreadReplyRequestWithBody(server, replyId, "application/json", bodyReader)
+}
+
+// NewReportEventThreadReplyRequestWithBody constructs an http.Request for the ReportEventThreadReply method, with any body, and a specified content type
+func NewReportEventThreadReplyRequestWithBody(server string, replyId openapi_types.UUID, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "replyId", replyId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/event-thread-replies/%s/reports", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
 
 	return req, nil
 }
@@ -5857,6 +6325,53 @@ func NewCreateEventThreadReplyRequestWithBody(server string, threadId openapi_ty
 	}
 
 	operationPath := fmt.Sprintf("/event-threads/%s/replies", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewReportEventThreadRequest calls the generic ReportEventThread builder with application/json body
+func NewReportEventThreadRequest(server string, threadId openapi_types.UUID, body ReportEventThreadJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewReportEventThreadRequestWithBody(server, threadId, "application/json", bodyReader)
+}
+
+// NewReportEventThreadRequestWithBody constructs an http.Request for the ReportEventThread method, with any body, and a specified content type
+func NewReportEventThreadRequestWithBody(server string, threadId openapi_types.UUID, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "threadId", threadId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/event-threads/%s/reports", pathParam0)
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -8755,12 +9270,48 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with POST /auth/x/login (the `PostAuthXLogin` operationId).
 	PostAuthXLoginWithResponse(ctx context.Context, body PostAuthXLoginJSONRequestBody, reqEditors ...RequestEditorFn) (*PostAuthXLoginResponse, error)
 
+	// ListContentReportsWithResponse 신고 목록 조회 (관리자 전용)
+	//
+	// 상태별 최신순, 커서 기반입니다. 신고된 글이 지워져도 신고 당시 본문 사본이 남습니다.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /content-reports (the `ListContentReports` operationId).
+	ListContentReportsWithResponse(ctx context.Context, params *ListContentReportsParams, reqEditors ...RequestEditorFn) (*ListContentReportsResponse, error)
+
+	// DismissContentReportWithResponse 신고 기각 (관리자 전용)
+	//
+	// 글을 지우려면 기존 스레드·답글 삭제 API를 씁니다. 글이 지워지면 걸린 미처리 신고는 `RESOLVED`가 됩니다.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /content-reports/{reportId}/dismiss (the `DismissContentReport` operationId).
+	DismissContentReportWithResponse(ctx context.Context, reportId openapi_types.UUID, reqEditors ...RequestEditorFn) (*DismissContentReportResponse, error)
+
 	// DeleteEventThreadReplyWithResponse 답글 삭제 (작성자 또는 관리자)
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with DELETE /event-thread-replies/{replyId} (the `DeleteEventThreadReply` operationId).
 	DeleteEventThreadReplyWithResponse(ctx context.Context, replyId openapi_types.UUID, reqEditors ...RequestEditorFn) (*DeleteEventThreadReplyResponse, error)
+
+	// ReportEventThreadReplyWithBodyWithResponse 답글 신고
+	//
+	// 스레드 신고와 같은 규칙입니다.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /event-thread-replies/{replyId}/reports (the `ReportEventThreadReply` operationId).
+	ReportEventThreadReplyWithBodyWithResponse(ctx context.Context, replyId openapi_types.UUID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*ReportEventThreadReplyResponse, error)
+
+	// ReportEventThreadReplyWithResponse 답글 신고
+	//
+	// 스레드 신고와 같은 규칙입니다.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /event-thread-replies/{replyId}/reports (the `ReportEventThreadReply` operationId).
+	ReportEventThreadReplyWithResponse(ctx context.Context, replyId openapi_types.UUID, body ReportEventThreadReplyJSONRequestBody, reqEditors ...RequestEditorFn) (*ReportEventThreadReplyResponse, error)
 
 	// DeleteEventThreadWithResponse 스레드 삭제 (작성자 또는 관리자)
 	//
@@ -8812,6 +9363,28 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with POST /event-threads/{threadId}/replies (the `CreateEventThreadReply` operationId).
 	CreateEventThreadReplyWithResponse(ctx context.Context, threadId openapi_types.UUID, body CreateEventThreadReplyJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateEventThreadReplyResponse, error)
+
+	// ReportEventThreadWithBodyWithResponse 스레드 신고
+	//
+	// 같은 유저는 같은 글을 한 번만 신고할 수 있고, 자기 글은 신고할 수 없습니다.
+	// 신고되면 관리자에게 `REPORT` 알림이 갑니다. 신고된 글은 관리자가 처리할 때까지 그대로 보입니다.
+	// 봇 계정은 24시간 신고 상한이 있습니다.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /event-threads/{threadId}/reports (the `ReportEventThread` operationId).
+	ReportEventThreadWithBodyWithResponse(ctx context.Context, threadId openapi_types.UUID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*ReportEventThreadResponse, error)
+
+	// ReportEventThreadWithResponse 스레드 신고
+	//
+	// 같은 유저는 같은 글을 한 번만 신고할 수 있고, 자기 글은 신고할 수 없습니다.
+	// 신고되면 관리자에게 `REPORT` 알림이 갑니다. 신고된 글은 관리자가 처리할 때까지 그대로 보입니다.
+	// 봇 계정은 24시간 신고 상한이 있습니다.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /event-threads/{threadId}/reports (the `ReportEventThread` operationId).
+	ReportEventThreadWithResponse(ctx context.Context, threadId openapi_types.UUID, body ReportEventThreadJSONRequestBody, reqEditors ...RequestEditorFn) (*ReportEventThreadResponse, error)
 
 	// GetEventsWithResponse 이벤트 목록 조회 (지도 좌표 범위 및 참가자 순 정렬 지원)
 	//
@@ -10329,6 +10902,81 @@ func (r PostAuthXLoginResponse) ContentType() string {
 	return ""
 }
 
+type ListContentReportsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *ContentReportListResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ListContentReportsResponse) GetJSON200() *ContentReportListResponse {
+	return r.JSON200
+}
+
+// GetBody returns the raw response body bytes
+func (r ListContentReportsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ListContentReportsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListContentReportsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListContentReportsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type DismissContentReportResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+}
+
+// GetBody returns the raw response body bytes
+func (r DismissContentReportResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r DismissContentReportResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r DismissContentReportResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r DismissContentReportResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type DeleteEventThreadReplyResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -10357,6 +11005,40 @@ func (r DeleteEventThreadReplyResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r DeleteEventThreadReplyResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type ReportEventThreadReplyResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+}
+
+// GetBody returns the raw response body bytes
+func (r ReportEventThreadReplyResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ReportEventThreadReplyResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ReportEventThreadReplyResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ReportEventThreadReplyResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -10555,6 +11237,40 @@ func (r CreateEventThreadReplyResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r CreateEventThreadReplyResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type ReportEventThreadResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+}
+
+// GetBody returns the raw response body bytes
+func (r ReportEventThreadResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ReportEventThreadResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ReportEventThreadResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ReportEventThreadResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -13220,6 +13936,36 @@ func (c *ClientWithResponses) PostAuthXLoginWithResponse(ctx context.Context, bo
 	return ParsePostAuthXLoginResponse(rsp)
 }
 
+// ListContentReportsWithResponse 신고 목록 조회 (관리자 전용)
+//
+// 상태별 최신순, 커서 기반입니다. 신고된 글이 지워져도 신고 당시 본문 사본이 남습니다.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /content-reports (the `ListContentReports` operationId).
+func (c *ClientWithResponses) ListContentReportsWithResponse(ctx context.Context, params *ListContentReportsParams, reqEditors ...RequestEditorFn) (*ListContentReportsResponse, error) {
+	rsp, err := c.ListContentReports(ctx, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListContentReportsResponse(rsp)
+}
+
+// DismissContentReportWithResponse 신고 기각 (관리자 전용)
+//
+// 글을 지우려면 기존 스레드·답글 삭제 API를 씁니다. 글이 지워지면 걸린 미처리 신고는 `RESOLVED`가 됩니다.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /content-reports/{reportId}/dismiss (the `DismissContentReport` operationId).
+func (c *ClientWithResponses) DismissContentReportWithResponse(ctx context.Context, reportId openapi_types.UUID, reqEditors ...RequestEditorFn) (*DismissContentReportResponse, error) {
+	rsp, err := c.DismissContentReport(ctx, reportId, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseDismissContentReportResponse(rsp)
+}
+
 // DeleteEventThreadReplyWithResponse 답글 삭제 (작성자 또는 관리자)
 //
 // Returns a wrapper object for the known response body format(s).
@@ -13231,6 +13977,36 @@ func (c *ClientWithResponses) DeleteEventThreadReplyWithResponse(ctx context.Con
 		return nil, err
 	}
 	return ParseDeleteEventThreadReplyResponse(rsp)
+}
+
+// ReportEventThreadReplyWithBodyWithResponse 답글 신고
+//
+// 스레드 신고와 같은 규칙입니다.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /event-thread-replies/{replyId}/reports (the `ReportEventThreadReply` operationId).
+func (c *ClientWithResponses) ReportEventThreadReplyWithBodyWithResponse(ctx context.Context, replyId openapi_types.UUID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*ReportEventThreadReplyResponse, error) {
+	rsp, err := c.ReportEventThreadReplyWithBody(ctx, replyId, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseReportEventThreadReplyResponse(rsp)
+}
+
+// ReportEventThreadReplyWithResponse 답글 신고
+//
+// 스레드 신고와 같은 규칙입니다.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /event-thread-replies/{replyId}/reports (the `ReportEventThreadReply` operationId).
+func (c *ClientWithResponses) ReportEventThreadReplyWithResponse(ctx context.Context, replyId openapi_types.UUID, body ReportEventThreadReplyJSONRequestBody, reqEditors ...RequestEditorFn) (*ReportEventThreadReplyResponse, error) {
+	rsp, err := c.ReportEventThreadReply(ctx, replyId, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseReportEventThreadReplyResponse(rsp)
 }
 
 // DeleteEventThreadWithResponse 스레드 삭제 (작성자 또는 관리자)
@@ -13318,6 +14094,40 @@ func (c *ClientWithResponses) CreateEventThreadReplyWithResponse(ctx context.Con
 		return nil, err
 	}
 	return ParseCreateEventThreadReplyResponse(rsp)
+}
+
+// ReportEventThreadWithBodyWithResponse 스레드 신고
+//
+// 같은 유저는 같은 글을 한 번만 신고할 수 있고, 자기 글은 신고할 수 없습니다.
+// 신고되면 관리자에게 `REPORT` 알림이 갑니다. 신고된 글은 관리자가 처리할 때까지 그대로 보입니다.
+// 봇 계정은 24시간 신고 상한이 있습니다.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /event-threads/{threadId}/reports (the `ReportEventThread` operationId).
+func (c *ClientWithResponses) ReportEventThreadWithBodyWithResponse(ctx context.Context, threadId openapi_types.UUID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*ReportEventThreadResponse, error) {
+	rsp, err := c.ReportEventThreadWithBody(ctx, threadId, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseReportEventThreadResponse(rsp)
+}
+
+// ReportEventThreadWithResponse 스레드 신고
+//
+// 같은 유저는 같은 글을 한 번만 신고할 수 있고, 자기 글은 신고할 수 없습니다.
+// 신고되면 관리자에게 `REPORT` 알림이 갑니다. 신고된 글은 관리자가 처리할 때까지 그대로 보입니다.
+// 봇 계정은 24시간 신고 상한이 있습니다.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /event-threads/{threadId}/reports (the `ReportEventThread` operationId).
+func (c *ClientWithResponses) ReportEventThreadWithResponse(ctx context.Context, threadId openapi_types.UUID, body ReportEventThreadJSONRequestBody, reqEditors ...RequestEditorFn) (*ReportEventThreadResponse, error) {
+	rsp, err := c.ReportEventThread(ctx, threadId, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseReportEventThreadResponse(rsp)
 }
 
 // GetEventsWithResponse 이벤트 목록 조회 (지도 좌표 범위 및 참가자 순 정렬 지원)
@@ -15059,6 +15869,57 @@ func ParsePostAuthXLoginResponse(rsp *http.Response) (*PostAuthXLoginResponse, e
 	return response, nil
 }
 
+// ParseListContentReportsResponse parses an HTTP response from a ListContentReportsWithResponse call
+func ParseListContentReportsResponse(rsp *http.Response) (*ListContentReportsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListContentReportsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest ContentReportListResponse
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case rsp.StatusCode == 400:
+		break // No content-type
+
+	case rsp.StatusCode == 401:
+		break // No content-type
+
+	case rsp.StatusCode == 403:
+		break // No content-type
+
+	}
+
+	return response, nil
+}
+
+// ParseDismissContentReportResponse parses an HTTP response from a DismissContentReportWithResponse call
+func ParseDismissContentReportResponse(rsp *http.Response) (*DismissContentReportResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &DismissContentReportResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	return response, nil
+}
+
 // ParseDeleteEventThreadReplyResponse parses an HTTP response from a DeleteEventThreadReplyWithResponse call
 func ParseDeleteEventThreadReplyResponse(rsp *http.Response) (*DeleteEventThreadReplyResponse, error) {
 	bodyBytes, err := io.ReadAll(rsp.Body)
@@ -15068,6 +15929,22 @@ func ParseDeleteEventThreadReplyResponse(rsp *http.Response) (*DeleteEventThread
 	}
 
 	response := &DeleteEventThreadReplyResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	return response, nil
+}
+
+// ParseReportEventThreadReplyResponse parses an HTTP response from a ReportEventThreadReplyWithResponse call
+func ParseReportEventThreadReplyResponse(rsp *http.Response) (*ReportEventThreadReplyResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ReportEventThreadReplyResponse{
 		Body:         bodyBytes,
 		HTTPResponse: rsp,
 	}
@@ -15229,6 +16106,22 @@ func ParseCreateEventThreadReplyResponse(rsp *http.Response) (*CreateEventThread
 	case rsp.StatusCode == 429:
 		break // No content-type
 
+	}
+
+	return response, nil
+}
+
+// ParseReportEventThreadResponse parses an HTTP response from a ReportEventThreadWithResponse call
+func ParseReportEventThreadResponse(rsp *http.Response) (*ReportEventThreadResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ReportEventThreadResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
 	}
 
 	return response, nil

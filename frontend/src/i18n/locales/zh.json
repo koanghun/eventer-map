@@ -234,7 +234,9 @@
             "EVENT_ALREADY_ENDED": "已结束的活动无法掰亮 UO。",
             "EVENT_NOT_APPROVED": "只能为已批准的活动掰亮 UO。",
             "BOT_NOT_ALLOWED": "机器人账号不能登记数据、提交修改请求、投票、标记参加、评分、推荐或使用 UO。",
-            "BOT_RATE_LIMITED": "机器人账号已达到发布上限。"
+            "BOT_RATE_LIMITED": "机器人账号已达到发布上限。",
+            "CANNOT_REPORT_OWN_POST": "不能举报自己的帖子。",
+            "ALREADY_REPORTED": "你已经举报过这条帖子。"
         },
         "accessDenied": "没有访问权限。",
         "serverError": "发生服务器错误，请稍后重试。",
@@ -321,6 +323,25 @@
                 "deleteFailed": "回复删除失败。",
                 "delete": "删除回复",
                 "mention": "回复此人"
+            },
+            "report": {
+                "button": "举报",
+                "thread": "举报帖子",
+                "reply": "举报回复",
+                "title": "举报这条内容",
+                "description": "管理员会进行审核。审核前内容仍会显示。",
+                "reason": "原因",
+                "notePlaceholder": "详细说明（可选）",
+                "submit": "举报",
+                "done": "已提交举报，管理员会进行审核。",
+                "failed": "举报失败。",
+                "reasons": {
+                    "SPAM": "垃圾信息·广告",
+                    "HARASSMENT": "辱骂·骚扰",
+                    "PERSONAL_INFO": "泄露个人信息",
+                    "INAPPROPRIATE": "不当内容",
+                    "OTHER": "其他"
+                }
             }
         },
         "action": {
@@ -821,10 +842,33 @@
             "top": "最多"
         }
     },
+    "reports": {
+        "title": "举报管理",
+        "description": "删除内容或驳回举报。删除内容后，该内容的所有未处理举报都会变为已处理。",
+        "status": {
+            "OPEN": "未处理",
+            "RESOLVED": "已处理",
+            "DISMISSED": "已驳回"
+        },
+        "loadFailed": "无法加载举报列表。",
+        "empty": "暂无举报。",
+        "target": {
+            "THREAD": "帖子",
+            "REPLY": "回复"
+        },
+        "reportedBy": "举报人",
+        "postGone": "内容已删除",
+        "note": "备注",
+        "openEvent": "打开活动",
+        "deletePost": "删除内容",
+        "dismiss": "驳回",
+        "actionFailed": "无法处理举报。"
+    },
     "threadNotifications": {
         "title": "回复与提及",
         "reply": "{{name}} 回复了你的帖子",
         "mention": "{{name}} 提及了你",
-        "empty": "还没有回复或提及。"
+        "empty": "还没有回复或提及。",
+        "report": "{{name}} 举报了一条内容"
     }
 }

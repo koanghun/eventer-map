@@ -18,11 +18,14 @@ import type {
   UseQueryResult
 } from '@tanstack/react-query'
 import type {
+  ContentReportInput,
+  ContentReportListResponse,
   EventThread,
   EventThreadInput,
   EventThreadListResponse,
   EventThreadReply,
   EventThreadReplyListResponse,
+  ListContentReportsParams,
   ListEventThreadRepliesParams,
   ListEventThreadsParams,
   ThreadRecommendResult
@@ -508,6 +511,246 @@ export const useDeleteEventThreadReply = <TError = void,
       > => {
 
       const mutationOptions = getDeleteEventThreadReplyMutationOptions(options);
+
+      return useMutation(mutationOptions);
+    }
+    /**
+ * 같은 유저는 같은 글을 한 번만 신고할 수 있고, 자기 글은 신고할 수 없습니다.
+신고되면 관리자에게 `REPORT` 알림이 갑니다. 신고된 글은 관리자가 처리할 때까지 그대로 보입니다.
+봇 계정은 24시간 신고 상한이 있습니다.
+
+ * @summary 스레드 신고
+ */
+export const reportEventThread = (
+    threadId: string,
+    contentReportInput: ContentReportInput,
+ options?: SecondParameter<typeof customInstance>,) => {
+      
+      
+      return customInstance<void>(
+      {url: `/event-threads/${threadId}/reports`, method: 'POST',
+      headers: {'Content-Type': 'application/json', },
+      data: contentReportInput
+    },
+      options);
+    }
+  
+
+
+export const getReportEventThreadMutationOptions = <TError = void,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof reportEventThread>>, TError,{threadId: string;data: ContentReportInput}, TContext>, request?: SecondParameter<typeof customInstance>}
+): UseMutationOptions<Awaited<ReturnType<typeof reportEventThread>>, TError,{threadId: string;data: ContentReportInput}, TContext> => {
+const {mutation: mutationOptions, request: requestOptions} = options ?? {};
+
+      
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof reportEventThread>>, {threadId: string;data: ContentReportInput}> = (props) => {
+          const {threadId,data} = props ?? {};
+
+          return  reportEventThread(threadId,data,requestOptions)
+        }
+
+        
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type ReportEventThreadMutationResult = NonNullable<Awaited<ReturnType<typeof reportEventThread>>>
+    export type ReportEventThreadMutationBody = ContentReportInput
+    export type ReportEventThreadMutationError = void
+
+    /**
+ * @summary 스레드 신고
+ */
+export const useReportEventThread = <TError = void,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof reportEventThread>>, TError,{threadId: string;data: ContentReportInput}, TContext>, request?: SecondParameter<typeof customInstance>}
+): UseMutationResult<
+        Awaited<ReturnType<typeof reportEventThread>>,
+        TError,
+        {threadId: string;data: ContentReportInput},
+        TContext
+      > => {
+
+      const mutationOptions = getReportEventThreadMutationOptions(options);
+
+      return useMutation(mutationOptions);
+    }
+    /**
+ * 스레드 신고와 같은 규칙입니다.
+ * @summary 답글 신고
+ */
+export const reportEventThreadReply = (
+    replyId: string,
+    contentReportInput: ContentReportInput,
+ options?: SecondParameter<typeof customInstance>,) => {
+      
+      
+      return customInstance<void>(
+      {url: `/event-thread-replies/${replyId}/reports`, method: 'POST',
+      headers: {'Content-Type': 'application/json', },
+      data: contentReportInput
+    },
+      options);
+    }
+  
+
+
+export const getReportEventThreadReplyMutationOptions = <TError = void,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof reportEventThreadReply>>, TError,{replyId: string;data: ContentReportInput}, TContext>, request?: SecondParameter<typeof customInstance>}
+): UseMutationOptions<Awaited<ReturnType<typeof reportEventThreadReply>>, TError,{replyId: string;data: ContentReportInput}, TContext> => {
+const {mutation: mutationOptions, request: requestOptions} = options ?? {};
+
+      
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof reportEventThreadReply>>, {replyId: string;data: ContentReportInput}> = (props) => {
+          const {replyId,data} = props ?? {};
+
+          return  reportEventThreadReply(replyId,data,requestOptions)
+        }
+
+        
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type ReportEventThreadReplyMutationResult = NonNullable<Awaited<ReturnType<typeof reportEventThreadReply>>>
+    export type ReportEventThreadReplyMutationBody = ContentReportInput
+    export type ReportEventThreadReplyMutationError = void
+
+    /**
+ * @summary 답글 신고
+ */
+export const useReportEventThreadReply = <TError = void,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof reportEventThreadReply>>, TError,{replyId: string;data: ContentReportInput}, TContext>, request?: SecondParameter<typeof customInstance>}
+): UseMutationResult<
+        Awaited<ReturnType<typeof reportEventThreadReply>>,
+        TError,
+        {replyId: string;data: ContentReportInput},
+        TContext
+      > => {
+
+      const mutationOptions = getReportEventThreadReplyMutationOptions(options);
+
+      return useMutation(mutationOptions);
+    }
+    /**
+ * 상태별 최신순, 커서 기반입니다. 신고된 글이 지워져도 신고 당시 본문 사본이 남습니다.
+ * @summary 신고 목록 조회 (관리자 전용)
+ */
+export const listContentReports = (
+    params?: ListContentReportsParams,
+ options?: SecondParameter<typeof customInstance>,signal?: AbortSignal
+) => {
+      
+      
+      return customInstance<ContentReportListResponse>(
+      {url: `/content-reports`, method: 'GET',
+        params, signal
+    },
+      options);
+    }
+  
+
+export const getListContentReportsQueryKey = (params?: ListContentReportsParams,) => {
+    return [`/content-reports`, ...(params ? [params]: [])] as const;
+    }
+
+    
+export const getListContentReportsQueryOptions = <TData = Awaited<ReturnType<typeof listContentReports>>, TError = void>(params?: ListContentReportsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listContentReports>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getListContentReportsQueryKey(params);
+
+  
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listContentReports>>> = ({ signal }) => listContentReports(params, requestOptions, signal);
+
+      
+
+      
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listContentReports>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type ListContentReportsQueryResult = NonNullable<Awaited<ReturnType<typeof listContentReports>>>
+export type ListContentReportsQueryError = void
+
+/**
+ * @summary 신고 목록 조회 (관리자 전용)
+ */
+export const useListContentReports = <TData = Awaited<ReturnType<typeof listContentReports>>, TError = void>(
+ params?: ListContentReportsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listContentReports>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+
+  ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } => {
+
+  const queryOptions = getListContentReportsQueryOptions(params,options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  query.queryKey = queryOptions.queryKey ;
+
+  return query;
+}
+
+
+
+/**
+ * 글을 지우려면 기존 스레드·답글 삭제 API를 씁니다. 글이 지워지면 걸린 미처리 신고는 `RESOLVED`가 됩니다.
+ * @summary 신고 기각 (관리자 전용)
+ */
+export const dismissContentReport = (
+    reportId: string,
+ options?: SecondParameter<typeof customInstance>,) => {
+      
+      
+      return customInstance<void>(
+      {url: `/content-reports/${reportId}/dismiss`, method: 'POST'
+    },
+      options);
+    }
+  
+
+
+export const getDismissContentReportMutationOptions = <TError = void,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof dismissContentReport>>, TError,{reportId: string}, TContext>, request?: SecondParameter<typeof customInstance>}
+): UseMutationOptions<Awaited<ReturnType<typeof dismissContentReport>>, TError,{reportId: string}, TContext> => {
+const {mutation: mutationOptions, request: requestOptions} = options ?? {};
+
+      
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof dismissContentReport>>, {reportId: string}> = (props) => {
+          const {reportId} = props ?? {};
+
+          return  dismissContentReport(reportId,requestOptions)
+        }
+
+        
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type DismissContentReportMutationResult = NonNullable<Awaited<ReturnType<typeof dismissContentReport>>>
+    
+    export type DismissContentReportMutationError = void
+
+    /**
+ * @summary 신고 기각 (관리자 전용)
+ */
+export const useDismissContentReport = <TError = void,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof dismissContentReport>>, TError,{reportId: string}, TContext>, request?: SecondParameter<typeof customInstance>}
+): UseMutationResult<
+        Awaited<ReturnType<typeof dismissContentReport>>,
+        TError,
+        {reportId: string},
+        TContext
+      > => {
+
+      const mutationOptions = getDismissContentReportMutationOptions(options);
 
       return useMutation(mutationOptions);
     }

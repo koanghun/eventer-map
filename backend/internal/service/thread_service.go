@@ -313,6 +313,13 @@ func (s *ThreadService) DeleteThread(ctx context.Context, threadID, userID uuid.
 	}
 
 	return s.repo.InTx(ctx, func(q repository.Querier) error {
+		// Open reports on the thread and its replies are settled by its deletion.
+		if _, err := q.ResolveThreadContentReports(ctx, repository.ResolveThreadContentReportsParams{
+			ResolvedBy: uuid.NullUUID{UUID: userID, Valid: true},
+			ThreadID:   uuid.NullUUID{UUID: threadID, Valid: true},
+		}); err != nil {
+			return err
+		}
 		affected, err := q.DeleteEventThread(ctx, threadID)
 		if err != nil {
 			return err

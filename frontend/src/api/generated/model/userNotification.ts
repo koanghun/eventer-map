@@ -20,7 +20,7 @@ export interface UserNotification {
   eventTitle: string;
   id: string;
   isRead: boolean;
-  /** THREAD_REPLY: 내 스레드에 답글, MENTION: 스레드 또는 답글에서 나를 멘션 */
+  /** THREAD_REPLY: 내 스레드에 답글, MENTION: 스레드 또는 답글에서 나를 멘션, REPORT: (관리자) 스레드 또는 답글이 신고됨 */
   kind: UserNotificationKind;
   /**
    * 답글에서 생긴 알림이면 답글 ID, 스레드 본문 멘션이면 null

@@ -110,4 +110,28 @@ describe('ThreadNotificationBell', () => {
         fireEvent.click(screen.getByRole('button', { name: /모두 읽음/ }));
         expect(mockMarkRead).toHaveBeenCalledWith({ data: { readBefore: '2026-12-10T06:00:00Z' } });
     });
+
+    it('describes report notifications for admins', () => {
+        mockData = {
+            unreadCount: 1,
+            fetchedAt: '2026-12-10T06:00:00Z',
+            notifications: [
+                {
+                    id: 'n3',
+                    kind: 'REPORT',
+                    actor,
+                    eventId: 'event-1',
+                    eventTitle: 'Winter Fes',
+                    threadId: 't1',
+                    replyId: 'r1',
+                    content: 'spam',
+                    isRead: false,
+                    createdAt: '2026-12-10T05:00:00Z',
+                },
+            ],
+        };
+        renderBell();
+        fireEvent.click(screen.getByRole('button', { name: '답글·멘션' }));
+        expect(screen.getByText('イベマちゃん님이 글을 신고했어요')).toBeInTheDocument();
+    });
 });

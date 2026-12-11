@@ -192,7 +192,9 @@
             "EVENT_ALREADY_ENDED": "終了したイベントにはUOを折れません。",
             "EVENT_NOT_APPROVED": "UOは承認済みのイベントにのみ折れます。",
             "BOT_NOT_ALLOWED": "ボットアカウントは登録・修正リクエスト・投票・参加登録・評価・おすすめ・UOを利用できません。",
-            "BOT_RATE_LIMITED": "ボットアカウントの投稿上限に達しました。"
+            "BOT_RATE_LIMITED": "ボットアカウントの投稿上限に達しました。",
+            "CANNOT_REPORT_OWN_POST": "自分の投稿は通報できません。",
+            "ALREADY_REPORTED": "この投稿はすでに通報済みです。"
         },
         "accessDenied": "アクセス権限がありません。",
         "serverError": "サーバーエラーが発生しました。しばらくしてから再度お試しください。",
@@ -279,6 +281,25 @@
                 "deleteFailed": "返信を削除できませんでした。",
                 "delete": "返信を削除",
                 "mention": "この人に返信"
+            },
+            "report": {
+                "button": "通報",
+                "thread": "スレッドを通報",
+                "reply": "返信を通報",
+                "title": "この投稿を通報",
+                "description": "管理者が確認します。確認されるまで投稿はそのまま表示されます。",
+                "reason": "理由",
+                "notePlaceholder": "詳細（任意）",
+                "submit": "通報する",
+                "done": "通報しました。管理者が確認します。",
+                "failed": "通報できませんでした。",
+                "reasons": {
+                    "SPAM": "スパム・宣伝",
+                    "HARASSMENT": "暴言・嫌がらせ",
+                    "PERSONAL_INFO": "個人情報の露出",
+                    "INAPPROPRIATE": "不適切な内容",
+                    "OTHER": "その他"
+                }
             }
         },
         "action": {
@@ -821,10 +842,33 @@
             "top": "最多"
         }
     },
+    "reports": {
+        "title": "通報の管理",
+        "description": "投稿を削除するか、通報を却下してください。投稿を削除すると、その投稿への未処理の通報はすべて処理済みになります。",
+        "status": {
+            "OPEN": "未処理",
+            "RESOLVED": "処理済み",
+            "DISMISSED": "却下"
+        },
+        "loadFailed": "通報一覧を読み込めませんでした。",
+        "empty": "通報はありません。",
+        "target": {
+            "THREAD": "スレッド",
+            "REPLY": "返信"
+        },
+        "reportedBy": "通報者",
+        "postGone": "削除済みの投稿",
+        "note": "メモ",
+        "openEvent": "イベントを開く",
+        "deletePost": "投稿を削除",
+        "dismiss": "却下",
+        "actionFailed": "通報を処理できませんでした。"
+    },
     "threadNotifications": {
         "title": "返信・メンション",
         "reply": "{{name}}さんがあなたのスレッドに返信しました",
         "mention": "{{name}}さんがあなたをメンションしました",
-        "empty": "まだ返信やメンションはありません。"
+        "empty": "まだ返信やメンションはありません。",
+        "report": "{{name}}さんが投稿を通報しました"
     }
 }

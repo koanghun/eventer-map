@@ -39,6 +39,22 @@ type ArtistCreditVote struct {
 	UpdatedAt time.Time
 }
 
+type ContentReport struct {
+	ID             uuid.UUID
+	ReporterID     uuid.NullUUID
+	TargetKind     string
+	ThreadID       uuid.NullUUID
+	ReplyID        uuid.NullUUID
+	TargetAuthorID uuid.NullUUID
+	TargetContent  string
+	Reason         string
+	Note           string
+	Status         string
+	ResolvedBy     uuid.NullUUID
+	ResolvedAt     sql.NullTime
+	CreatedAt      time.Time
+}
+
 type DailyVisit struct {
 	VisitDate  time.Time
 	VisitCount int32
