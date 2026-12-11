@@ -47,6 +47,8 @@ type fakeWorld struct {
 	repliesStatus int              // status for GET replies; 0 = 200
 	llmText       string           // LLM reply text; "" = a valid default
 	llmStatus     int              // LLM HTTP status; 0 = 200
+
+	events []map[string]any // upcoming events in attendance order; nil = the one default event
 }
 
 func (f *fakeWorld) promptsWith(substr string) []string {
@@ -131,6 +133,10 @@ func (f *fakeWorld) api() http.Handler {
 	mux.HandleFunc("GET /events", func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Query().Get("venueId") != "" {
 			writeJSON(w, map[string]any{"events": append([]map[string]any{}, f.atVenue...)})
+			return
+		}
+		if f.events != nil {
+			writeJSON(w, map[string]any{"events": f.events})
 			return
 		}
 		writeJSON(w, map[string]any{"events": []map[string]any{

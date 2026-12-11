@@ -72,6 +72,8 @@ var addedColumns = []struct{ name, def string }{
 	{"recommends", "INTEGER"},                   // NULL until checked on the server
 	{"target_user", "TEXT NOT NULL DEFAULT ''"}, // user a reply answers
 	{"user_said", "TEXT NOT NULL DEFAULT ''"},   // for replies: the post answered, kept as that user's words
+	{"category", "TEXT NOT NULL DEFAULT ''"},    // the event's category, for taste
+	{"repliers", "INTEGER"},                     // distinct users who replied to a post; NULL until checked
 }
 
 type Store struct{ db *sql.DB }
@@ -128,6 +130,7 @@ type Action struct {
 	EventID    string
 	EventTitle string
 	Artist     string // the event's top artist, used to recall earlier posts about them
+	Category   string // the event's category
 	TargetUser string // for replies: the user answered
 	UserSaid   string // for replies: what the user wrote, remembered only as their words
 	ThreadID   string
@@ -142,8 +145,8 @@ func (s *Store) Record(ctx context.Context, a Action) error {
 		threadID = a.ThreadID
 	}
 	_, err := s.db.ExecContext(ctx,
-		`INSERT INTO actions (kind, event_id, event_title, artist, target_user, user_said, thread_id, content, dry_run, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		a.Kind, a.EventID, a.EventTitle, a.Artist, a.TargetUser, a.UserSaid, threadID, a.Content, a.DryRun, a.At.UTC().Format(time.RFC3339))
+		`INSERT INTO actions (kind, event_id, event_title, artist, category, target_user, user_said, thread_id, content, dry_run, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		a.Kind, a.EventID, a.EventTitle, a.Artist, a.Category, a.TargetUser, a.UserSaid, threadID, a.Content, a.DryRun, a.At.UTC().Format(time.RFC3339))
 	return err
 }
 
@@ -153,6 +156,13 @@ func (s *Store) PostedEvent(ctx context.Context, kind, eventID string) (bool, er
 	err := s.db.QueryRowContext(ctx,
 		`SELECT COUNT(*) FROM actions WHERE kind = ? AND event_id = ? AND dry_run = 0`, kind, eventID).Scan(&n)
 	return n > 0, err
+}
+
+// CountAll counts every action of kind, dry runs included.
+func (s *Store) CountAll(ctx context.Context, kind string) (int, error) {
+	var n int
+	err := s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM actions WHERE kind = ?`, kind).Scan(&n)
+	return n, err
 }
 
 // CountSince counts real actions of kind at or after t.
@@ -182,13 +192,15 @@ type Post struct {
 	EventID    string
 	EventTitle string
 	Artist     string
+	Category   string
 	ThreadID   string
 	Content    string
 	Recommends *int // nil until checked on the server
+	Repliers   *int // nil until checked on the server
 	At         time.Time
 }
 
-const postCols = `event_id, event_title, artist, thread_id, content, recommends, created_at`
+const postCols = `event_id, event_title, artist, category, thread_id, content, recommends, repliers, created_at`
 
 // PostsBetween returns real posts of kind created in [from, to), oldest first.
 func (s *Store) PostsBetween(ctx context.Context, kind string, from, to time.Time) ([]Post, error) {
@@ -224,22 +236,35 @@ func (s *Store) posts(ctx context.Context, query string, args ...any) ([]Post, e
 			p          Post
 			threadID   sql.NullString
 			recommends sql.NullInt64
+			repliers   sql.NullInt64
 			at         string
 		)
-		if err := rows.Scan(&p.EventID, &p.EventTitle, &p.Artist, &threadID, &p.Content, &recommends, &at); err != nil {
+		if err := rows.Scan(&p.EventID, &p.EventTitle, &p.Artist, &p.Category, &threadID, &p.Content, &recommends, &repliers, &at); err != nil {
 			return nil, err
 		}
 		p.ThreadID = threadID.String
-		if recommends.Valid {
-			n := int(recommends.Int64)
-			p.Recommends = &n
-		}
+		p.Recommends = nullInt(recommends)
+		p.Repliers = nullInt(repliers)
 		if p.At, err = time.Parse(time.RFC3339, at); err != nil {
 			return nil, err
 		}
 		out = append(out, p)
 	}
 	return out, rows.Err()
+}
+
+func nullInt(v sql.NullInt64) *int {
+	if !v.Valid {
+		return nil
+	}
+	n := int(v.Int64)
+	return &n
+}
+
+// SetRepliers stores how many distinct users have replied to one of the bot's threads.
+func (s *Store) SetRepliers(ctx context.Context, threadID string, n int) error {
+	_, err := s.db.ExecContext(ctx, `UPDATE actions SET repliers = ? WHERE thread_id = ?`, n, threadID)
+	return err
 }
 
 // SetRecommends stores the server's current recommend count for one of the bot's threads.
