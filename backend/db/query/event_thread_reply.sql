@@ -20,7 +20,8 @@ SELECT
     COALESCE(u.display_name, '')::text AS author_display_name,
     COALESCE(u.experience, 0)::int AS author_experience,
     COALESCE(u.role = 'ADMIN', false)::bool AS author_is_admin,
-    COALESCE(u.role = 'BOT', false)::bool AS author_is_bot
+    COALESCE(u.role = 'BOT', false)::bool AS author_is_bot,
+    COALESCE(u.profile_image_url, '')::text AS author_profile_image_url
 FROM event_thread_replies rp
 LEFT JOIN users u ON u.id = rp.author_id
 WHERE rp.thread_id = @thread_id

@@ -8,7 +8,10 @@ import type { ContentReport, ContentReportListResponse, ListContentReportsParams
 
 const mockNavigate = jest.fn();
 jest.mock('react-router-dom', () => ({ useNavigate: () => mockNavigate }));
-jest.mock('../../api/generated/user/user', () => ({ getListMyNotificationsQueryKey: () => ['/users/me/notifications'] }));
+jest.mock('../../api/generated/user/user', () => ({
+    getListMyNotificationsQueryKey: () => ['/users/me/notifications'],
+    useDeleteUserProfileImage: () => ({ mutate: jest.fn(), isPending: false }),
+}));
 
 let mockData: ContentReportListResponse | undefined;
 const mockListParams = jest.fn();

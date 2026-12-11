@@ -17,4 +17,9 @@ export interface EventThreadAuthor {
    * @minimum 1
    */
   level: number;
+  /**
+   * 프로필 사진 URL (없으면 null)
+   * @nullable
+   */
+  profileImageUrl?: string | null;
 }

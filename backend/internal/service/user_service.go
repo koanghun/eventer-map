@@ -1,11 +1,16 @@
 package service
 
 import (
+	"bytes"
 	"context"
 	"database/sql"
 	"errors"
+	"io"
+	"log"
 
+	"eventer-map-backend/internal/imageproc"
 	"eventer-map-backend/internal/repository"
+	"eventer-map-backend/internal/storage"
 	"github.com/google/uuid"
 	"golang.org/x/crypto/bcrypt"
 )
@@ -29,10 +34,12 @@ type userRepository interface {
 	DeleteVerificationToken(ctx context.Context, email string) error
 	DeleteUser(ctx context.Context, id uuid.UUID) error
 	UpdateUserPassword(ctx context.Context, arg repository.UpdateUserPasswordParams) error
+	SetUserProfileImage(ctx context.Context, arg repository.SetUserProfileImageParams) (repository.User, error)
 }
 
 type UserService struct {
-	repo userRepository
+	repo   userRepository
+	images storage.UserImageStore
 }
 
 func NewUserService(repo userRepository) *UserService {
@@ -190,7 +197,94 @@ func (s *UserService) DeleteAccount(ctx context.Context, userID uuid.UUID, curre
 		_ = s.repo.DeleteVerificationToken(ctx, user.Email.String)
 	}
 
-	return s.repo.DeleteUser(ctx, userID)
+	if err := s.repo.DeleteUser(ctx, userID); err != nil {
+		return err
+	}
+	s.deleteProfileImageObject(ctx, userID, user.ProfileImageUrl)
+	return nil
+}
+
+// ErrImageStorageUnavailable reports that no media bucket is configured for avatars.
+var ErrImageStorageUnavailable = errors.New("profile image storage is not configured")
+
+// SetProfileImage re-encodes the upload into a square avatar, stores it and replaces
+// the user's previous avatar (whose object is then deleted best-effort).
+func (s *UserService) SetProfileImage(ctx context.Context, userID uuid.UUID, body io.Reader) (_ repository.User, retErr error) {
+	defer translateNotFound(&retErr)
+	user, err := getActiveUser(ctx, s.repo, userID)
+	if err != nil {
+		return repository.User{}, err
+	}
+	if s.images == nil {
+		return repository.User{}, ErrImageStorageUnavailable
+	}
+	avatar, err := imageproc.Avatar(body)
+	if err != nil {
+		return repository.User{}, err
+	}
+	url, err := s.images.UploadUserProfileImage(ctx, bytes.NewReader(avatar))
+	if err != nil {
+		return repository.User{}, err
+	}
+	updated, err := s.repo.SetUserProfileImage(ctx, repository.SetUserProfileImageParams{
+		ID:              userID,
+		ProfileImageUrl: sql.NullString{String: url, Valid: true},
+	})
+	if err != nil {
+		s.deleteProfileImageObject(ctx, userID, sql.NullString{String: url, Valid: true})
+		return repository.User{}, err
+	}
+	s.deleteProfileImageObject(ctx, userID, user.ProfileImageUrl)
+	return updated, nil
+}
+
+// ClearProfileImage removes the user's own avatar; it succeeds when there is none.
+func (s *UserService) ClearProfileImage(ctx context.Context, userID uuid.UUID) (_ repository.User, retErr error) {
+	defer translateNotFound(&retErr)
+	user, err := getActiveUser(ctx, s.repo, userID)
+	if err != nil {
+		return repository.User{}, err
+	}
+	return s.clearProfileImage(ctx, user)
+}
+
+// AdminClearProfileImage lets an admin take down another user's avatar (e.g. on a report).
+func (s *UserService) AdminClearProfileImage(ctx context.Context, adminID, targetID uuid.UUID) (retErr error) {
+	defer translateNotFound(&retErr)
+	admin, err := getActiveUser(ctx, s.repo, adminID)
+	if err != nil {
+		return err
+	}
+	if admin.Role != "ADMIN" {
+		return ErrForbidden
+	}
+	target, err := s.repo.GetUserByID(ctx, targetID)
+	if err != nil {
+		return err
+	}
+	_, err = s.clearProfileImage(ctx, target)
+	return err
+}
+
+func (s *UserService) clearProfileImage(ctx context.Context, user repository.User) (repository.User, error) {
+	if !user.ProfileImageUrl.Valid {
+		return user, nil
+	}
+	updated, err := s.repo.SetUserProfileImage(ctx, repository.SetUserProfileImageParams{ID: user.ID})
+	if err != nil {
+		return repository.User{}, err
+	}
+	s.deleteProfileImageObject(ctx, user.ID, user.ProfileImageUrl)
+	return updated, nil
+}
+
+func (s *UserService) deleteProfileImageObject(ctx context.Context, userID uuid.UUID, url sql.NullString) {
+	if s.images == nil || !url.Valid || url.String == "" {
+		return
+	}
+	if err := s.images.DeleteUserProfileImageByURL(ctx, url.String); err != nil {
+		log.Printf("[UserService] DeleteUserProfileImageByURL error (userID=%s, url=%q): %v", userID, url.String, err)
+	}
 }
 
 func (s *UserService) UpdatePassword(ctx context.Context, userID uuid.UUID, currentPassword, newPassword string) error {

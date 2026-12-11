@@ -61,6 +61,7 @@ erDiagram
         VARCHAR google_id UK
         VARCHAR x_id UK
         VARCHAR x_username
+        TEXT profile_image_url
         BOOLEAN is_banned
         BOOLEAN is_email_verified
         VARCHAR role
@@ -153,6 +154,7 @@ erDiagram
 | `google_id` | `VARCHAR` | `UNIQUE`, `NULL` | - | Google OAuth `sub` 식별자 |
 | `x_id` | `VARCHAR` | `UNIQUE`, `NULL` (`000018`) | - | X(Twitter) OAuth `user.id` 불변 식별자 |
 | `x_username` | `VARCHAR` | `NULL` (`000018`) | - | 연동된 X `@username` 핸들 (표시 및 동기화용) |
+| `profile_image_url` | `TEXT` | `NULL` (`000043`) | - | 프로필 사진 URL (`users/profiles/<uuid>.jpg`, 256px JPEG로 재인코딩). 교체·삭제·탈퇴·관리자 삭제 시 이전 S3 객체도 삭제 |
 | `is_banned` | `BOOLEAN` | `NOT NULL` | `false` | 계정 정지(Ban) 여부 |
 | `is_email_verified` | `BOOLEAN` | `NOT NULL` (`000003`) | `false` | 이메일 인증 완료 여부 |
 | `last_artist_feed_checked_at` | `TIMESTAMPTZ` | `NOT NULL` (`000006`, `000020`) | `NOW()` | 팔로우 아티스트 피드 마지막 확인 시각 (`000020`에서 기본값을 `'1970-01-01'` ➔ `NOW()`로 변경 및 기존 미체크 행 보정; `CountUnreadFollowingArtistEvents`, `ListFollowingArtistEvents`, `GetLastArtistFeedCheckedAt`, `UpdateLastArtistFeedCheckedAt`에 사용) |

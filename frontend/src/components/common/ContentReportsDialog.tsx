@@ -9,7 +9,7 @@ import { getDateFnsLocale } from '../../lib/utils';
 import { Button } from '../ui/button';
 import { ScrollArea } from '../ui/scroll-area';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '../ui/dialog';
-import { getListMyNotificationsQueryKey } from '../../api/generated/user/user';
+import { getListMyNotificationsQueryKey, useDeleteUserProfileImage } from '../../api/generated/user/user';
 import {
     getListContentReportsQueryKey,
     getListEventThreadRepliesQueryKey,
@@ -22,6 +22,7 @@ import {
 import { ContentReportStatus, ContentReportTargetKind, type ContentReport } from '../../api/generated/model';
 import { SHARED_EVENT_PARAM } from '../../hooks/useSharedEventDeepLink';
 import LevelBadge from './LevelBadge';
+import UserAvatar from './UserAvatar';
 
 const STATUSES = Object.values(ContentReportStatus);
 
@@ -46,7 +47,8 @@ export default function ContentReportsDialog({ open, onOpenChange }: ContentRepo
     const dismiss = useDismissContentReport({ mutation: { onError, onSettled } });
     const deleteThread = useDeleteEventThread({ mutation: { onError, onSettled } });
     const deleteReply = useDeleteEventThreadReply({ mutation: { onError, onSettled } });
-    const busy = dismiss.isPending || deleteThread.isPending || deleteReply.isPending;
+    const removeAvatar = useDeleteUserProfileImage({ mutation: { onError, onSettled } });
+    const busy = dismiss.isPending || deleteThread.isPending || deleteReply.isPending || removeAvatar.isPending;
 
     // 삭제된 글이 열려 있는 스레드·답글 목록과 알림 벨에서도 사라지게 한다
     const refreshAfterDelete = (r: ContentReport) => {
@@ -62,6 +64,19 @@ export default function ContentReportsDialog({ open, onOpenChange }: ContentRepo
         } else if (r.targetKind === ContentReportTargetKind.THREAD && r.threadId) {
             deleteThread.mutate({ threadId: r.threadId }, options);
         }
+    };
+
+    const removeAuthorAvatar = (r: ContentReport) => {
+        if (!r.targetAuthor) return;
+        removeAvatar.mutate(
+            { userId: r.targetAuthor.id },
+            {
+                onSuccess: () => {
+                    refreshAfterDelete(r);
+                    toast.success(t('reports.avatarRemoved', 'Profile photo removed.'));
+                },
+            },
+        );
     };
 
     const openEvent = (eventId: string) => {
@@ -129,6 +144,7 @@ export default function ContentReportsDialog({ open, onOpenChange }: ContentRepo
                                             <span>·</span>
                                             <span className="inline-flex items-center gap-1 min-w-0">
                                                 {t('reports.reportedBy', 'Reported by')}
+                                                <UserAvatar name={r.reporter?.displayName} imageUrl={r.reporter?.profileImageUrl} className="w-4 h-4 text-[9px]" />
                                                 {r.reporter && <LevelBadge level={r.reporter.level} isAdmin={r.reporter.isAdmin} isBot={r.reporter.isBot} />}
                                                 <span className="font-semibold text-foreground truncate">
                                                     {r.reporter?.displayName || t('eventDetail.thread.unknownAuthor', 'Deleted user')}
@@ -137,7 +153,8 @@ export default function ContentReportsDialog({ open, onOpenChange }: ContentRepo
                                             {when && <span>· {when}</span>}
                                         </div>
                                         <div className="rounded-lg bg-muted/50 px-3 py-2">
-                                            <p className="text-xs text-muted-foreground mb-0.5">
+                                            <p className="flex items-center gap-1.5 text-xs text-muted-foreground mb-0.5 min-w-0">
+                                                <UserAvatar name={r.targetAuthor?.displayName} imageUrl={r.targetAuthor?.profileImageUrl} className="w-5 h-5 text-[10px]" />
                                                 {r.targetAuthor?.displayName || t('eventDetail.thread.unknownAuthor', 'Deleted user')}
                                                 {postGone && ` · ${t('reports.postGone', 'Post already deleted')}`}
                                             </p>
@@ -160,6 +177,18 @@ export default function ContentReportsDialog({ open, onOpenChange }: ContentRepo
                                                 </button>
                                             )}
                                             <span className="flex-1" />
+                                            {r.targetAuthor?.profileImageUrl && (
+                                                <Button
+                                                    type="button"
+                                                    variant="outline"
+                                                    size="sm"
+                                                    className="h-7 px-2.5 text-xs"
+                                                    disabled={busy}
+                                                    onClick={() => removeAuthorAvatar(r)}
+                                                >
+                                                    {t('reports.removeAvatar', 'Remove profile photo')}
+                                                </Button>
+                                            )}
                                             {r.status === ContentReportStatus.OPEN && (
                                                 <>
                                                     {!postGone && (

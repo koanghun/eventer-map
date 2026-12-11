@@ -147,10 +147,12 @@ SELECT
     COALESCE(rep.experience, 0)::int AS reporter_experience,
     COALESCE(rep.role = 'ADMIN', false)::bool AS reporter_is_admin,
     COALESCE(rep.role = 'BOT', false)::bool AS reporter_is_bot,
+    COALESCE(rep.profile_image_url, '')::text AS reporter_profile_image_url,
     COALESCE(au.display_name, '')::text AS target_author_display_name,
     COALESCE(au.experience, 0)::int AS target_author_experience,
     COALESCE(au.role = 'ADMIN', false)::bool AS target_author_is_admin,
-    COALESCE(au.role = 'BOT', false)::bool AS target_author_is_bot
+    COALESCE(au.role = 'BOT', false)::bool AS target_author_is_bot,
+    COALESCE(au.profile_image_url, '')::text AS target_author_profile_image_url
 FROM content_reports cr
 LEFT JOIN event_threads t ON t.id = cr.thread_id
 LEFT JOIN events e ON e.id = t.event_id
@@ -176,28 +178,30 @@ type ListContentReportsParams struct {
 }
 
 type ListContentReportsRow struct {
-	ID                      uuid.UUID
-	TargetKind              string
-	ThreadID                uuid.NullUUID
-	ReplyID                 uuid.NullUUID
-	TargetAuthorID          uuid.NullUUID
-	TargetContent           string
-	Reason                  string
-	Note                    string
-	Status                  string
-	CreatedAt               time.Time
-	ResolvedAt              sql.NullTime
-	ReporterID              uuid.NullUUID
-	EventID                 uuid.NullUUID
-	EventTitle              string
-	ReporterDisplayName     string
-	ReporterExperience      int32
-	ReporterIsAdmin         bool
-	ReporterIsBot           bool
-	TargetAuthorDisplayName string
-	TargetAuthorExperience  int32
-	TargetAuthorIsAdmin     bool
-	TargetAuthorIsBot       bool
+	ID                          uuid.UUID
+	TargetKind                  string
+	ThreadID                    uuid.NullUUID
+	ReplyID                     uuid.NullUUID
+	TargetAuthorID              uuid.NullUUID
+	TargetContent               string
+	Reason                      string
+	Note                        string
+	Status                      string
+	CreatedAt                   time.Time
+	ResolvedAt                  sql.NullTime
+	ReporterID                  uuid.NullUUID
+	EventID                     uuid.NullUUID
+	EventTitle                  string
+	ReporterDisplayName         string
+	ReporterExperience          int32
+	ReporterIsAdmin             bool
+	ReporterIsBot               bool
+	ReporterProfileImageUrl     string
+	TargetAuthorDisplayName     string
+	TargetAuthorExperience      int32
+	TargetAuthorIsAdmin         bool
+	TargetAuthorIsBot           bool
+	TargetAuthorProfileImageUrl string
 }
 
 // 상태별 최신순, (created_at, id) 커서 페이지네이션. 대상 글이 지워지면 이벤트 정보는 비어 있다.
@@ -234,10 +238,12 @@ func (q *Queries) ListContentReports(ctx context.Context, arg ListContentReports
 			&i.ReporterExperience,
 			&i.ReporterIsAdmin,
 			&i.ReporterIsBot,
+			&i.ReporterProfileImageUrl,
 			&i.TargetAuthorDisplayName,
 			&i.TargetAuthorExperience,
 			&i.TargetAuthorIsAdmin,
 			&i.TargetAuthorIsBot,
+			&i.TargetAuthorProfileImageUrl,
 		); err != nil {
 			return nil, err
 		}

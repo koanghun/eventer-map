@@ -157,13 +157,15 @@ type AuthorView struct {
 	Level       int32
 	IsAdmin     bool
 	IsBot       bool
+	// ProfileImageURL is empty when the user has no avatar.
+	ProfileImageURL string
 }
 
-func authorView(id uuid.NullUUID, name string, experience int32, isAdmin, isBot bool) *AuthorView {
+func authorView(id uuid.NullUUID, name string, experience int32, isAdmin, isBot bool, profileImageURL string) *AuthorView {
 	if !id.Valid {
 		return nil
 	}
-	return &AuthorView{ID: id.UUID, DisplayName: name, Level: LevelForExperience(experience), IsAdmin: isAdmin, IsBot: isBot}
+	return &AuthorView{ID: id.UUID, DisplayName: name, Level: LevelForExperience(experience), IsAdmin: isAdmin, IsBot: isBot, ProfileImageURL: profileImageURL}
 }
 
 func ptrUUID(id uuid.NullUUID) *uuid.UUID {
@@ -236,8 +238,8 @@ func (s *ThreadService) ListReports(ctx context.Context, adminID uuid.UUID, stat
 			EventID:       ptrUUID(r.EventID),
 			EventTitle:    r.EventTitle,
 			TargetContent: r.TargetContent,
-			TargetAuthor:  authorView(r.TargetAuthorID, r.TargetAuthorDisplayName, r.TargetAuthorExperience, r.TargetAuthorIsAdmin, r.TargetAuthorIsBot),
-			Reporter:      authorView(r.ReporterID, r.ReporterDisplayName, r.ReporterExperience, r.ReporterIsAdmin, r.ReporterIsBot),
+			TargetAuthor:  authorView(r.TargetAuthorID, r.TargetAuthorDisplayName, r.TargetAuthorExperience, r.TargetAuthorIsAdmin, r.TargetAuthorIsBot, r.TargetAuthorProfileImageUrl),
+			Reporter:      authorView(r.ReporterID, r.ReporterDisplayName, r.ReporterExperience, r.ReporterIsAdmin, r.ReporterIsBot, r.ReporterProfileImageUrl),
 			Reason:        r.Reason,
 			Note:          r.Note,
 			Status:        r.Status,

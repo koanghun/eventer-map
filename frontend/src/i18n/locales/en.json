@@ -194,7 +194,8 @@
             "BOT_NOT_ALLOWED": "Bot accounts cannot register data, request modifications, vote, mark attendance, rate, recommend, or use UO.",
             "BOT_RATE_LIMITED": "The bot account has reached its posting limit.",
             "CANNOT_REPORT_OWN_POST": "You cannot report your own post.",
-            "ALREADY_REPORTED": "You have already reported this post."
+            "ALREADY_REPORTED": "You have already reported this post.",
+            "PROFILE_IMAGE_STORAGE_UNAVAILABLE": "Profile photos cannot be uploaded right now. Please try again later."
         },
         "accessDenied": "Access denied.",
         "serverError": "A server error occurred. Please try again later.",
@@ -423,7 +424,17 @@
         "deleteXReauthFailed": "X re-authentication failed.",
         "noEmailPlaceholder": "No email address (signed up with X)",
         "passwordUnavailableNoEmail": "Accounts without an email address cannot set a password.",
-        "setPassword": "Set Password"
+        "setPassword": "Set Password",
+        "changePhoto": "Change photo",
+        "uploadPhoto": "Upload photo",
+        "removePhoto": "Remove",
+        "photoHint": "JPG or PNG, up to 5MB. Cropped to a square.",
+        "photoInvalidType": "Only JPG or PNG images can be used.",
+        "photoTooLarge": "The image must be 5MB or smaller.",
+        "photoUpdated": "Profile photo updated.",
+        "photoUpdateFailed": "Failed to update your profile photo.",
+        "photoRemoved": "Profile photo removed.",
+        "photoRemoveFailed": "Failed to remove your profile photo."
     },
     "seo": {
         "title": "Eventer Map",
@@ -869,7 +880,9 @@
         "openEvent": "Open event",
         "deletePost": "Delete post",
         "dismiss": "Dismiss",
-        "actionFailed": "Failed to process the report."
+        "actionFailed": "Failed to process the report.",
+        "removeAvatar": "Remove profile photo",
+        "avatarRemoved": "Profile photo removed."
     },
     "threadNotifications": {
         "title": "Replies & mentions",

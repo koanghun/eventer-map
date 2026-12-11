@@ -18,6 +18,7 @@ import {
 } from '../../api/generated/user/user';
 import { UserNotificationKind, type UserNotification } from '../../api/generated/model';
 import { SHARED_EVENT_PARAM } from '../../hooks/useSharedEventDeepLink';
+import UserAvatar from './UserAvatar';
 
 const NOTIFICATION_PARAMS = { limit: 30 } as const;
 
@@ -163,7 +164,12 @@ export function ThreadNotificationBell() {
                                         )}
                                     >
                                         <div className="flex items-start gap-2.5 min-w-0">
-                                            <Icon className={cn('mt-0.5 w-4 h-4 shrink-0', item.isRead ? 'text-muted-foreground' : 'text-primary')} />
+                                            <span className="relative shrink-0">
+                                                <UserAvatar name={item.actor?.displayName} imageUrl={item.actor?.profileImageUrl} className="w-8 h-8 text-xs" />
+                                                <span className="absolute -bottom-1 -right-1 rounded-full bg-popover p-0.5">
+                                                    <Icon className={cn('w-3 h-3', item.isRead ? 'text-muted-foreground' : 'text-primary')} />
+                                                </span>
+                                            </span>
                                             <div className="min-w-0 flex-1 space-y-0.5">
                                                 <div className="flex items-start justify-between gap-2 min-w-0">
                                                     <p className="text-sm font-semibold text-foreground leading-snug min-w-0 break-words">

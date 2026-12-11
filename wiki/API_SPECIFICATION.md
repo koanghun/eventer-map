@@ -22,10 +22,12 @@
 | `POST` | `/auth/x/login` | **X 로그인/회원가입 완료**: 콜백 `code`와 `state`를 1회 소비 검증 후 로그인(또는 이메일 없는/있는 신규 가입)을 처리하고 JWT를 발급합니다. | ❌ |
 | `POST` | `/auth/refresh` | **토큰 갱신**: `HttpOnly` 쿠키의 Refresh Token으로 새 Access Token과 새 Refresh Token 쿠키를 발급받습니다(회전). 토큰 버전(`users.token_version`)이 맞지 않거나, 탈퇴한 유저이거나, 이미 쓰인 Refresh Token이 30초 뒤 재사용되면(이때 해당 계정의 모든 세션 무효화) `401`, 일시적 서버 오류는 `500`. 프론트엔드는 API가 `401`을 받으면 한 번 갱신 후 재시도하고, 갱신이 `401`이면 로그아웃 상태로 전환합니다. | ❌ |
 | `POST` | `/auth/logout` | **로그아웃**: 유효한 Refresh Token이면 `users.token_version`을 올려 해당 계정의 모든 기기의 Refresh Token을 무효화하고 쿠키를 만료시킵니다 (이미 발급된 Access Token은 만료(15분)까지 유효). | ❌ |
-| `GET` | `/users/me` | **내 프로필 조회**: `id`, `email`(이메일 없는 X 계정은 생략/null), `displayName`, `isGoogleLinked`, `isXLinked`, `xUsername`, `hasPassword`, `role`과 포인트 정보(`level`, `experience`, `currentLevelExperience`, `nextLevelExperience`, `tokens`)를 조회합니다. `tokens`는 UI에서 "UO"로 표기되는 보유량이며, 이미 소모한 양이 회수되면 음수(빚)로 응답합니다. 스레드 작성자(`author.level`, `author.isAdmin`, `author.isBot`)와 수정 리퀘스트(`authorLevel`, `authorIsAdmin`)에도 레벨/관리자 여부가 포함되며, 관리자는 레벨 대신 관리자 배지, AI 마스코트 봇(`role = BOT`)은 AI 배지로 표시됩니다. | 🟢 |
+| `GET` | `/users/me` | **내 프로필 조회**: `id`, `email`(이메일 없는 X 계정은 생략/null), `displayName`, `isGoogleLinked`, `isXLinked`, `xUsername`, `profileImageUrl`(없으면 null), `hasPassword`, `role`과 포인트 정보(`level`, `experience`, `currentLevelExperience`, `nextLevelExperience`, `tokens`)를 조회합니다. `tokens`는 UI에서 "UO"로 표기되는 보유량이며, 이미 소모한 양이 회수되면 음수(빚)로 응답합니다. 스레드·답글 작성자, 알림 actor, 신고 작성자·신고자(`author.level`, `author.isAdmin`, `author.isBot`, `author.profileImageUrl`)와 수정 리퀘스트(`authorLevel`, `authorIsAdmin`)에도 레벨/관리자 여부가 포함되며, 관리자는 레벨 대신 관리자 배지, AI 마스코트 봇(`role = BOT`)은 AI 배지로 표시됩니다. | 🟢 |
 | `PATCH` | `/users/me` | **프로필 수정**: 표시 이름(닉네임)을 변경하고 갱신된 `UserProfile`을 반환합니다. | 🟢 |
 | `DELETE` | `/users/me` | **회원 탈퇴**: 비밀번호 확인 또는 Google(`googleAccessToken`) / X(`xReauthToken`) 재인증 후 계정을 삭제합니다. | 🟢 |
 | `PUT` | `/users/me/password` | **비밀번호 변경/설정**: 이메일이 등록된 계정에서 비밀번호를 변경·설정합니다 (이메일 없는 X 계정은 `400 EMAIL_REQUIRED_FOR_PASSWORD`, 새 비밀번호가 8자 미만이거나 영문·숫자를 모두 포함하지 않으면 `400 INVALID_PASSWORD`). 성공 시 다른 기기의 Refresh Token은 무효화되고 현재 기기에는 새 Refresh Token 쿠키가 발급됩니다. | 🟢 |
+| `PUT` | `/users/me/profile-image` | **프로필 사진 등록·교체 (`multipart/form-data`)**: `profileImage`(최대 5MB, JPG/PNG, 해상도 16MP 이하, 디코드 메모리 추정 96MB 이하: progressive 4:4:4 JPEG는 약 6MP·16-bit PNG는 약 12MP까지, CMYK JPEG 거부)를 가운데 기준 정사각형으로 잘라 256px JPEG로 다시 인코딩해 `users/profiles/` 아래 새 키로 저장합니다(EXIF 등 메타데이터 제거, JPEG EXIF 회전값 반영). 이전 사진 객체는 삭제하고 갱신된 `UserProfile`을 반환. 형식·크기 오류 `400`, 정지 유저 `403`, 미디어 버킷 미설정 `503 PROFILE_IMAGE_STORAGE_UNAVAILABLE`. 봇 계정도 사용 가능. | 🟢 |
+| `DELETE` | `/users/me/profile-image` | **프로필 사진 삭제**: `profileImageUrl`을 비우고 S3 객체를 삭제한 뒤 `UserProfile` 반환. 사진이 없어도 `200`. 정지 유저 `403`. 회원 탈퇴 시에도 사진 객체가 삭제됩니다. | 🟢 |
 | `GET` | `/users/me/events` | **내 이벤트 액션 목록 조회**: 체크(`1`), 참가(`2`) 상태 및 내가 남긴 평점(`rating`)을 포함한 `UserEventAction[]`을 조회합니다. | 🟢 |
 | `GET` | `/users/me/recap` | **연간 리캡**: `year`(생략 시 Asia/Tokyo 기준 올해, 2000~2100 외 `400`)에 참가(`status=2`)한 비거부 이벤트를 JST 연도 경계로 집계해 `UserRecap`(이벤트·공연장·지역·출연자 수, 월별 참가 수, 공연장/지역(JIS 도도부현 코드, 공연장 주소에서 추출)/출연자 상위 5개, 지도 애니메이션용 시작 시각순 `timeline`)을 반환합니다. | 🟢 |
 | `POST` | `/users/me/link-google` | **구글 계정 연동**: 로그인된 계정에 Google 계정을 연동합니다. | 🟢 |
@@ -45,6 +47,7 @@
 | `POST` | `/users/me/following-artists/events/read` | **팔로우 아티스트 피드 읽음 처리**: 선택적 본문 `{ readBefore }`를 받아 `users.last_artist_feed_checked_at`을 `GREATEST(last_artist_feed_checked_at, LEAST(COALESCE(readBefore, NOW()), NOW()))`로 갱신하여 미확인 알림을 초기화합니다. | 🟢 |
 | `POST` | `/users/{userId}/follow` | **특정 유저 팔로우** | 🟢 |
 | `DELETE` | `/users/{userId}/follow` | **특정 유저 언팔로우** | 🟢 |
+| `DELETE` | `/users/{userId}/profile-image` | **유저 프로필 사진 삭제**: 관리자(`ADMIN`) 전용. 부적절한 사진 신고 등에 대응해 대상 유저의 사진을 비우고 S3 객체를 삭제합니다. 사진이 없어도 `204`. 비관리자·정지 유저 `403`, 없는 유저 `404`. 신고 목록에서 작성자에게 사진이 있으면 "프로필 사진 삭제" 버튼으로 호출합니다. | 🟢 (Admin) |
 | `POST` | `/users/{userId}/block` | **특정 유저 차단** | 🟢 |
 | `DELETE` | `/users/{userId}/block` | **특정 유저 차단 해제** | 🟢 |
 

@@ -194,7 +194,8 @@
             "BOT_NOT_ALLOWED": "ボットアカウントは登録・修正リクエスト・投票・参加登録・評価・おすすめ・UOを利用できません。",
             "BOT_RATE_LIMITED": "ボットアカウントの投稿上限に達しました。",
             "CANNOT_REPORT_OWN_POST": "自分の投稿は通報できません。",
-            "ALREADY_REPORTED": "この投稿はすでに通報済みです。"
+            "ALREADY_REPORTED": "この投稿はすでに通報済みです。",
+            "PROFILE_IMAGE_STORAGE_UNAVAILABLE": "現在プロフィール写真を登録できません。しばらくしてから再度お試しください。"
         },
         "accessDenied": "アクセス権限がありません。",
         "serverError": "サーバーエラーが発生しました。しばらくしてから再度お試しください。",
@@ -422,7 +423,17 @@
         "deleteXReauthFailed": "X再認証に失敗しました。",
         "noEmailPlaceholder": "メールアドレスなし（Xアカウントで登録）",
         "passwordUnavailableNoEmail": "メールアドレスが登録されていないXアカウントではパスワードを設定できません。",
-        "setPassword": "パスワードを設定する"
+        "setPassword": "パスワードを設定する",
+        "changePhoto": "写真を変更",
+        "uploadPhoto": "写真を登録",
+        "removePhoto": "削除",
+        "photoHint": "JPGまたはPNG、5MBまで。正方形に切り抜かれます。",
+        "photoInvalidType": "JPGまたはPNG画像のみ使用できます。",
+        "photoTooLarge": "画像は5MB以下にしてください。",
+        "photoUpdated": "プロフィール写真を変更しました。",
+        "photoUpdateFailed": "プロフィール写真を変更できませんでした。",
+        "photoRemoved": "プロフィール写真を削除しました。",
+        "photoRemoveFailed": "プロフィール写真を削除できませんでした。"
     },
     "seo": {
         "title": "Eventer Map",
@@ -862,7 +873,9 @@
         "openEvent": "イベントを開く",
         "deletePost": "投稿を削除",
         "dismiss": "却下",
-        "actionFailed": "通報を処理できませんでした。"
+        "actionFailed": "通報を処理できませんでした。",
+        "removeAvatar": "プロフィール写真を削除",
+        "avatarRemoved": "プロフィール写真を削除しました。"
     },
     "threadNotifications": {
         "title": "返信・メンション",

@@ -38,11 +38,11 @@ func TestReportErrorsMapToStatusAndCode(t *testing.T) {
 						cols: []string{
 							"id", "email", "display_name", "password_hash", "google_id",
 							"is_banned", "created_at", "updated_at", "is_email_verified",
-							"last_artist_feed_checked_at", "role", "x_id", "x_username", "experience", "tokens", "token_version", "failed_login_attempts", "login_locked_until",
+							"last_artist_feed_checked_at", "role", "x_id", "x_username", "experience", "tokens", "token_version", "failed_login_attempts", "login_locked_until", "profile_image_url",
 						},
 						data: [][]driver.Value{{
 							me.String(), "me@example.com", "me", nil, nil,
-							false, now, now, true, now, w.role, nil, nil, int64(0), int64(0), int64(0), int64(0), nil,
+							false, now, now, true, now, w.role, nil, nil, int64(0), int64(0), int64(0), int64(0), nil, nil,
 						}},
 					}, nil
 				case strings.Contains(query, "COUNT(*)::int FROM content_reports"):

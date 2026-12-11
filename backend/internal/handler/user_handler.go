@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"eventer-map-backend/internal/auth"
+	"eventer-map-backend/internal/imageproc"
 	"eventer-map-backend/internal/repository"
 	"eventer-map-backend/internal/service"
 
@@ -38,14 +39,15 @@ func respondUserProfile(w http.ResponseWriter, user *repository.User) {
 	tokens := int(user.Tokens)
 
 	resp := UserProfile{
-		Id:             &id,
-		Email:          email,
-		DisplayName:    &displayName,
-		CreatedAt:      &createdAt,
-		IsGoogleLinked: &isGoogleLinked,
-		IsXLinked:      &isXLinked,
-		XUsername:      nullableNonEmptyStringPtr(user.XUsername),
-		HasPassword:    &hasPassword,
+		Id:              &id,
+		Email:           email,
+		DisplayName:     &displayName,
+		CreatedAt:       &createdAt,
+		IsGoogleLinked:  &isGoogleLinked,
+		IsXLinked:       &isXLinked,
+		XUsername:       nullableNonEmptyStringPtr(user.XUsername),
+		ProfileImageUrl: nullableNonEmptyStringPtr(user.ProfileImageUrl),
+		HasPassword:     &hasPassword,
 
 		Level:                  &levelInt,
 		Experience:             &experience,
@@ -476,6 +478,96 @@ func (s *Server) PatchUsersMe(w http.ResponseWriter, r *http.Request) {
 	}
 
 	respondUserProfile(w, &user)
+}
+
+// PutUsersMeProfileImage implements the PUT /users/me/profile-image endpoint
+func (s *Server) PutUsersMeProfileImage(w http.ResponseWriter, r *http.Request) {
+	userID, ok := requireUserID(w, r)
+	if !ok {
+		return
+	}
+
+	r.Body = http.MaxBytesReader(w, r.Body, maxArtistProfileImageSize+(1<<20))
+	if err := r.ParseMultipartForm(maxArtistProfileImageSize); err != nil {
+		RespondError(w, http.StatusBadRequest, "Invalid form data")
+		return
+	}
+	// The Lambda adapter never runs net/http's cleanup, so drop parts spilled to /tmp ourselves.
+	defer func() { _ = r.MultipartForm.RemoveAll() }()
+	file, _, imgErr := parseOptionalProfileImage(r)
+	if imgErr != nil {
+		RespondError(w, imgErr.status, imgErr.message)
+		return
+	}
+	if file == nil {
+		RespondError(w, http.StatusBadRequest, "profileImage is required")
+		return
+	}
+	defer file.Close()
+
+	user, err := s.services.User.SetProfileImage(r.Context(), userID, file)
+	if err != nil {
+		switch {
+		case errors.Is(err, imageproc.ErrUnsupportedImage):
+			RespondError(w, http.StatusBadRequest, "profileImage must be a valid JPG or PNG image")
+		case errors.Is(err, imageproc.ErrImageTooLarge):
+			RespondError(w, http.StatusBadRequest, "profileImage dimensions are too large")
+		case errors.Is(err, service.ErrUserBanned):
+			RespondError(w, http.StatusForbidden, err.Error())
+		case errors.Is(err, service.ErrImageStorageUnavailable):
+			RespondErrorCode(w, http.StatusServiceUnavailable, "PROFILE_IMAGE_STORAGE_UNAVAILABLE", err.Error())
+		case errors.Is(err, service.ErrNotFound):
+			RespondError(w, http.StatusNotFound, "user not found")
+		default:
+			log.Printf("[PutUsersMeProfileImage] error (userID=%s): %v", userID, err)
+			RespondError(w, http.StatusInternalServerError, "Failed to update profile image")
+		}
+		return
+	}
+	respondUserProfile(w, &user)
+}
+
+// DeleteUsersMeProfileImage implements the DELETE /users/me/profile-image endpoint
+func (s *Server) DeleteUsersMeProfileImage(w http.ResponseWriter, r *http.Request) {
+	userID, ok := requireUserID(w, r)
+	if !ok {
+		return
+	}
+	user, err := s.services.User.ClearProfileImage(r.Context(), userID)
+	if err != nil {
+		switch {
+		case errors.Is(err, service.ErrUserBanned):
+			RespondError(w, http.StatusForbidden, err.Error())
+		case errors.Is(err, service.ErrNotFound):
+			RespondError(w, http.StatusNotFound, "user not found")
+		default:
+			log.Printf("[DeleteUsersMeProfileImage] error (userID=%s): %v", userID, err)
+			RespondError(w, http.StatusInternalServerError, "Failed to delete profile image")
+		}
+		return
+	}
+	respondUserProfile(w, &user)
+}
+
+// DeleteUserProfileImage implements the admin-only DELETE /users/{userId}/profile-image endpoint
+func (s *Server) DeleteUserProfileImage(w http.ResponseWriter, r *http.Request, userId openapi_types.UUID) {
+	myID, ok := requireUserID(w, r)
+	if !ok {
+		return
+	}
+	if err := s.services.User.AdminClearProfileImage(r.Context(), myID, uuid.UUID(userId)); err != nil {
+		switch {
+		case errors.Is(err, service.ErrUserBanned), errors.Is(err, service.ErrForbidden):
+			RespondError(w, http.StatusForbidden, err.Error())
+		case errors.Is(err, service.ErrNotFound):
+			RespondError(w, http.StatusNotFound, "user not found")
+		default:
+			log.Printf("[DeleteUserProfileImage] error (adminID=%s, userID=%s): %v", myID, userId, err)
+			RespondError(w, http.StatusInternalServerError, "Failed to delete profile image")
+		}
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
 }
 
 // DeleteUsersMe implements the DELETE /users/me endpoint

@@ -101,6 +101,7 @@ export * from './postVisits200';
 export * from './putEventsEventIdActionBody';
 export * from './putEventsEventIdActionBodyStatus';
 export * from './putUsersMePassword200';
+export * from './putUsersMeProfileImageBody';
 export * from './ratingInput';
 export * from './recapArtistCount';
 export * from './recapRegionCount';

@@ -1216,6 +1216,9 @@ type EventThreadAuthor struct {
 
 	// Level 작성자 레벨 (경험치 기준)
 	Level int `json:"level"`
+
+	// ProfileImageUrl 프로필 사진 URL (없으면 null)
+	ProfileImageUrl *string `json:"profileImageUrl,omitempty"`
 }
 
 // EventThreadInput defines model for EventThreadInput.
@@ -1621,6 +1624,9 @@ type UserProfile struct {
 	// NextLevelExperience 다음 레벨 도달에 필요한 누적 경험치
 	NextLevelExperience *int `json:"nextLevelExperience,omitempty"`
 
+	// ProfileImageUrl 프로필 사진 URL (없으면 null)
+	ProfileImageUrl *string `json:"profileImageUrl,omitempty"`
+
 	// Role 사용자 권한 (BOT은 AI 마스코트 계정)
 	Role *UserProfileRole `json:"role,omitempty"`
 
@@ -1962,6 +1968,12 @@ type ListMyNotificationsParams struct {
 	UnreadOnly *bool   `form:"unreadOnly,omitempty" json:"unreadOnly,omitempty"`
 }
 
+// PutUsersMeProfileImageMultipartBody defines parameters for PutUsersMeProfileImage.
+type PutUsersMeProfileImageMultipartBody struct {
+	// ProfileImage 프로필 사진 파일 (최대 5MB, JPG/PNG 형식만 허용)
+	ProfileImage openapi_types.File `json:"profileImage"`
+}
+
 // GetUsersMeRecapParams defines parameters for GetUsersMeRecap.
 type GetUsersMeRecapParams struct {
 	// Year 대상 연도 (생략 시 Asia/Tokyo 기준 올해)
@@ -2081,6 +2093,9 @@ type MarkMyNotificationsReadJSONRequestBody = MarkNotificationsReadInput
 
 // PutUsersMePasswordJSONRequestBody defines body for PutUsersMePassword for application/json ContentType.
 type PutUsersMePasswordJSONRequestBody = UpdatePasswordRequest
+
+// PutUsersMeProfileImageMultipartRequestBody defines body for PutUsersMeProfileImage for multipart/form-data ContentType.
+type PutUsersMeProfileImageMultipartRequestBody PutUsersMeProfileImageMultipartBody
 
 // PostUsersMeReauthXJSONRequestBody defines body for PostUsersMeReauthX for application/json ContentType.
 type PostUsersMeReauthXJSONRequestBody = XOAuthCallbackRequest
@@ -2882,6 +2897,22 @@ type ClientInterface interface {
 	// Corresponds with PUT /users/me/password (the `PutUsersMePassword` operationId).
 	PutUsersMePassword(ctx context.Context, body PutUsersMePasswordJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// DeleteUsersMeProfileImage 내 프로필 사진 삭제
+	//
+	// 프로필 사진을 비우고 S3 객체를 삭제합니다. 사진이 없어도 성공합니다.
+	//
+	// Corresponds with DELETE /users/me/profile-image (the `DeleteUsersMeProfileImage` operationId).
+	DeleteUsersMeProfileImage(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// PutUsersMeProfileImageWithBody 내 프로필 사진 등록·교체
+	//
+	// 업로드한 이미지를 정사각형으로 잘라 256px JPEG로 다시 인코딩해 저장합니다(EXIF 등 메타데이터 제거). 이전 사진은 삭제됩니다.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with PUT /users/me/profile-image (the `PutUsersMeProfileImage` operationId).
+	PutUsersMeProfileImageWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// PostUsersMeReauthXWithBody 회원 탈퇴용 X 재인증 완료
 	//
 	// X OAuth 2.0 콜백을 검증하여 현재 사용자 본인임을 확인하고 단기 재인증 토큰을 발급합니다.
@@ -2952,6 +2983,13 @@ type ClientInterface interface {
 	//
 	// Corresponds with GET /users/{userId}/followers (the `GetUsersUserIdFollowers` operationId).
 	GetUsersUserIdFollowers(ctx context.Context, userId openapi_types.UUID, params *GetUsersUserIdFollowersParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// DeleteUserProfileImage 유저 프로필 사진 삭제 (관리자 전용)
+	//
+	// 부적절한 사진 신고 등에 대응해 해당 유저의 프로필 사진을 비우고 S3 객체를 삭제합니다. 사진이 없어도 204를 반환합니다.
+	//
+	// Corresponds with DELETE /users/{userId}/profile-image (the `DeleteUserProfileImage` operationId).
+	DeleteUserProfileImage(ctx context.Context, userId openapi_types.UUID, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// PostVenuesWithBody 공연장 등록
 	//
@@ -4665,6 +4703,42 @@ func (c *Client) PutUsersMePassword(ctx context.Context, body PutUsersMePassword
 	return c.Client.Do(req)
 }
 
+// DeleteUsersMeProfileImage 내 프로필 사진 삭제
+//
+// 프로필 사진을 비우고 S3 객체를 삭제합니다. 사진이 없어도 성공합니다.
+//
+// Corresponds with DELETE /users/me/profile-image (the `DeleteUsersMeProfileImage` operationId).
+func (c *Client) DeleteUsersMeProfileImage(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewDeleteUsersMeProfileImageRequest(c.Server)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// PutUsersMeProfileImageWithBody 내 프로필 사진 등록·교체
+//
+// 업로드한 이미지를 정사각형으로 잘라 256px JPEG로 다시 인코딩해 저장합니다(EXIF 등 메타데이터 제거). 이전 사진은 삭제됩니다.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with PUT /users/me/profile-image (the `PutUsersMeProfileImage` operationId).
+func (c *Client) PutUsersMeProfileImageWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewPutUsersMeProfileImageRequestWithBody(c.Server, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
 // PostUsersMeReauthXWithBody 회원 탈퇴용 X 재인증 완료
 //
 // X OAuth 2.0 콜백을 검증하여 현재 사용자 본인임을 확인하고 단기 재인증 토큰을 발급합니다.
@@ -4836,6 +4910,23 @@ func (c *Client) PostUsersUserIdFollow(ctx context.Context, userId openapi_types
 // Corresponds with GET /users/{userId}/followers (the `GetUsersUserIdFollowers` operationId).
 func (c *Client) GetUsersUserIdFollowers(ctx context.Context, userId openapi_types.UUID, params *GetUsersUserIdFollowersParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewGetUsersUserIdFollowersRequest(c.Server, userId, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// DeleteUserProfileImage 유저 프로필 사진 삭제 (관리자 전용)
+//
+// 부적절한 사진 신고 등에 대응해 해당 유저의 프로필 사진을 비우고 S3 객체를 삭제합니다. 사진이 없어도 204를 반환합니다.
+//
+// Corresponds with DELETE /users/{userId}/profile-image (the `DeleteUserProfileImage` operationId).
+func (c *Client) DeleteUserProfileImage(ctx context.Context, userId openapi_types.UUID, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewDeleteUserProfileImageRequest(c.Server, userId)
 	if err != nil {
 		return nil, err
 	}
@@ -8162,6 +8253,62 @@ func NewPutUsersMePasswordRequestWithBody(server string, contentType string, bod
 	return req, nil
 }
 
+// NewDeleteUsersMeProfileImageRequest constructs an http.Request for the DeleteUsersMeProfileImage method
+func NewDeleteUsersMeProfileImageRequest(server string) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/users/me/profile-image")
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodDelete, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewPutUsersMeProfileImageRequestWithBody constructs an http.Request for the PutUsersMeProfileImage method, with any body, and a specified content type
+func NewPutUsersMeProfileImageRequestWithBody(server string, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/users/me/profile-image")
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPut, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
 // NewPostUsersMeReauthXRequest calls the generic PostUsersMeReauthX builder with application/json body
 func NewPostUsersMeReauthXRequest(server string, body PostUsersMeReauthXJSONRequestBody) (*http.Request, error) {
 	var bodyReader io.Reader
@@ -8539,6 +8686,40 @@ func NewGetUsersUserIdFollowersRequest(server string, userId openapi_types.UUID,
 	}
 
 	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewDeleteUserProfileImageRequest constructs an http.Request for the DeleteUserProfileImage method
+func NewDeleteUserProfileImageRequest(server string, userId openapi_types.UUID) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "userId", userId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/users/%s/profile-image", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodDelete, queryURL.String(), nil)
 	if err != nil {
 		return nil, err
 	}
@@ -9812,6 +9993,24 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with PUT /users/me/password (the `PutUsersMePassword` operationId).
 	PutUsersMePasswordWithResponse(ctx context.Context, body PutUsersMePasswordJSONRequestBody, reqEditors ...RequestEditorFn) (*PutUsersMePasswordResponse, error)
 
+	// DeleteUsersMeProfileImageWithResponse 내 프로필 사진 삭제
+	//
+	// 프로필 사진을 비우고 S3 객체를 삭제합니다. 사진이 없어도 성공합니다.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with DELETE /users/me/profile-image (the `DeleteUsersMeProfileImage` operationId).
+	DeleteUsersMeProfileImageWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*DeleteUsersMeProfileImageResponse, error)
+
+	// PutUsersMeProfileImageWithBodyWithResponse 내 프로필 사진 등록·교체
+	//
+	// 업로드한 이미지를 정사각형으로 잘라 256px JPEG로 다시 인코딩해 저장합니다(EXIF 등 메타데이터 제거). 이전 사진은 삭제됩니다.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /users/me/profile-image (the `PutUsersMeProfileImage` operationId).
+	PutUsersMeProfileImageWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*PutUsersMeProfileImageResponse, error)
+
 	// PostUsersMeReauthXWithBodyWithResponse 회원 탈퇴용 X 재인증 완료
 	//
 	// X OAuth 2.0 콜백을 검증하여 현재 사용자 본인임을 확인하고 단기 재인증 토큰을 발급합니다.
@@ -9900,6 +10099,15 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with GET /users/{userId}/followers (the `GetUsersUserIdFollowers` operationId).
 	GetUsersUserIdFollowersWithResponse(ctx context.Context, userId openapi_types.UUID, params *GetUsersUserIdFollowersParams, reqEditors ...RequestEditorFn) (*GetUsersUserIdFollowersResponse, error)
+
+	// DeleteUserProfileImageWithResponse 유저 프로필 사진 삭제 (관리자 전용)
+	//
+	// 부적절한 사진 신고 등에 대응해 해당 유저의 프로필 사진을 비우고 S3 객체를 삭제합니다. 사진이 없어도 204를 반환합니다.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with DELETE /users/{userId}/profile-image (the `DeleteUserProfileImage` operationId).
+	DeleteUserProfileImageWithResponse(ctx context.Context, userId openapi_types.UUID, reqEditors ...RequestEditorFn) (*DeleteUserProfileImageResponse, error)
 
 	// PostVenuesWithBodyWithResponse 공연장 등록
 	//
@@ -12703,6 +12911,88 @@ func (r PutUsersMePasswordResponse) ContentType() string {
 	return ""
 }
 
+type DeleteUsersMeProfileImageResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *UserProfile
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r DeleteUsersMeProfileImageResponse) GetJSON200() *UserProfile {
+	return r.JSON200
+}
+
+// GetBody returns the raw response body bytes
+func (r DeleteUsersMeProfileImageResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r DeleteUsersMeProfileImageResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r DeleteUsersMeProfileImageResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r DeleteUsersMeProfileImageResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type PutUsersMeProfileImageResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *UserProfile
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r PutUsersMeProfileImageResponse) GetJSON200() *UserProfile {
+	return r.JSON200
+}
+
+// GetBody returns the raw response body bytes
+func (r PutUsersMeProfileImageResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r PutUsersMeProfileImageResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r PutUsersMeProfileImageResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r PutUsersMeProfileImageResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type PostUsersMeReauthXResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -13087,6 +13377,40 @@ func (r GetUsersUserIdFollowersResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r GetUsersUserIdFollowersResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type DeleteUserProfileImageResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+}
+
+// GetBody returns the raw response body bytes
+func (r DeleteUserProfileImageResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r DeleteUserProfileImageResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r DeleteUserProfileImageResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r DeleteUserProfileImageResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -14850,6 +15174,36 @@ func (c *ClientWithResponses) PutUsersMePasswordWithResponse(ctx context.Context
 	return ParsePutUsersMePasswordResponse(rsp)
 }
 
+// DeleteUsersMeProfileImageWithResponse 내 프로필 사진 삭제
+//
+// 프로필 사진을 비우고 S3 객체를 삭제합니다. 사진이 없어도 성공합니다.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with DELETE /users/me/profile-image (the `DeleteUsersMeProfileImage` operationId).
+func (c *ClientWithResponses) DeleteUsersMeProfileImageWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*DeleteUsersMeProfileImageResponse, error) {
+	rsp, err := c.DeleteUsersMeProfileImage(ctx, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseDeleteUsersMeProfileImageResponse(rsp)
+}
+
+// PutUsersMeProfileImageWithBodyWithResponse 내 프로필 사진 등록·교체
+//
+// 업로드한 이미지를 정사각형으로 잘라 256px JPEG로 다시 인코딩해 저장합니다(EXIF 등 메타데이터 제거). 이전 사진은 삭제됩니다.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /users/me/profile-image (the `PutUsersMeProfileImage` operationId).
+func (c *ClientWithResponses) PutUsersMeProfileImageWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*PutUsersMeProfileImageResponse, error) {
+	rsp, err := c.PutUsersMeProfileImageWithBody(ctx, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParsePutUsersMeProfileImageResponse(rsp)
+}
+
 // PostUsersMeReauthXWithBodyWithResponse 회원 탈퇴용 X 재인증 완료
 //
 // X OAuth 2.0 콜백을 검증하여 현재 사용자 본인임을 확인하고 단기 재인증 토큰을 발급합니다.
@@ -15003,6 +15357,21 @@ func (c *ClientWithResponses) GetUsersUserIdFollowersWithResponse(ctx context.Co
 		return nil, err
 	}
 	return ParseGetUsersUserIdFollowersResponse(rsp)
+}
+
+// DeleteUserProfileImageWithResponse 유저 프로필 사진 삭제 (관리자 전용)
+//
+// 부적절한 사진 신고 등에 대응해 해당 유저의 프로필 사진을 비우고 S3 객체를 삭제합니다. 사진이 없어도 204를 반환합니다.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with DELETE /users/{userId}/profile-image (the `DeleteUserProfileImage` operationId).
+func (c *ClientWithResponses) DeleteUserProfileImageWithResponse(ctx context.Context, userId openapi_types.UUID, reqEditors ...RequestEditorFn) (*DeleteUserProfileImageResponse, error) {
+	rsp, err := c.DeleteUserProfileImage(ctx, userId, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseDeleteUserProfileImageResponse(rsp)
 }
 
 // PostVenuesWithBodyWithResponse 공연장 등록
@@ -17134,6 +17503,76 @@ func ParsePutUsersMePasswordResponse(rsp *http.Response) (*PutUsersMePasswordRes
 	return response, nil
 }
 
+// ParseDeleteUsersMeProfileImageResponse parses an HTTP response from a DeleteUsersMeProfileImageWithResponse call
+func ParseDeleteUsersMeProfileImageResponse(rsp *http.Response) (*DeleteUsersMeProfileImageResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &DeleteUsersMeProfileImageResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest UserProfile
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case rsp.StatusCode == 401:
+		break // No content-type
+
+	case rsp.StatusCode == 403:
+		break // No content-type
+
+	}
+
+	return response, nil
+}
+
+// ParsePutUsersMeProfileImageResponse parses an HTTP response from a PutUsersMeProfileImageWithResponse call
+func ParsePutUsersMeProfileImageResponse(rsp *http.Response) (*PutUsersMeProfileImageResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &PutUsersMeProfileImageResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest UserProfile
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case rsp.StatusCode == 400:
+		break // No content-type
+
+	case rsp.StatusCode == 401:
+		break // No content-type
+
+	case rsp.StatusCode == 403:
+		break // No content-type
+
+	case rsp.StatusCode == 503:
+		break // No content-type
+
+	}
+
+	return response, nil
+}
+
 // ParsePostUsersMeReauthXResponse parses an HTTP response from a PostUsersMeReauthXWithResponse call
 func ParsePostUsersMeReauthXResponse(rsp *http.Response) (*PostUsersMeReauthXResponse, error) {
 	bodyBytes, err := io.ReadAll(rsp.Body)
@@ -17392,6 +17831,22 @@ func ParseGetUsersUserIdFollowersResponse(rsp *http.Response) (*GetUsersUserIdFo
 		}
 		response.JSON200 = &dest
 
+	}
+
+	return response, nil
+}
+
+// ParseDeleteUserProfileImageResponse parses an HTTP response from a DeleteUserProfileImageWithResponse call
+func ParseDeleteUserProfileImageResponse(rsp *http.Response) (*DeleteUserProfileImageResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &DeleteUserProfileImageResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
 	}
 
 	return response, nil

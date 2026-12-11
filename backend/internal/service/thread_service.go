@@ -40,13 +40,15 @@ type ThreadView struct {
 	AuthorLevel       int32
 	AuthorIsAdmin     bool
 	AuthorIsBot       bool
-	Content           string
-	RecommendCount    int32
-	ReplyCount        int32
-	IsRecommended     bool
-	IsMine            bool
-	CreatedAt         time.Time
-	UpdatedAt         time.Time
+	// AuthorProfileImageURL is empty when the author has no avatar.
+	AuthorProfileImageURL string
+	Content               string
+	RecommendCount        int32
+	ReplyCount            int32
+	IsRecommended         bool
+	IsMine                bool
+	CreatedAt             time.Time
+	UpdatedAt             time.Time
 }
 
 type ThreadService struct {
@@ -113,6 +115,7 @@ func newThreadView(
 	authorName string,
 	authorExperience int32,
 	authorIsAdmin, authorIsBot bool,
+	authorProfileImageURL string,
 	content string,
 	recommendCount, replyCount int32,
 	isRecommended bool,
@@ -120,18 +123,19 @@ func newThreadView(
 	viewerID *uuid.UUID,
 ) ThreadView {
 	v := ThreadView{
-		ID:                id,
-		EventID:           eventID,
-		AuthorDisplayName: authorName,
-		AuthorLevel:       LevelForExperience(authorExperience),
-		AuthorIsAdmin:     authorIsAdmin,
-		AuthorIsBot:       authorIsBot,
-		Content:           content,
-		RecommendCount:    recommendCount,
-		ReplyCount:        replyCount,
-		IsRecommended:     isRecommended,
-		CreatedAt:         createdAt,
-		UpdatedAt:         updatedAt,
+		ID:                    id,
+		EventID:               eventID,
+		AuthorDisplayName:     authorName,
+		AuthorLevel:           LevelForExperience(authorExperience),
+		AuthorIsAdmin:         authorIsAdmin,
+		AuthorIsBot:           authorIsBot,
+		AuthorProfileImageURL: authorProfileImageURL,
+		Content:               content,
+		RecommendCount:        recommendCount,
+		ReplyCount:            replyCount,
+		IsRecommended:         isRecommended,
+		CreatedAt:             createdAt,
+		UpdatedAt:             updatedAt,
 	}
 	if authorID.Valid {
 		a := authorID.UUID
@@ -217,7 +221,7 @@ func (s *ThreadService) ListThreads(
 	views := make([]ThreadView, 0, len(rows))
 	for _, r := range rows {
 		views = append(views, newThreadView(
-			r.ID, r.EventID, r.AuthorID, r.AuthorDisplayName, r.AuthorExperience, r.AuthorIsAdmin, r.AuthorIsBot, r.Content,
+			r.ID, r.EventID, r.AuthorID, r.AuthorDisplayName, r.AuthorExperience, r.AuthorIsAdmin, r.AuthorIsBot, r.AuthorProfileImageUrl, r.Content,
 			r.RecommendCount, r.ReplyCount, r.IsRecommended, r.CreatedAt, r.UpdatedAt, viewerID,
 		))
 	}
@@ -288,7 +292,7 @@ func (s *ThreadService) CreateThread(ctx context.Context, eventID, authorID uuid
 	}
 
 	v := newThreadView(
-		row.ID, row.EventID, row.AuthorID, row.AuthorDisplayName, row.AuthorExperience, row.AuthorIsAdmin, row.AuthorIsBot, row.Content,
+		row.ID, row.EventID, row.AuthorID, row.AuthorDisplayName, row.AuthorExperience, row.AuthorIsAdmin, row.AuthorIsBot, row.AuthorProfileImageUrl, row.Content,
 		row.RecommendCount, row.ReplyCount, row.IsRecommended, row.CreatedAt, row.UpdatedAt, &viewer,
 	)
 	return &v, nil

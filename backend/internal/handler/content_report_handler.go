@@ -72,7 +72,7 @@ func authorResponse(a *service.AuthorView) *EventThreadAuthor {
 	if a == nil {
 		return nil
 	}
-	return &EventThreadAuthor{Id: a.ID, DisplayName: a.DisplayName, Level: int(a.Level), IsAdmin: a.IsAdmin, IsBot: a.IsBot}
+	return &EventThreadAuthor{Id: a.ID, DisplayName: a.DisplayName, Level: int(a.Level), IsAdmin: a.IsAdmin, IsBot: a.IsBot, ProfileImageUrl: nullableStringPtr(a.ProfileImageURL)}
 }
 
 // ListContentReports implements GET /content-reports

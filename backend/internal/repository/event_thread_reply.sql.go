@@ -132,7 +132,8 @@ SELECT
     COALESCE(u.display_name, '')::text AS author_display_name,
     COALESCE(u.experience, 0)::int AS author_experience,
     COALESCE(u.role = 'ADMIN', false)::bool AS author_is_admin,
-    COALESCE(u.role = 'BOT', false)::bool AS author_is_bot
+    COALESCE(u.role = 'BOT', false)::bool AS author_is_bot,
+    COALESCE(u.profile_image_url, '')::text AS author_profile_image_url
 FROM event_thread_replies rp
 LEFT JOIN users u ON u.id = rp.author_id
 WHERE rp.thread_id = $1
@@ -165,15 +166,16 @@ type ListEventThreadRepliesParams struct {
 }
 
 type ListEventThreadRepliesRow struct {
-	ID                uuid.UUID
-	ThreadID          uuid.UUID
-	AuthorID          uuid.NullUUID
-	Content           string
-	CreatedAt         time.Time
-	AuthorDisplayName string
-	AuthorExperience  int32
-	AuthorIsAdmin     bool
-	AuthorIsBot       bool
+	ID                    uuid.UUID
+	ThreadID              uuid.UUID
+	AuthorID              uuid.NullUUID
+	Content               string
+	CreatedAt             time.Time
+	AuthorDisplayName     string
+	AuthorExperience      int32
+	AuthorIsAdmin         bool
+	AuthorIsBot           bool
+	AuthorProfileImageUrl string
 }
 
 // 오래된 순 → id 순, (created_at, id) 커서 페이지네이션.
@@ -203,6 +205,7 @@ func (q *Queries) ListEventThreadReplies(ctx context.Context, arg ListEventThrea
 			&i.AuthorExperience,
 			&i.AuthorIsAdmin,
 			&i.AuthorIsBot,
+			&i.AuthorProfileImageUrl,
 		); err != nil {
 			return nil, err
 		}

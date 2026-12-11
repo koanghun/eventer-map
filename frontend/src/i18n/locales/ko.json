@@ -194,7 +194,8 @@
             "BOT_NOT_ALLOWED": "봇 계정은 등록, 수정 요청, 투표, 참가 표시, 평점, 추천, UO를 사용할 수 없습니다.",
             "BOT_RATE_LIMITED": "봇 계정의 작성 한도에 도달했습니다.",
             "CANNOT_REPORT_OWN_POST": "자신의 글은 신고할 수 없습니다.",
-            "ALREADY_REPORTED": "이미 신고한 글입니다."
+            "ALREADY_REPORTED": "이미 신고한 글입니다.",
+            "PROFILE_IMAGE_STORAGE_UNAVAILABLE": "지금은 프로필 사진을 등록할 수 없습니다. 잠시 후 다시 시도해 주세요."
         },
         "accessDenied": "접근 권한이 없습니다.",
         "serverError": "서버 오류가 발생했습니다. 잠시 후 다시 시도해주세요.",
@@ -422,7 +423,17 @@
         "deleteXReauthFailed": "X 재인증에 실패했습니다.",
         "noEmailPlaceholder": "이메일 없음 (X 계정으로 가입)",
         "passwordUnavailableNoEmail": "이메일 정보가 없는 X 계정은 비밀번호를 설정할 수 없습니다.",
-        "setPassword": "비밀번호 설정하기"
+        "setPassword": "비밀번호 설정하기",
+        "changePhoto": "사진 변경",
+        "uploadPhoto": "사진 등록",
+        "removePhoto": "삭제",
+        "photoHint": "JPG 또는 PNG, 최대 5MB. 정사각형으로 잘립니다.",
+        "photoInvalidType": "JPG 또는 PNG 이미지만 사용할 수 있습니다.",
+        "photoTooLarge": "이미지는 5MB 이하여야 합니다.",
+        "photoUpdated": "프로필 사진을 변경했습니다.",
+        "photoUpdateFailed": "프로필 사진을 변경하지 못했습니다.",
+        "photoRemoved": "프로필 사진을 삭제했습니다.",
+        "photoRemoveFailed": "프로필 사진을 삭제하지 못했습니다."
     },
     "seo": {
         "title": "Eventer Map",
@@ -862,7 +873,9 @@
         "openEvent": "이벤트 열기",
         "deletePost": "글 삭제",
         "dismiss": "기각",
-        "actionFailed": "신고를 처리하지 못했어요."
+        "actionFailed": "신고를 처리하지 못했어요.",
+        "removeAvatar": "프로필 사진 삭제",
+        "avatarRemoved": "프로필 사진을 삭제했습니다."
     },
     "threadNotifications": {
         "title": "답글·멘션",

@@ -15,12 +15,12 @@ import (
 )
 
 func notificationRows(n int) *stubRows {
-	rows := &stubRows{cols: make([]string, 14)}
+	rows := &stubRows{cols: make([]string, 15)}
 	base := time.Date(2026, 12, 10, 0, 0, 0, 0, time.UTC)
 	for i := 0; i < n; i++ {
 		rows.data = append(rows.data, []driver.Value{
 			uuid.NewString(), NotificationKindThreadReply, uuid.NewString(), uuid.NewString(), uuid.NewString(),
-			base.Add(-time.Duration(i) * time.Minute), nil, uuid.NewString(), "Fes", "hi", "alice", int64(0), false, false,
+			base.Add(-time.Duration(i) * time.Minute), nil, uuid.NewString(), "Fes", "hi", "alice", int64(0), false, false, "",
 		})
 	}
 	return rows

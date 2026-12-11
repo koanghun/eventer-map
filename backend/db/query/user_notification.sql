@@ -46,7 +46,8 @@ SELECT
     COALESCE(u.display_name, '')::text AS actor_display_name,
     COALESCE(u.experience, 0)::int AS actor_experience,
     COALESCE(u.role = 'ADMIN', false)::bool AS actor_is_admin,
-    COALESCE(u.role = 'BOT', false)::bool AS actor_is_bot
+    COALESCE(u.role = 'BOT', false)::bool AS actor_is_bot,
+    COALESCE(u.profile_image_url, '')::text AS actor_profile_image_url
 FROM user_notifications n
 JOIN event_threads t ON t.id = n.thread_id
 LEFT JOIN events e ON e.id = t.event_id

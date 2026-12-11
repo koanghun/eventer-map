@@ -35,10 +35,12 @@ SELECT
     COALESCE(rep.experience, 0)::int AS reporter_experience,
     COALESCE(rep.role = 'ADMIN', false)::bool AS reporter_is_admin,
     COALESCE(rep.role = 'BOT', false)::bool AS reporter_is_bot,
+    COALESCE(rep.profile_image_url, '')::text AS reporter_profile_image_url,
     COALESCE(au.display_name, '')::text AS target_author_display_name,
     COALESCE(au.experience, 0)::int AS target_author_experience,
     COALESCE(au.role = 'ADMIN', false)::bool AS target_author_is_admin,
-    COALESCE(au.role = 'BOT', false)::bool AS target_author_is_bot
+    COALESCE(au.role = 'BOT', false)::bool AS target_author_is_bot,
+    COALESCE(au.profile_image_url, '')::text AS target_author_profile_image_url
 FROM content_reports cr
 LEFT JOIN event_threads t ON t.id = cr.thread_id
 LEFT JOIN events e ON e.id = t.event_id

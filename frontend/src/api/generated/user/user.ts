@@ -38,6 +38,7 @@ import type {
   PostUsersMeUnlinkGoogle200,
   PostUsersMeUnlinkX200,
   PutUsersMePassword200,
+  PutUsersMeProfileImageBody,
   UpdatePasswordRequest,
   UpdateProfileRequest,
   UserEventAction,
@@ -287,6 +288,122 @@ export const usePutUsersMePassword = <TError = void,
       > => {
 
       const mutationOptions = getPutUsersMePasswordMutationOptions(options);
+
+      return useMutation(mutationOptions);
+    }
+    /**
+ * 업로드한 이미지를 정사각형으로 잘라 256px JPEG로 다시 인코딩해 저장합니다(EXIF 등 메타데이터 제거). 이전 사진은 삭제됩니다.
+ * @summary 내 프로필 사진 등록·교체
+ */
+export const putUsersMeProfileImage = (
+    putUsersMeProfileImageBody: PutUsersMeProfileImageBody,
+ options?: SecondParameter<typeof customInstance>,) => {
+      
+      const formData = new FormData();
+formData.append('profileImage', putUsersMeProfileImageBody.profileImage)
+
+      return customInstance<UserProfile>(
+      {url: `/users/me/profile-image`, method: 'PUT',
+      headers: {'Content-Type': 'multipart/form-data', },
+       data: formData
+    },
+      options);
+    }
+  
+
+
+export const getPutUsersMeProfileImageMutationOptions = <TError = void,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof putUsersMeProfileImage>>, TError,{data: PutUsersMeProfileImageBody}, TContext>, request?: SecondParameter<typeof customInstance>}
+): UseMutationOptions<Awaited<ReturnType<typeof putUsersMeProfileImage>>, TError,{data: PutUsersMeProfileImageBody}, TContext> => {
+const {mutation: mutationOptions, request: requestOptions} = options ?? {};
+
+      
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof putUsersMeProfileImage>>, {data: PutUsersMeProfileImageBody}> = (props) => {
+          const {data} = props ?? {};
+
+          return  putUsersMeProfileImage(data,requestOptions)
+        }
+
+        
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type PutUsersMeProfileImageMutationResult = NonNullable<Awaited<ReturnType<typeof putUsersMeProfileImage>>>
+    export type PutUsersMeProfileImageMutationBody = PutUsersMeProfileImageBody
+    export type PutUsersMeProfileImageMutationError = void
+
+    /**
+ * @summary 내 프로필 사진 등록·교체
+ */
+export const usePutUsersMeProfileImage = <TError = void,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof putUsersMeProfileImage>>, TError,{data: PutUsersMeProfileImageBody}, TContext>, request?: SecondParameter<typeof customInstance>}
+): UseMutationResult<
+        Awaited<ReturnType<typeof putUsersMeProfileImage>>,
+        TError,
+        {data: PutUsersMeProfileImageBody},
+        TContext
+      > => {
+
+      const mutationOptions = getPutUsersMeProfileImageMutationOptions(options);
+
+      return useMutation(mutationOptions);
+    }
+    /**
+ * 프로필 사진을 비우고 S3 객체를 삭제합니다. 사진이 없어도 성공합니다.
+ * @summary 내 프로필 사진 삭제
+ */
+export const deleteUsersMeProfileImage = (
+    
+ options?: SecondParameter<typeof customInstance>,) => {
+      
+      
+      return customInstance<UserProfile>(
+      {url: `/users/me/profile-image`, method: 'DELETE'
+    },
+      options);
+    }
+  
+
+
+export const getDeleteUsersMeProfileImageMutationOptions = <TError = void,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deleteUsersMeProfileImage>>, TError,void, TContext>, request?: SecondParameter<typeof customInstance>}
+): UseMutationOptions<Awaited<ReturnType<typeof deleteUsersMeProfileImage>>, TError,void, TContext> => {
+const {mutation: mutationOptions, request: requestOptions} = options ?? {};
+
+      
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof deleteUsersMeProfileImage>>, void> = () => {
+          
+
+          return  deleteUsersMeProfileImage(requestOptions)
+        }
+
+        
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type DeleteUsersMeProfileImageMutationResult = NonNullable<Awaited<ReturnType<typeof deleteUsersMeProfileImage>>>
+    
+    export type DeleteUsersMeProfileImageMutationError = void
+
+    /**
+ * @summary 내 프로필 사진 삭제
+ */
+export const useDeleteUsersMeProfileImage = <TError = void,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deleteUsersMeProfileImage>>, TError,void, TContext>, request?: SecondParameter<typeof customInstance>}
+): UseMutationResult<
+        Awaited<ReturnType<typeof deleteUsersMeProfileImage>>,
+        TError,
+        void,
+        TContext
+      > => {
+
+      const mutationOptions = getDeleteUsersMeProfileImageMutationOptions(options);
 
       return useMutation(mutationOptions);
     }
@@ -1225,6 +1342,62 @@ export const useDeleteUsersUserIdFollow = <TError = unknown,
       > => {
 
       const mutationOptions = getDeleteUsersUserIdFollowMutationOptions(options);
+
+      return useMutation(mutationOptions);
+    }
+    /**
+ * 부적절한 사진 신고 등에 대응해 해당 유저의 프로필 사진을 비우고 S3 객체를 삭제합니다. 사진이 없어도 204를 반환합니다.
+ * @summary 유저 프로필 사진 삭제 (관리자 전용)
+ */
+export const deleteUserProfileImage = (
+    userId: string,
+ options?: SecondParameter<typeof customInstance>,) => {
+      
+      
+      return customInstance<void>(
+      {url: `/users/${userId}/profile-image`, method: 'DELETE'
+    },
+      options);
+    }
+  
+
+
+export const getDeleteUserProfileImageMutationOptions = <TError = void,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deleteUserProfileImage>>, TError,{userId: string}, TContext>, request?: SecondParameter<typeof customInstance>}
+): UseMutationOptions<Awaited<ReturnType<typeof deleteUserProfileImage>>, TError,{userId: string}, TContext> => {
+const {mutation: mutationOptions, request: requestOptions} = options ?? {};
+
+      
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof deleteUserProfileImage>>, {userId: string}> = (props) => {
+          const {userId} = props ?? {};
+
+          return  deleteUserProfileImage(userId,requestOptions)
+        }
+
+        
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type DeleteUserProfileImageMutationResult = NonNullable<Awaited<ReturnType<typeof deleteUserProfileImage>>>
+    
+    export type DeleteUserProfileImageMutationError = void
+
+    /**
+ * @summary 유저 프로필 사진 삭제 (관리자 전용)
+ */
+export const useDeleteUserProfileImage = <TError = void,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deleteUserProfileImage>>, TError,{userId: string}, TContext>, request?: SecondParameter<typeof customInstance>}
+): UseMutationResult<
+        Awaited<ReturnType<typeof deleteUserProfileImage>>,
+        TError,
+        {userId: string},
+        TContext
+      > => {
+
+      const mutationOptions = getDeleteUserProfileImageMutationOptions(options);
 
       return useMutation(mutationOptions);
     }

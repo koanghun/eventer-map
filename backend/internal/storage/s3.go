@@ -19,7 +19,13 @@ type Uploader interface {
 	DeleteArtistProfileImageByURL(ctx context.Context, imageURL string) error
 }
 
-// S3Storage implements Uploader using AWS S3.
+// UserImageStore defines the interface for uploading/deleting user avatars.
+type UserImageStore interface {
+	UploadUserProfileImage(ctx context.Context, jpegBody io.Reader) (string, error)
+	DeleteUserProfileImageByURL(ctx context.Context, imageURL string) error
+}
+
+// S3Storage implements Uploader and UserImageStore using AWS S3.
 type S3Storage struct {
 	client        *s3.Client
 	bucketName    string
@@ -71,12 +77,13 @@ func NewS3StorageFromEnv(ctx context.Context) (*S3Storage, error) {
 	}, nil
 }
 
+const (
+	artistProfilePrefix = "artists/profiles/"
+	userProfilePrefix   = "users/profiles/"
+)
+
 // UploadArtistProfileImage uploads the original profile image stream to S3 and returns its S3 URL.
 func (s *S3Storage) UploadArtistProfileImage(ctx context.Context, body io.Reader, contentType string) (string, error) {
-	if s == nil || s.client == nil || s.bucketName == "" {
-		return "", fmt.Errorf("S3 storage is not configured (set S3_MEDIA_BUCKET)")
-	}
-
 	var ext string
 	switch contentType {
 	case "image/jpeg":
@@ -86,9 +93,21 @@ func (s *S3Storage) UploadArtistProfileImage(ctx context.Context, body io.Reader
 	default:
 		return "", fmt.Errorf("unsupported content type: %s", contentType)
 	}
+	return s.put(ctx, artistProfilePrefix, ext, contentType, body)
+}
+
+// UploadUserProfileImage uploads an already re-encoded JPEG avatar and returns its URL.
+func (s *S3Storage) UploadUserProfileImage(ctx context.Context, jpegBody io.Reader) (string, error) {
+	return s.put(ctx, userProfilePrefix, ".jpg", "image/jpeg", jpegBody)
+}
+
+func (s *S3Storage) put(ctx context.Context, prefix, ext, contentType string, body io.Reader) (string, error) {
+	if s == nil || s.client == nil || s.bucketName == "" {
+		return "", fmt.Errorf("S3 storage is not configured (set S3_MEDIA_BUCKET)")
+	}
 
 	// Generate an unpredictable UUID key so user filenames are never trusted in paths.
-	objectKey := fmt.Sprintf("artists/profiles/%s%s", uuid.NewString(), ext)
+	objectKey := prefix + uuid.NewString() + ext
 
 	_, err := s.client.PutObject(ctx, &s3.PutObjectInput{
 		Bucket:      aws.String(s.bucketName),
@@ -107,7 +126,7 @@ func (s *S3Storage) UploadArtistProfileImage(ctx context.Context, body io.Reader
 	return fmt.Sprintf("https://%s.s3.%s.amazonaws.com/%s", s.bucketName, s.region, objectKey), nil
 }
 
-func (s *S3Storage) extractArtistProfileObjectKey(imageURL string) (string, bool) {
+func (s *S3Storage) extractObjectKey(imageURL, keyPrefix string) (string, bool) {
 	if s == nil {
 		return "", false
 	}
@@ -134,9 +153,9 @@ func (s *S3Storage) extractArtistProfileObjectKey(imageURL string) (string, bool
 		if idx := strings.IndexAny(key, "?#"); idx >= 0 {
 			key = key[:idx]
 		}
-		if strings.HasPrefix(key, "artists/profiles/") &&
+		if strings.HasPrefix(key, keyPrefix) &&
 			!strings.Contains(key, "..") &&
-			len(key) > len("artists/profiles/") {
+			len(key) > len(keyPrefix) {
 			return key, true
 		}
 	}
@@ -146,10 +165,19 @@ func (s *S3Storage) extractArtistProfileObjectKey(imageURL string) (string, bool
 
 // DeleteArtistProfileImageByURL removes an S3 object previously uploaded to artists/profiles/ if it matches this bucket.
 func (s *S3Storage) DeleteArtistProfileImageByURL(ctx context.Context, imageURL string) error {
+	return s.deleteByURL(ctx, imageURL, artistProfilePrefix)
+}
+
+// DeleteUserProfileImageByURL removes an S3 object previously uploaded to users/profiles/ if it matches this bucket.
+func (s *S3Storage) DeleteUserProfileImageByURL(ctx context.Context, imageURL string) error {
+	return s.deleteByURL(ctx, imageURL, userProfilePrefix)
+}
+
+func (s *S3Storage) deleteByURL(ctx context.Context, imageURL, keyPrefix string) error {
 	if s == nil || s.client == nil || s.bucketName == "" {
 		return nil
 	}
-	objectKey, ok := s.extractArtistProfileObjectKey(imageURL)
+	objectKey, ok := s.extractObjectKey(imageURL, keyPrefix)
 	if !ok {
 		return nil
 	}

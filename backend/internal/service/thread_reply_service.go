@@ -44,9 +44,11 @@ type ReplyView struct {
 	AuthorLevel       int32
 	AuthorIsAdmin     bool
 	AuthorIsBot       bool
-	Content           string
-	IsMine            bool
-	CreatedAt         time.Time
+	// AuthorProfileImageURL is empty when the author has no avatar.
+	AuthorProfileImageURL string
+	Content               string
+	IsMine                bool
+	CreatedAt             time.Time
 }
 
 type replyCursor struct {
@@ -219,14 +221,15 @@ func (s *ThreadService) checkBotReplyLimits(ctx context.Context, botID, threadID
 
 func newReplyView(r repository.ListEventThreadRepliesRow, viewerID *uuid.UUID) ReplyView {
 	v := ReplyView{
-		ID:                r.ID,
-		ThreadID:          r.ThreadID,
-		AuthorDisplayName: r.AuthorDisplayName,
-		AuthorLevel:       LevelForExperience(r.AuthorExperience),
-		AuthorIsAdmin:     r.AuthorIsAdmin,
-		AuthorIsBot:       r.AuthorIsBot,
-		Content:           r.Content,
-		CreatedAt:         r.CreatedAt,
+		ID:                    r.ID,
+		ThreadID:              r.ThreadID,
+		AuthorDisplayName:     r.AuthorDisplayName,
+		AuthorLevel:           LevelForExperience(r.AuthorExperience),
+		AuthorIsAdmin:         r.AuthorIsAdmin,
+		AuthorIsBot:           r.AuthorIsBot,
+		AuthorProfileImageURL: r.AuthorProfileImageUrl,
+		Content:               r.Content,
+		CreatedAt:             r.CreatedAt,
 	}
 	if r.AuthorID.Valid {
 		a := r.AuthorID.UUID
@@ -332,16 +335,17 @@ func (s *ThreadService) CreateReply(ctx context.Context, threadID, authorID uuid
 	}
 
 	v := ReplyView{
-		ID:                created.ID,
-		ThreadID:          created.ThreadID,
-		AuthorID:          &authorID,
-		AuthorDisplayName: author.DisplayName,
-		AuthorLevel:       LevelForExperience(author.Experience),
-		AuthorIsAdmin:     author.Role == "ADMIN",
-		AuthorIsBot:       author.Role == RoleBot,
-		Content:           created.Content,
-		IsMine:            true,
-		CreatedAt:         created.CreatedAt,
+		ID:                    created.ID,
+		ThreadID:              created.ThreadID,
+		AuthorID:              &authorID,
+		AuthorDisplayName:     author.DisplayName,
+		AuthorLevel:           LevelForExperience(author.Experience),
+		AuthorIsAdmin:         author.Role == "ADMIN",
+		AuthorIsBot:           author.Role == RoleBot,
+		AuthorProfileImageURL: author.ProfileImageUrl.String,
+		Content:               created.Content,
+		IsMine:                true,
+		CreatedAt:             created.CreatedAt,
 	}
 	return &v, nil
 }

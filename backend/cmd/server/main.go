@@ -138,6 +138,7 @@ func newServiceDeps(ctx context.Context) service.Deps {
 		log.Printf("WARNING: Failed to initialize S3 storage: %v", err)
 	} else if s3Storage != nil {
 		deps.Uploader = s3Storage
+		deps.UserImages = s3Storage
 	}
 
 	if xClient := auth.NewXOAuthClientFromEnv(); xClient != nil && xClient.IsConfigured() {

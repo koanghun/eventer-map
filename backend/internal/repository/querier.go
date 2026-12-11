@@ -178,6 +178,7 @@ type Querier interface {
 	// venues.normalized_name / normalized_english_name generated columns,
 	// so matching never depends on Go vs. DB locale rules. LIKE metacharacters in the term are escaped.
 	SearchVenues(ctx context.Context, arg SearchVenuesParams) ([]SearchVenuesRow, error)
+	SetUserProfileImage(ctx context.Context, arg SetUserProfileImageParams) (User, error)
 	// 잔액이 충분할 때만 울트라 오렌지(tokens)를 차감합니다. 잔액 부족이면 0을 반환합니다.
 	SpendUserTokens(ctx context.Context, arg SpendUserTokensParams) (int64, error)
 	UnblockUser(ctx context.Context, arg UnblockUserParams) error

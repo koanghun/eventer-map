@@ -17,13 +17,15 @@ type NotificationView struct {
 	ActorLevel       int32
 	ActorIsAdmin     bool
 	ActorIsBot       bool
-	EventID          uuid.UUID
-	EventTitle       string
-	ThreadID         uuid.UUID
-	ReplyID          *uuid.UUID
-	Content          string
-	IsRead           bool
-	CreatedAt        time.Time
+	// ActorProfileImageURL is empty when the actor has no avatar.
+	ActorProfileImageURL string
+	EventID              uuid.UUID
+	EventTitle           string
+	ThreadID             uuid.UUID
+	ReplyID              *uuid.UUID
+	Content              string
+	IsRead               bool
+	CreatedAt            time.Time
 }
 
 type NotificationPage struct {
@@ -83,18 +85,19 @@ func (s *NotificationService) List(ctx context.Context, userID uuid.UUID, cursor
 	page.Notifications = make([]NotificationView, 0, len(rows))
 	for _, r := range rows {
 		v := NotificationView{
-			ID:               r.ID,
-			Kind:             r.Kind,
-			ActorDisplayName: r.ActorDisplayName,
-			ActorLevel:       LevelForExperience(r.ActorExperience),
-			ActorIsAdmin:     r.ActorIsAdmin,
-			ActorIsBot:       r.ActorIsBot,
-			EventID:          r.EventID,
-			EventTitle:       r.EventTitle,
-			ThreadID:         r.ThreadID,
-			Content:          r.Content,
-			IsRead:           r.ReadAt.Valid,
-			CreatedAt:        r.CreatedAt,
+			ID:                   r.ID,
+			Kind:                 r.Kind,
+			ActorDisplayName:     r.ActorDisplayName,
+			ActorLevel:           LevelForExperience(r.ActorExperience),
+			ActorIsAdmin:         r.ActorIsAdmin,
+			ActorIsBot:           r.ActorIsBot,
+			ActorProfileImageURL: r.ActorProfileImageUrl,
+			EventID:              r.EventID,
+			EventTitle:           r.EventTitle,
+			ThreadID:             r.ThreadID,
+			Content:              r.Content,
+			IsRead:               r.ReadAt.Valid,
+			CreatedAt:            r.CreatedAt,
 		}
 		if r.ActorID.Valid {
 			a := r.ActorID.UUID

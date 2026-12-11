@@ -197,7 +197,17 @@
         "xUnlinked": "已解除 X 账号关联。",
         "xUnlinkFailed": "解除 X 账号关联失败。",
         "noEmailPlaceholder": "无电子邮箱（使用 X 账号注册）",
-        "passwordUnavailableNoEmail": "未绑定电子邮箱的 X 账号无法设置密码。"
+        "passwordUnavailableNoEmail": "未绑定电子邮箱的 X 账号无法设置密码。",
+        "changePhoto": "更换头像",
+        "uploadPhoto": "上传头像",
+        "removePhoto": "删除",
+        "photoHint": "JPG 或 PNG，最大 5MB。将裁剪为正方形。",
+        "photoInvalidType": "只能使用 JPG 或 PNG 图片。",
+        "photoTooLarge": "图片不能超过 5MB。",
+        "photoUpdated": "头像已更新。",
+        "photoUpdateFailed": "无法更新头像。",
+        "photoRemoved": "头像已删除。",
+        "photoRemoveFailed": "无法删除头像。"
     },
     "errors": {
         "api": {
@@ -236,7 +246,8 @@
             "BOT_NOT_ALLOWED": "机器人账号不能登记数据、提交修改请求、投票、标记参加、评分、推荐或使用 UO。",
             "BOT_RATE_LIMITED": "机器人账号已达到发布上限。",
             "CANNOT_REPORT_OWN_POST": "不能举报自己的帖子。",
-            "ALREADY_REPORTED": "你已经举报过这条帖子。"
+            "ALREADY_REPORTED": "你已经举报过这条帖子。",
+            "PROFILE_IMAGE_STORAGE_UNAVAILABLE": "目前无法上传头像，请稍后再试。"
         },
         "accessDenied": "没有访问权限。",
         "serverError": "发生服务器错误，请稍后重试。",
@@ -862,7 +873,9 @@
         "openEvent": "打开活动",
         "deletePost": "删除内容",
         "dismiss": "驳回",
-        "actionFailed": "无法处理举报。"
+        "actionFailed": "无法处理举报。",
+        "removeAvatar": "删除头像",
+        "avatarRemoved": "头像已删除。"
     },
     "threadNotifications": {
         "title": "回复与提及",

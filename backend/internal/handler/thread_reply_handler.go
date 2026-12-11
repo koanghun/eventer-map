@@ -14,16 +14,17 @@ import (
 	openapi_types "github.com/oapi-codegen/runtime/types"
 )
 
-func threadAuthor(id *uuid.UUID, name string, level int32, isAdmin, isBot bool) *EventThreadAuthor {
+func threadAuthor(id *uuid.UUID, name string, level int32, isAdmin, isBot bool, profileImageURL string) *EventThreadAuthor {
 	if id == nil {
 		return nil
 	}
 	return &EventThreadAuthor{
-		Id:          openapi_types.UUID(*id),
-		DisplayName: name,
-		Level:       int(level),
-		IsAdmin:     isAdmin,
-		IsBot:       isBot,
+		Id:              openapi_types.UUID(*id),
+		DisplayName:     name,
+		Level:           int(level),
+		IsAdmin:         isAdmin,
+		IsBot:           isBot,
+		ProfileImageUrl: nullableStringPtr(profileImageURL),
 	}
 }
 
@@ -31,7 +32,7 @@ func mapReplyViewToResponse(v service.ReplyView) EventThreadReply {
 	return EventThreadReply{
 		Id:        openapi_types.UUID(v.ID),
 		ThreadId:  openapi_types.UUID(v.ThreadID),
-		Author:    threadAuthor(v.AuthorID, v.AuthorDisplayName, v.AuthorLevel, v.AuthorIsAdmin, v.AuthorIsBot),
+		Author:    threadAuthor(v.AuthorID, v.AuthorDisplayName, v.AuthorLevel, v.AuthorIsAdmin, v.AuthorIsBot, v.AuthorProfileImageURL),
 		Content:   v.Content,
 		IsMine:    v.IsMine,
 		CreatedAt: v.CreatedAt,
@@ -161,7 +162,7 @@ func (s *Server) ListMyNotifications(w http.ResponseWriter, r *http.Request, par
 		item := UserNotification{
 			Id:         openapi_types.UUID(n.ID),
 			Kind:       UserNotificationKind(n.Kind),
-			Actor:      threadAuthor(n.ActorID, n.ActorDisplayName, n.ActorLevel, n.ActorIsAdmin, n.ActorIsBot),
+			Actor:      threadAuthor(n.ActorID, n.ActorDisplayName, n.ActorLevel, n.ActorIsAdmin, n.ActorIsBot, n.ActorProfileImageURL),
 			EventId:    openapi_types.UUID(n.EventID),
 			EventTitle: n.EventTitle,
 			ThreadId:   openapi_types.UUID(n.ThreadID),
