@@ -62,10 +62,46 @@ type Memory struct {
 	Reflection string
 	Related    []store.Post // earlier posts about the same artist, newest first
 	Recent     []store.Post // latest posts, newest first, so she does not repeat herself
+	Taste      Taste
+}
+
+// Taste is what イベマちゃん has come to like from how people reacted to her posts, strongest first.
+type Taste struct {
+	Artists    []string
+	Categories []string // event categories such as LIVE
+}
+
+var categoryNames = map[string]string{
+	"LIVE": "ライブ", "FESTIVAL": "フェス", "MUSICAL": "ミュージカル", "PLAY": "舞台", "FAN_MEETING": "ファンミーティング",
+	"TALK_SHOW": "トークショー", "EXHIBITION": "展示", "POPUP_STORE": "ポップアップストア", "READING": "朗読劇",
+}
+
+func (t Taste) write(b *strings.Builder) {
+	var cats []string
+	for _, c := range t.Categories {
+		if name, ok := categoryNames[c]; ok {
+			cats = append(cats, name)
+		}
+	}
+	if len(t.Artists) == 0 && len(cats) == 0 {
+		return
+	}
+	b.WriteString("## ウチの最近の好み（ウチの投稿へのみんなの反応から。行ったことはない。自然なら「最近〜にハマってる」と触れてよい）\n")
+	if len(t.Artists) > 0 {
+		names := make([]string, len(t.Artists))
+		for i, a := range t.Artists {
+			names[i] = quoted(a, 40)
+		}
+		fmt.Fprintf(b, "- 出演者: %s\n", strings.Join(names, "、"))
+	}
+	if len(cats) > 0 {
+		fmt.Fprintf(b, "- 種類: %s\n", strings.Join(cats, "、"))
+	}
 }
 
 func (m Memory) empty() bool {
-	return len(m.Diary) == 0 && m.Reflection == "" && len(m.Related) == 0 && len(m.Recent) == 0
+	return len(m.Diary) == 0 && m.Reflection == "" && len(m.Related) == 0 && len(m.Recent) == 0 &&
+		len(m.Taste.Artists) == 0 && len(m.Taste.Categories) == 0
 }
 
 func (m Memory) write(b *strings.Builder) {
@@ -88,6 +124,7 @@ func (m Memory) write(b *strings.Builder) {
 			fmt.Fprintf(b, "- %s「%s」%s\n", p.At.Format("2006-01-02"), quoted(p.Content, MaxPostRunes), eventNote(p.EventTitle))
 		}
 	}
+	m.Taste.write(b)
 	if len(m.Recent) > 0 {
 		b.WriteString("## 最近の投稿（同じ言い回しや書き出しを繰り返さない）\n")
 		for _, p := range m.Recent {

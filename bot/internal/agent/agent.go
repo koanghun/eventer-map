@@ -133,6 +133,18 @@ func (a *Agent) Tick(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	tst, err := a.taste(ctx, now)
+	if err != nil {
+		return err
+	}
+	if n, err := a.store.CountAll(ctx, kindThreadPost); err != nil {
+		return err
+	} else if n%tastePickEvery == tastePickEvery-1 {
+		if ordered, ok := tst.byTaste(events); ok {
+			a.cfg.Logf("picking by taste")
+			events = ordered
+		}
+	}
 	ev, threads, err := a.pickEvent(ctx, events)
 	if err != nil {
 		return err
@@ -142,14 +154,14 @@ func (a *Agent) Tick(ctx context.Context) error {
 		return nil
 	}
 
-	text, err := a.draft(ctx, now, *ev, threads)
+	text, err := a.draft(ctx, now, *ev, threads, tst)
 	if err != nil {
 		return fmt.Errorf("event %s: %w", *ev.Id, err)
 	}
 
 	action := store.Action{
 		Kind: kindThreadPost, EventID: ev.Id.String(), EventTitle: deref(ev.Title), Artist: deref(ev.TopArtistName),
-		Content: text, DryRun: !a.cfg.Post, At: now,
+		Category: categoryOf(*ev), Content: text, DryRun: !a.cfg.Post, At: now,
 	}
 	if a.cfg.Post {
 		th, err := a.api.PostThread(ctx, *ev.Id, text)
@@ -192,7 +204,8 @@ func (a *Agent) refusalPause(ctx context.Context, now time.Time, status int) (ti
 	return until, nil
 }
 
-// pickEvent returns the most-attended event without a post from the bot (local log or server isMine).
+// pickEvent returns the first event in order without a post from the bot (local log or server isMine).
+// The API lists events by attendance; on taste turns they come ordered by taste instead.
 func (a *Agent) pickEvent(ctx context.Context, events []api.EventSummary) (*api.EventSummary, []api.EventThread, error) {
 	for i := range events {
 		ev := &events[i]
@@ -219,11 +232,12 @@ func (a *Agent) pickEvent(ctx context.Context, events []api.EventSummary) (*api.
 	return nil, nil, nil
 }
 
-func (a *Agent) draft(ctx context.Context, now time.Time, ev api.EventSummary, threads []api.EventThread) (string, error) {
+func (a *Agent) draft(ctx context.Context, now time.Time, ev api.EventSummary, threads []api.EventThread, tst taste) (string, error) {
 	mem, err := a.memory(ctx, deref(ev.TopArtistName))
 	if err != nil {
 		return "", err
 	}
+	mem.Taste = tst.persona()
 	return a.generate(ctx, persona.ThreadPostMessages(now.In(a.cfg.Location), ev, threads, mem), persona.MaxPostRunes)
 }
 
@@ -287,7 +301,7 @@ func (a *Agent) maintain(ctx context.Context, now time.Time) error {
 	if err != nil {
 		return err
 	}
-	if err := a.refreshRecommends(ctx, posts); err != nil {
+	if err := a.refreshReactions(ctx, posts); err != nil {
 		return err
 	}
 	if err := a.summarizeNotes(ctx, now); err != nil {
@@ -299,10 +313,27 @@ func (a *Agent) maintain(ctx context.Context, now time.Time) error {
 	return a.reflect(ctx, now)
 }
 
-// refreshRecommends reads each post's recommend count from its event's thread list.
-// The list is recommend-ordered and capped at 50, so on busy events a low-rated post may stay
-// unrated; reflections then lean on the posts that did well.
-func (a *Agent) refreshRecommends(ctx context.Context, posts []store.Post) error {
+// refreshReactions reads each post's recommend count from its event's thread list and counts the
+// people who replied to it. The list is recommend-ordered and capped at 50, so on busy events a
+// low-rated post may stay unrated; reflections then lean on the posts that did well.
+func (a *Agent) refreshReactions(ctx context.Context, posts []store.Post) error {
+	for _, p := range posts {
+		id, err := uuid.Parse(p.ThreadID)
+		if err != nil {
+			continue
+		}
+		replies, err := a.api.Replies(ctx, id, repliesToRead)
+		var se *eventer.StatusError
+		if errors.As(err, &se) && se.Status == http.StatusNotFound {
+			continue // the thread was deleted
+		}
+		if err != nil {
+			return err
+		}
+		if err := a.store.SetRepliers(ctx, p.ThreadID, countRepliers(replies)); err != nil {
+			return err
+		}
+	}
 	byEvent := map[string][]store.Post{}
 	for _, p := range posts {
 		if p.ThreadID != "" {
@@ -415,6 +446,13 @@ func hasMine(threads []api.EventThread) bool {
 		}
 	}
 	return false
+}
+
+func categoryOf(ev api.EventSummary) string {
+	if ev.Category == nil {
+		return ""
+	}
+	return string(*ev.Category)
 }
 
 func deref(s *string) string {
