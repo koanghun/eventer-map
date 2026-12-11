@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { formatDistanceToNow, isValid, parseISO } from 'date-fns';
-import { AtSign, CheckCheck, Loader2, MessageCircle } from 'lucide-react';
+import { AtSign, CheckCheck, Flag, Loader2, MessageCircle } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { toast } from '../../store/useToastStore';
 import { cn, getDateFnsLocale } from '../../lib/utils';
@@ -56,9 +56,14 @@ export function ThreadNotificationBell() {
 
     const describe = (item: UserNotification) => {
         const name = item.actor?.displayName || t('eventDetail.thread.unknownAuthor', 'Deleted user');
-        return item.kind === UserNotificationKind.THREAD_REPLY
-            ? t('threadNotifications.reply', { name, defaultValue: '{{name}} replied to your thread' })
-            : t('threadNotifications.mention', { name, defaultValue: '{{name}} mentioned you' });
+        switch (item.kind) {
+            case UserNotificationKind.THREAD_REPLY:
+                return t('threadNotifications.reply', { name, defaultValue: '{{name}} replied to your thread' });
+            case UserNotificationKind.REPORT:
+                return t('threadNotifications.report', { name, defaultValue: '{{name}} reported a post' });
+            default:
+                return t('threadNotifications.mention', { name, defaultValue: '{{name}} mentioned you' });
+        }
     };
 
     return (
@@ -145,7 +150,8 @@ export function ThreadNotificationBell() {
                             {notifications.map((item) => {
                                 const created = parseISO(item.createdAt);
                                 const createdLabel = isValid(created) ? formatDistanceToNow(created, { addSuffix: true, locale }) : '';
-                                const Icon = item.kind === UserNotificationKind.MENTION ? AtSign : MessageCircle;
+                                const Icon =
+                                    item.kind === UserNotificationKind.MENTION ? AtSign : item.kind === UserNotificationKind.REPORT ? Flag : MessageCircle;
                                 return (
                                     <button
                                         key={item.id}

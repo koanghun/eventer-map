@@ -19,6 +19,7 @@ WHERE n.recipient_id = $1
     AND n.read_at IS NULL
     AND (
         n.actor_id IS NULL
+        OR n.kind = 'REPORT'
         OR NOT EXISTS (
             SELECT 1 FROM user_blocks ub
             WHERE (ub.blocker_id = n.recipient_id AND ub.blocked_id = n.actor_id)
@@ -106,6 +107,7 @@ WHERE n.recipient_id = $1
     )
     AND (
         n.actor_id IS NULL
+        OR n.kind = 'REPORT'
         OR NOT EXISTS (
             SELECT 1 FROM user_blocks ub
             WHERE (ub.blocker_id = n.recipient_id AND ub.blocked_id = n.actor_id)
@@ -141,7 +143,7 @@ type ListUserNotificationsRow struct {
 	ActorIsBot       bool
 }
 
-// 최신순. 알림을 만든 뒤 차단한 행위자의 알림은 제외합니다.
+// 최신순. 알림을 만든 뒤 차단한 행위자의 알림은 제외합니다 (신고 알림 REPORT는 제외하지 않음).
 func (q *Queries) ListUserNotifications(ctx context.Context, arg ListUserNotificationsParams) ([]ListUserNotificationsRow, error) {
 	rows, err := q.db.QueryContext(ctx, listUserNotifications,
 		arg.RecipientID,
@@ -201,6 +203,42 @@ type MarkUserNotificationsReadParams struct {
 
 func (q *Queries) MarkUserNotificationsRead(ctx context.Context, arg MarkUserNotificationsReadParams) (int64, error) {
 	result, err := q.db.ExecContext(ctx, markUserNotificationsRead, arg.RecipientID, arg.ReadBefore)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
+const upsertReportNotification = `-- name: UpsertReportNotification :execrows
+INSERT INTO user_notifications (recipient_id, kind, actor_id, thread_id, reply_id)
+SELECT
+    $1::uuid,
+    'REPORT',
+    $2::uuid,
+    $3::uuid,
+    $4::uuid
+WHERE $1::uuid <> $2::uuid
+ON CONFLICT (recipient_id, thread_id, reply_id) WHERE kind = 'REPORT'
+DO UPDATE SET actor_id = EXCLUDED.actor_id, created_at = NOW(), read_at = NULL
+`
+
+type UpsertReportNotificationParams struct {
+	RecipientID uuid.UUID
+	ActorID     uuid.UUID
+	ThreadID    uuid.UUID
+	ReplyID     uuid.NullUUID
+}
+
+// 관리자에게 가는 신고 알림. 모더레이션이므로 차단 관계와 무관하게 만든다.
+// 같은 글에는 알림 하나를 유지하되, 새 신고가 들어오면 최근 신고자로 바꾸고 다시 안 읽음으로 올린다
+// (기각된 글이 다시 신고되거나, 처리 전인 글에 신고가 쌓여도 관리자가 알 수 있게).
+func (q *Queries) UpsertReportNotification(ctx context.Context, arg UpsertReportNotificationParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, upsertReportNotification,
+		arg.RecipientID,
+		arg.ActorID,
+		arg.ThreadID,
+		arg.ReplyID,
+	)
 	if err != nil {
 		return 0, err
 	}

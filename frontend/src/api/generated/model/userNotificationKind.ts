@@ -6,7 +6,7 @@
  */
 
 /**
- * THREAD_REPLY: 내 스레드에 답글, MENTION: 스레드 또는 답글에서 나를 멘션
+ * THREAD_REPLY: 내 스레드에 답글, MENTION: 스레드 또는 답글에서 나를 멘션, REPORT: (관리자) 스레드 또는 답글이 신고됨
  */
 export type UserNotificationKind = typeof UserNotificationKind[keyof typeof UserNotificationKind];
 
@@ -15,4 +15,5 @@ export type UserNotificationKind = typeof UserNotificationKind[keyof typeof User
 export const UserNotificationKind = {
   THREAD_REPLY: 'THREAD_REPLY',
   MENTION: 'MENTION',
+  REPORT: 'REPORT',
 } as const;

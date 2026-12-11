@@ -361,12 +361,21 @@ func (s *ThreadService) DeleteReply(ctx context.Context, replyID, userID uuid.UU
 			return ErrReplyForbidden
 		}
 	}
-	affected, err := s.repo.DeleteEventThreadReply(ctx, replyID)
-	if err != nil {
-		return err
-	}
-	if affected == 0 {
-		return ErrReplyNotFound
-	}
-	return nil
+	return s.repo.InTx(ctx, func(q repository.Querier) error {
+		// Open reports on the reply are settled by its deletion.
+		if _, err := q.ResolveReplyContentReports(ctx, repository.ResolveReplyContentReportsParams{
+			ResolvedBy: uuid.NullUUID{UUID: userID, Valid: true},
+			ReplyID:    uuid.NullUUID{UUID: replyID, Valid: true},
+		}); err != nil {
+			return err
+		}
+		affected, err := q.DeleteEventThreadReply(ctx, replyID)
+		if err != nil {
+			return err
+		}
+		if affected == 0 {
+			return ErrReplyNotFound
+		}
+		return nil
+	})
 }

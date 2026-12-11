@@ -37,9 +37,12 @@ type Querier interface {
 	CountEventAttendees(ctx context.Context, eventID uuid.UUID) (int32, error)
 	CountUnreadFollowingArtistEvents(ctx context.Context, userID uuid.UUID) (int64, error)
 	CountUnreadUserNotifications(ctx context.Context, recipientID uuid.UUID) (int32, error)
+	// 봇 24시간 신고 수 집계
+	CountUserContentReportsSince(ctx context.Context, arg CountUserContentReportsSinceParams) (int32, error)
 	CountUserThreadRepliesSince(ctx context.Context, arg CountUserThreadRepliesSinceParams) (int32, error)
 	CountUserThreadsSince(ctx context.Context, arg CountUserThreadsSinceParams) (int32, error)
 	CreateArtist(ctx context.Context, arg CreateArtistParams) (Artist, error)
+	CreateContentReport(ctx context.Context, arg CreateContentReportParams) (ContentReport, error)
 	CreateEvent(ctx context.Context, arg CreateEventParams) (Event, error)
 	CreateEventThread(ctx context.Context, arg CreateEventThreadParams) (EventThread, error)
 	CreateEventThreadReply(ctx context.Context, arg CreateEventThreadReplyParams) (EventThreadReply, error)
@@ -72,6 +75,7 @@ type Querier interface {
 	DeleteVenue(ctx context.Context, id uuid.UUID) (DeleteVenueRow, error)
 	DeleteVenueCreditVote(ctx context.Context, arg DeleteVenueCreditVoteParams) (int64, error)
 	DeleteVerificationToken(ctx context.Context, email string) error
+	DismissContentReport(ctx context.Context, arg DismissContentReportParams) (int64, error)
 	FindDuplicateVenue(ctx context.Context, arg FindDuplicateVenueParams) (Venue, error)
 	// 멘션 후보 닉네임 중 실제 존재하는 유저
 	FindUsersByDisplayNames(ctx context.Context, names []string) ([]FindUsersByDisplayNamesRow, error)
@@ -108,8 +112,12 @@ type Querier interface {
 	InsertUserNotification(ctx context.Context, arg InsertUserNotificationParams) (int64, error)
 	// 참가(status=2) 중이면 관심(status=1)으로 내립니다. 참가 중이었던 경우에만 1을 반환합니다(포인트 회수 기준).
 	LeaveEventAttendance(ctx context.Context, arg LeaveEventAttendanceParams) (int64, error)
+	// 신고 알림 수신자
+	ListActiveAdminIDs(ctx context.Context) ([]uuid.UUID, error)
 	ListArtistFollowers(ctx context.Context, arg ListArtistFollowersParams) ([]ListArtistFollowersRow, error)
 	ListArtists(ctx context.Context, arg ListArtistsParams) ([]Artist, error)
+	// 상태별 최신순, (created_at, id) 커서 페이지네이션. 대상 글이 지워지면 이벤트 정보는 비어 있다.
+	ListContentReports(ctx context.Context, arg ListContentReportsParams) ([]ListContentReportsRow, error)
 	// 오래된 순 → id 순, (created_at, id) 커서 페이지네이션.
 	// 조회자와 차단 관계에 있는 작성자의 답글은 제외합니다.
 	ListEventThreadReplies(ctx context.Context, arg ListEventThreadRepliesParams) ([]ListEventThreadRepliesRow, error)
@@ -136,7 +144,7 @@ type Querier interface {
 	ListUserAttendedArtistCountsInRange(ctx context.Context, arg ListUserAttendedArtistCountsInRangeParams) ([]ListUserAttendedArtistCountsInRangeRow, error)
 	ListUserAttendedEventsInRange(ctx context.Context, arg ListUserAttendedEventsInRangeParams) ([]ListUserAttendedEventsInRangeRow, error)
 	ListUserEventActions(ctx context.Context, userID uuid.UUID) ([]ListUserEventActionsRow, error)
-	// 최신순. 알림을 만든 뒤 차단한 행위자의 알림은 제외합니다.
+	// 최신순. 알림을 만든 뒤 차단한 행위자의 알림은 제외합니다 (신고 알림 REPORT는 제외하지 않음).
 	ListUserNotifications(ctx context.Context, arg ListUserNotificationsParams) ([]ListUserNotificationsRow, error)
 	// 같은 (유저, 이벤트)의 참가·평가 변경을 트랜잭션 끝까지 직렬화합니다.
 	// 상태 판정과 덮어쓰기 사이에 다른 요청이 끼어들어 포인트가 이중 지급되는 것을 막습니다.
@@ -160,6 +168,9 @@ type Querier interface {
 	RecordFailedLogin(ctx context.Context, arg RecordFailedLoginParams) (sql.NullTime, error)
 	// Affects no row while locked, so a correct guess racing a concurrent lockout is refused.
 	ResetFailedLogins(ctx context.Context, id uuid.UUID) (int64, error)
+	ResolveReplyContentReports(ctx context.Context, arg ResolveReplyContentReportsParams) (int64, error)
+	// 스레드가 지워질 때: 그 스레드와 답글들에 걸린 미처리 신고를 처리됨으로
+	ResolveThreadContentReports(ctx context.Context, arg ResolveThreadContentReportsParams) (int64, error)
 	// user_ids의 항목마다 amount씩 회수합니다(같은 유저가 여러 번 나오면 그 횟수만큼).
 	// 경험치는 0 아래로 내려가지 않고, 이미 소모한 UO(tokens)는 음수 잔액(빚)으로 남아 다음 지급분에서 차감됩니다.
 	RevokeUserPoints(ctx context.Context, arg RevokeUserPointsParams) error
@@ -191,6 +202,10 @@ type Querier interface {
 	UpsertEventCreditVote(ctx context.Context, arg UpsertEventCreditVoteParams) (bool, error)
 	// 새 투표면 inserted = true (기존 투표의 점수 변경이면 false).
 	UpsertModificationRequestVote(ctx context.Context, arg UpsertModificationRequestVoteParams) (bool, error)
+	// 관리자에게 가는 신고 알림. 모더레이션이므로 차단 관계와 무관하게 만든다.
+	// 같은 글에는 알림 하나를 유지하되, 새 신고가 들어오면 최근 신고자로 바꾸고 다시 안 읽음으로 올린다
+	// (기각된 글이 다시 신고되거나, 처리 전인 글에 신고가 쌓여도 관리자가 알 수 있게).
+	UpsertReportNotification(ctx context.Context, arg UpsertReportNotificationParams) (int64, error)
 	UpsertUserEventAction(ctx context.Context, arg UpsertUserEventActionParams) error
 	// Venue Credit Votes
 	// 새 투표면 inserted = true (기존 투표의 점수 변경이면 false).

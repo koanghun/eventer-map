@@ -2,7 +2,7 @@
 
 [⬅️ 홈으로 돌아가기](./Home.md) | [관련 문서: DB 마이그레이션 가이드](./DATABASE_MIGRATION_GUIDE.md) | [관련 문서: sqlc 가이드](./SQLC_GUIDE.md)
 
-이 문서는 `backend/db/migration/`(`000001` ~ `000041`)과 `backend/db/query/*.sql`을 기반으로 Eventer Map의 **PostgreSQL 전체 테이블 스키마(22개 테이블)**를 정의하고, 정리된 요소 및 인덱스 최적화 내역을 정리한 기술 위키입니다.
+이 문서는 `backend/db/migration/`(`000001` ~ `000042`)과 `backend/db/query/*.sql`을 기반으로 Eventer Map의 **PostgreSQL 전체 테이블 스키마(23개 테이블)**를 정의하고, 정리된 요소 및 인덱스 최적화 내역을 정리한 기술 위키입니다.
 
 ---
 
@@ -38,6 +38,9 @@ erDiagram
     users ||--o{ user_notifications : "recipient_id (CASCADE) / actor_id (SET NULL)"
     event_threads ||--o{ user_notifications : "CASCADE"
     event_thread_replies ||--o{ user_notifications : "CASCADE"
+    users ||--o{ content_reports : "reporter_id / target_author_id / resolved_by (SET NULL)"
+    event_threads ||--o{ content_reports : "SET NULL"
+    event_thread_replies ||--o{ content_reports : "SET NULL"
 
     users ||--o{ event_credit_votes : "CASCADE"
     events ||--o{ event_credit_votes : "CASCADE"
@@ -136,7 +139,7 @@ erDiagram
 
 ---
 
-## 2. 🗃️ 도메인별 테이블 상세 명세 (총 22개 테이블)
+## 2. 🗃️ 도메인별 테이블 상세 명세 (총 23개 테이블)
 
 ### 2.1. 회원 및 인증 도메인 (`users`, `verification_tokens`)
 
@@ -340,14 +343,14 @@ erDiagram
 - `idx_event_thread_replies_thread`: `ON (thread_id, created_at, id)` (오래된 순 커서 페이지네이션, `replyCount` 집계)
 - `idx_event_thread_replies_author`: `ON (author_id, created_at)` (탈퇴 시 SET NULL, 봇 24시간 답글 수 집계)
 
-#### 8-2) `user_notifications` — 답글·멘션 알림 (`000041`)
-글 하나당 수신자 한 명에게 알림 하나입니다 (`UNIQUE NULLS NOT DISTINCT (recipient_id, thread_id, reply_id)`). 내 스레드에 달린 답글이 나를 멘션해도 `THREAD_REPLY` 하나만 남습니다. 본인 행동과 차단 관계(양방향)인 행위자의 알림은 만들지 않고, 만든 뒤 차단한 경우 조회에서 제외합니다.
+#### 8-2) `user_notifications` — 답글·멘션·신고 알림 (`000041`, `000042`)
+답글·멘션은 글 하나당 수신자 한 명에게 알림 하나입니다 (부분 UNIQUE 인덱스 `uq_user_notifications_source`: `(recipient_id, thread_id, reply_id) NULLS NOT DISTINCT WHERE kind <> 'REPORT'`). 관리자에게 가는 신고 알림(`REPORT`)은 그와 별개로 글 하나당 하나입니다 (`uq_user_notifications_report`, `WHERE kind = 'REPORT'`). 내 스레드에 달린 답글이 나를 멘션해도 `THREAD_REPLY` 하나만 남습니다. 본인 행동과 차단 관계(양방향)인 행위자의 답글·멘션 알림은 만들지 않고, 만든 뒤 차단한 경우 조회에서 제외합니다. 신고 알림은 모더레이션이므로 차단 관계와 무관하게 만들고 조회하며, 같은 글에 새 신고가 들어오면 기존 알림의 행위자를 최근 신고자로 바꾸고 `created_at`을 갱신하고 `read_at`을 비워 다시 안 읽음으로 올립니다(`UpsertReportNotification`).
 
 | 컬럼명 | 데이터 타입 | 제약 조건 | 기본값 | 설명 |
 | :--- | :--- | :--- | :--- | :--- |
 | `id` | `UUID` | `PK` | `uuid_generate_v4()` | 알림 ID |
 | `recipient_id` | `UUID` | `NOT NULL`, `FK -> users(id) ON DELETE CASCADE` | - | 받는 유저 |
-| `kind` | `VARCHAR` | `NOT NULL`, `CHECK (kind IN ('THREAD_REPLY', 'MENTION'))` | - | 알림 종류 |
+| `kind` | `VARCHAR` | `NOT NULL`, `CHECK (kind IN ('THREAD_REPLY', 'MENTION', 'REPORT'))` | - | 알림 종류 (`REPORT`는 `000042`) |
 | `actor_id` | `UUID` | `FK -> users(id) ON DELETE SET NULL` | - | 알림을 만든 유저 |
 | `thread_id` | `UUID` | `NOT NULL`, `FK -> event_threads(id) ON DELETE CASCADE` | - | 관련 스레드 |
 | `reply_id` | `UUID` | `FK -> event_thread_replies(id) ON DELETE CASCADE` | - | 관련 답글 (`NULL` = 스레드 본문 멘션) |
@@ -358,6 +361,32 @@ erDiagram
 - `idx_user_notifications_recipient`: `ON (recipient_id, created_at DESC, id DESC)` (최신순 커서 조회)
 - `idx_user_notifications_unread`: `ON (recipient_id) WHERE read_at IS NULL` (안 읽은 수)
 - `idx_user_notifications_actor` / `_reply` (부분) / `_thread`: FK SET NULL·CASCADE 가속
+
+#### 8-3) `content_reports` — 스레드·답글 신고 (`000042`)
+대상 글이 지워져도 기록이 남도록 신고 당시 본문 사본(`target_content`)을 두고, 대상·작성자·신고자·처리자 FK는 모두 `ON DELETE SET NULL`입니다. 답글 신고도 부모 스레드(`thread_id`)를 함께 기록합니다. 글이 삭제되면 걸린 `OPEN` 신고는 같은 트랜잭션에서 `RESOLVED`가 됩니다(서비스 코드). 자동 숨김은 없습니다.
+
+| 컬럼명 | 데이터 타입 | 제약 조건 | 기본값 | 설명 |
+| :--- | :--- | :--- | :--- | :--- |
+| `id` | `UUID` | `PK` | `uuid_generate_v4()` | 신고 ID |
+| `reporter_id` | `UUID` | `FK -> users(id) ON DELETE SET NULL` | - | 신고자 |
+| `target_kind` | `VARCHAR` | `NOT NULL`, `CHECK (target_kind IN ('THREAD', 'REPLY'))` | - | 대상 종류 |
+| `thread_id` | `UUID` | `FK -> event_threads(id) ON DELETE SET NULL` | - | 신고된 스레드 또는 답글의 부모 스레드 |
+| `reply_id` | `UUID` | `FK -> event_thread_replies(id) ON DELETE SET NULL`, 스레드 신고면 `NULL` (`chk_content_reports_thread_target`) | - | 신고된 답글 |
+| `target_author_id` | `UUID` | `FK -> users(id) ON DELETE SET NULL` | - | 대상 글 작성자 |
+| `target_content` | `TEXT` | `NOT NULL` | - | 신고 당시 본문 사본 |
+| `reason` | `VARCHAR` | `NOT NULL`, `CHECK (reason IN ('SPAM', 'HARASSMENT', 'PERSONAL_INFO', 'INAPPROPRIATE', 'OTHER'))` | - | 사유 |
+| `note` | `TEXT` | `NOT NULL`, `CHECK (char_length(note) <= 500)` | `''` | 메모 |
+| `status` | `VARCHAR` | `NOT NULL`, `CHECK (status IN ('OPEN', 'RESOLVED', 'DISMISSED'))` | `'OPEN'` | 처리 상태 |
+| `resolved_by` | `UUID` | `FK -> users(id) ON DELETE SET NULL` | - | 처리한 유저 (글 삭제자 또는 기각한 관리자) |
+| `resolved_at` | `TIMESTAMPTZ` | - | - | 처리 시각 |
+| `created_at` | `TIMESTAMPTZ` | `NOT NULL` | `NOW()` | 신고 시각 |
+
+**활성 인덱스**:
+- `uq_content_reports_thread` / `uq_content_reports_reply`: 부분 UNIQUE `(reporter_id, thread_id) WHERE target_kind = 'THREAD'` / `(reporter_id, reply_id) WHERE target_kind = 'REPLY'` (같은 유저의 중복 신고 방지, 대상이 지워져 `NULL`이면 충돌 없음)
+- `idx_content_reports_status`: `ON (status, created_at DESC, id DESC)` (관리자 목록 커서)
+- `idx_content_reports_thread` / `_reply` (부분): 글 삭제 시 미처리 신고 처리, SET NULL 가속
+- `idx_content_reports_reporter`: `ON (reporter_id, created_at)` (봇 24시간 신고 수, 탈퇴 시 SET NULL)
+- `idx_content_reports_target_author` / `_resolved_by` (부분): 탈퇴 시 SET NULL 가속
 
 #### 9) 데이터 신뢰도 및 수정 요청 테이블 (`000021`, 5개)
 - **`event_credit_votes`** / **`artist_credit_votes`** / **`venue_credit_votes`**: 엔티티별 1인 1표 신용 투표

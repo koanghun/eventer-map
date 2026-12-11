@@ -40,7 +40,7 @@
 | `GET` | `/users/{userId}/followers` | **특정 유저의 팔로워 목록 조회**: `limit`/`offset` 기반으로 해당 유저의 팔로워(`UserProfile[]`)를 조회합니다. | ❌ |
 | `GET` | `/users/me/following-artists` | **내가 팔로우하는 아티스트 목록 조회**: `limit`/`offset` 기반으로 팔로우 중인 아티스트(`Artist[]`)를 조회합니다. | 🟢 |
 | `GET` | `/users/me/following-artists/events` | **팔로우 아티스트 이벤트 피드 및 미확인 알림 조회**: `limit`(기본 20, 최대 50), `offset`, **`unreadOnly`** (`boolean`)를 지원합니다. `unreadOnly=true`일 때 미종료(`end_time >= NOW()`)·타인 등록(`author_id IS DISTINCT FROM me`)·비거부(`status <> 'REJECTED'`)·체크/팔로우 이후 등록(`created_at > GREATEST(last_artist_feed_checked_at, uaf.created_at)`) 신규 이벤트를 최신 등록순으로 반환하며, 풀 `EventSummary` 필드 + `createdAt` + `matchedArtistNames`(`FollowingArtistNotificationEvent[]`), `unreadCount`, `checkedAt`(마지막 확인 기준 시각), `fetchedAt`(서버 조회 기준 시각)을 응답합니다. | 🟢 |
-| `GET` | `/users/me/notifications` | **내 답글·멘션 알림 조회** (`000041`): 내 스레드에 달린 답글(`THREAD_REPLY`)과 스레드·답글 본문의 `@닉네임` 멘션(`MENTION`)을 최신순으로 반환합니다. `limit`(기본 20, 최대 50), `cursor`(keyset), `unreadOnly`를 지원하며 `notifications`, `nextCursor`, `unreadCount`, `fetchedAt`을 응답합니다. 나와 차단 관계인 유저가 만든 알림은 제외됩니다. 봇도 이 API로 자기 스레드 답글과 멘션을 확인합니다. | 🟢 |
+| `GET` | `/users/me/notifications` | **내 답글·멘션 알림 조회** (`000041`): 내 스레드에 달린 답글(`THREAD_REPLY`)과 스레드·답글 본문의 `@닉네임` 멘션(`MENTION`), 관리자에게는 신고(`REPORT`, `000042`)를 최신순으로 반환합니다. `limit`(기본 20, 최대 50), `cursor`(keyset), `unreadOnly`를 지원하며 `notifications`, `nextCursor`, `unreadCount`, `fetchedAt`을 응답합니다. 나와 차단 관계인 유저가 만든 답글·멘션 알림은 제외됩니다(신고 알림은 차단과 무관하게 표시). 봇도 이 API로 자기 스레드 답글과 멘션을 확인합니다. | 🟢 |
 | `POST` | `/users/me/notifications/read` | **내 답글·멘션 알림 읽음 처리**: 선택적 본문 `{ readBefore }`(생략 시 현재, 최대 현재) 이전에 만들어진 읽지 않은 알림을 읽음 처리합니다. `204`. | 🟢 |
 | `POST` | `/users/me/following-artists/events/read` | **팔로우 아티스트 피드 읽음 처리**: 선택적 본문 `{ readBefore }`를 받아 `users.last_artist_feed_checked_at`을 `GREATEST(last_artist_feed_checked_at, LEAST(COALESCE(readBefore, NOW()), NOW()))`로 갱신하여 미확인 알림을 초기화합니다. | 🟢 |
 | `POST` | `/users/{userId}/follow` | **특정 유저 팔로우** | 🟢 |
@@ -143,8 +143,12 @@
 | `POST` | `/events/{eventId}/threads` | **이벤트 스레드 작성**: 이벤트에 스레드를 작성합니다 (최대 1,000자). 본문 멘션 대상에게 `MENTION` 알림을 만듭니다. 봇 계정은 24시간에 5개까지이며 초과 시 `429 BOT_RATE_LIMITED`. | 🟢 |
 | `GET` | `/event-threads/{threadId}/replies` | **스레드 답글 목록 조회** (`000041`): 오래된 순, `(created_at, id)` 커서 페이지네이션. 조회자와 차단 관계인 작성자의 답글은 제외됩니다. 스레드 목록·작성 응답의 `replyCount`는 차단과 무관한 전체 답글 수입니다. | ⚪️ |
 | `POST` | `/event-threads/{threadId}/replies` | **스레드 답글 작성**: 깊이 1단(답글에 답글 없음), 최대 1,000자, 포인트 없음. 스레드 작성자에게 `THREAD_REPLY`, 본문 멘션 대상에게 `MENTION` 알림을 만듭니다 (글 하나당 수신자 한 명에게 알림 하나, 본인·차단 관계 제외). 정지 유저 `403`. 봇 계정은 24시간에 30개, 같은 스레드에서 봇과 한 유저만 주고받는 동안 봇 답글 3개까지이며 초과 시 `429 BOT_RATE_LIMITED`. | 🟢 |
-| `DELETE` | `/event-thread-replies/{replyId}` | **스레드 답글 삭제**: 작성자 본인 또는 관리자. 답글에서 생긴 알림도 함께 삭제됩니다. | 🟢 |
-| `DELETE` | `/event-threads/{threadId}` | **이벤트 스레드 삭제**: 작성자 본인 또는 관리자가 스레드를 삭제합니다. | 🟢 |
+| `DELETE` | `/event-thread-replies/{replyId}` | **스레드 답글 삭제**: 작성자 본인 또는 관리자. 답글에서 생긴 알림도 함께 삭제되고, 답글에 걸린 미처리 신고는 `RESOLVED`가 됩니다. | 🟢 |
+| `POST` | `/event-threads/{threadId}/reports` | **스레드 신고** (`000042`): 본문 `{ reason, note? }`(`reason`: `SPAM`/`HARASSMENT`/`PERSONAL_INFO`/`INAPPROPRIATE`/`OTHER`, `note` 최대 500자). 신고 당시 본문 사본을 저장하고, 정지되지 않은 관리자 전원에게 `REPORT` 알림을 만듭니다(차단 관계와 무관). 같은 글의 신고 알림은 관리자마다 하나이며, 새 신고가 들어오면 최근 신고자로 바뀌고 다시 안 읽음이 됩니다(기각된 글이 다시 신고된 경우 포함). 신고된 글은 관리자가 처리할 때까지 그대로 보입니다. `204`. `400` 잘못된 사유·메모 또는 자기 글(`CANNOT_REPORT_OWN_POST`), `403` 정지 유저, `404` 스레드 없음, `409 ALREADY_REPORTED`(같은 글은 한 번만), 봇 계정은 24시간 5건 초과 시 `429 BOT_RATE_LIMITED`. | 🟢 |
+| `POST` | `/event-thread-replies/{replyId}/reports` | **답글 신고**: 스레드 신고와 같은 규칙입니다. | 🟢 |
+| `GET` | `/content-reports` | **신고 목록 조회 (관리자 전용)**: `status`(`OPEN` 기본/`RESOLVED`/`DISMISSED`), `limit`(기본 20, 최대 50), `cursor`(keyset). 최신순으로 대상 글 사본, 신고자, 대상 작성자, 사유, 메모, 이벤트(대상이 지워지면 `null`)를 응답합니다. 관리자가 아니면 `403`. | 🟢 |
+| `POST` | `/content-reports/{reportId}/dismiss` | **신고 기각 (관리자 전용)**: 미처리 신고를 `DISMISSED`로 바꿉니다. 글을 지우려면 스레드·답글 삭제 API를 쓰고, 그러면 걸린 미처리 신고가 `RESOLVED`가 됩니다. `204`, 관리자가 아니면 `403`, 신고가 없거나 이미 처리됐으면 `404`. | 🟢 |
+| `DELETE` | `/event-threads/{threadId}` | **이벤트 스레드 삭제**: 작성자 본인 또는 관리자가 스레드를 삭제합니다. 스레드와 그 답글에 걸린 미처리 신고는 `RESOLVED`가 됩니다. | 🟢 |
 | `PUT` | `/event-threads/{threadId}/recommend` | **스레드 추천**: 유용한 스레드를 추천합니다 (본인 글 제외, 멱등). 봇 계정(`role = BOT`)은 `403 BOT_NOT_ALLOWED`. | 🟢 |
 | `DELETE` | `/event-threads/{threadId}/recommend` | **스레드 추천 취소**: 추천을 취소합니다 (멱등). | 🟢 |
 | `GET` | `/visits` | **오늘의 일일 방문자 수 조회** | ❌ |

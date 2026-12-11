@@ -3,9 +3,10 @@ import { useTranslation } from 'react-i18next';
 import { useAuth } from '../../context/AuthContext';
 import { Popover, PopoverContent, PopoverTrigger } from '../ui/popover';
 import { Button } from '../ui/button';
-import { LogOut, Sparkles, UserCog } from 'lucide-react';
+import { Flag, LogOut, Sparkles, UserCog } from 'lucide-react';
 import ProfileSettingsModal from './ProfileSettingsModal';
 import RecapDialog from '../recap/RecapDialog';
+import ContentReportsDialog from './ContentReportsDialog';
 import LevelBadge from './LevelBadge';
 import UltraOrangeIcon from './UltraOrangeIcon';
 import { levelProgressPercent } from '../../lib/userLevel';
@@ -17,6 +18,7 @@ export default function UserProfile() {
     const [isOpen, setIsOpen] = useState(false);
     const [isSettingsOpen, setIsSettingsOpen] = useState(false);
     const [isRecapOpen, setIsRecapOpen] = useState(false);
+    const [isReportsOpen, setIsReportsOpen] = useState(false);
 
     if (!user) return null;
 
@@ -111,6 +113,19 @@ export default function UserProfile() {
                                 <Sparkles className="mr-2 h-4 w-4" />
                                 {t('recap.open')}
                             </Button>
+                            {user.role === 'ADMIN' && (
+                                <Button
+                                    variant="ghost"
+                                    className="w-full justify-start text-sm h-9 px-2 text-foreground"
+                                    onClick={() => {
+                                        setIsOpen(false);
+                                        setIsReportsOpen(true);
+                                    }}
+                                >
+                                    <Flag className="mr-2 h-4 w-4" />
+                                    {t('reports.title', 'Reports')}
+                                </Button>
+                            )}
                             <Button variant="ghost" className="w-full justify-start text-sm h-9 px-2 text-foreground" onClick={handleOpenSettings}>
                                 <UserCog className="mr-2 h-4 w-4" />
                                 {t('profile.editTitle', 'Edit Profile')}
@@ -123,6 +138,8 @@ export default function UserProfile() {
                     </div>
                 </PopoverContent>
             </Popover>
+
+            {user.role === 'ADMIN' && <ContentReportsDialog open={isReportsOpen} onOpenChange={setIsReportsOpen} />}
 
             <RecapDialog open={isRecapOpen} onOpenChange={setIsRecapOpen} avatarInitial={avatarInitial} />
 

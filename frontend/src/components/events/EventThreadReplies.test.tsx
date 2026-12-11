@@ -15,6 +15,7 @@ import type {
 const mockList = jest.fn();
 const mockCreate = jest.fn();
 const mockDelete = jest.fn();
+const mockReportReply = jest.fn();
 
 jest.mock('../../api/generated/threads/threads', () => ({
     getListEventThreadRepliesQueryKey: (threadId: string, params?: unknown) => [`/event-threads/${threadId}/replies`, params],
@@ -24,6 +25,14 @@ jest.mock('../../api/generated/threads/threads', () => ({
         mutate: (vars: any) => {
             mockCreate(vars);
             options.mutation.onSuccess(mockCreatedReply, vars);
+        },
+    }),
+    useReportEventThread: () => ({ isPending: false, mutate: jest.fn() }),
+    useReportEventThreadReply: (options: any) => ({
+        isPending: false,
+        mutate: (vars: any) => {
+            mockReportReply(vars);
+            options.mutation.onSuccess();
         },
     }),
     useDeleteEventThreadReply: (options: any) => ({
@@ -133,5 +142,21 @@ describe('EventThreadReplies', () => {
         expect(mentionButtons).toHaveLength(1);
         fireEvent.click(mentionButtons[0]);
         expect(screen.getByRole('textbox')).toHaveValue('@alice ');
+    });
+
+    it('reports replies by others with a reason and an optional note', async () => {
+        setup({ replies: [reply('r1', 'others'), reply('r2', 'mine', true)], nextCursor: null });
+        await screen.findByText('others');
+        const reportButtons = screen.getAllByRole('button', { name: '답글 신고' });
+        expect(reportButtons).toHaveLength(1); // not on my own reply
+
+        fireEvent.click(reportButtons[0]);
+        const submit = screen.getByRole('button', { name: '신고' });
+        expect(submit).toBeDisabled(); // a reason is required
+        fireEvent.click(screen.getByLabelText('욕설·괴롭힘'));
+        fireEvent.change(screen.getByLabelText('자세한 내용 (선택)'), { target: { value: '  しつこい  ' } });
+        fireEvent.click(submit);
+        expect(mockReportReply).toHaveBeenCalledWith({ replyId: 'r1', data: { reason: 'HARASSMENT', note: 'しつこい' } });
+        await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
     });
 });
