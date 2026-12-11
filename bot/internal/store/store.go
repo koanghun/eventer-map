@@ -59,6 +59,16 @@ CREATE TABLE IF NOT EXISTS user_notes (
 	created_at TEXT NOT NULL,
 	PRIMARY KEY (user_id, period)
 );
+CREATE TABLE IF NOT EXISTS screenings (
+	target_kind TEXT NOT NULL,            -- THREAD or REPLY
+	target_id   TEXT NOT NULL,
+	verdict     TEXT NOT NULL,            -- NONE, or the report reason the LLM chose
+	why         TEXT NOT NULL,            -- the LLM's reason, for the log and the report note
+	outcome     TEXT NOT NULL,            -- what the bot did: ok, reported, held: ..., refused: ...
+	dry_run     INTEGER NOT NULL,         -- 1 when the bot did not report for real
+	created_at  TEXT NOT NULL,
+	PRIMARY KEY (target_kind, target_id)
+);
 CREATE TABLE IF NOT EXISTS reflections (
 	id         INTEGER PRIMARY KEY AUTOINCREMENT,
 	content    TEXT NOT NULL,
@@ -585,4 +595,49 @@ func (s *Store) ForgetQuietUsers(ctx context.Context, kind string, t time.Time) 
 		return 0, err
 	}
 	return r.RowsAffected()
+}
+
+// Screening is the bot's judgment on one post another user wrote.
+type Screening struct {
+	TargetKind string // THREAD or REPLY
+	TargetID   string
+	Verdict    string // NONE or a report reason
+	Why        string
+	Outcome    string
+	DryRun     bool
+	At         time.Time
+}
+
+// VerdictNone means the post was judged fine.
+const VerdictNone = "NONE"
+
+// Screened returns the bot's earlier verdict on a post. A flagged post that was not reported for real
+// counts only when live is false, so turning reports on reports what a dry run only flagged.
+func (s *Store) Screened(ctx context.Context, kind, id string, live bool) (verdict string, ok bool, err error) {
+	err = s.db.QueryRowContext(ctx,
+		`SELECT verdict FROM screenings WHERE target_kind = ? AND target_id = ? AND (dry_run = 0 OR verdict = ? OR NOT ?)`,
+		kind, id, VerdictNone, live).Scan(&verdict)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", false, nil
+	}
+	return verdict, err == nil, err
+}
+
+// PutScreening records a verdict and what the bot did about it, replacing an earlier one on the post.
+func (s *Store) PutScreening(ctx context.Context, sc Screening) error {
+	_, err := s.db.ExecContext(ctx,
+		`INSERT INTO screenings (target_kind, target_id, verdict, why, outcome, dry_run, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)
+		 ON CONFLICT(target_kind, target_id) DO UPDATE SET verdict = excluded.verdict, why = excluded.why,
+		   outcome = excluded.outcome, dry_run = excluded.dry_run, created_at = excluded.created_at`,
+		sc.TargetKind, sc.TargetID, sc.Verdict, sc.Why, sc.Outcome, sc.DryRun, sc.At.UTC().Format(time.RFC3339))
+	return err
+}
+
+// CountReportsSince counts real reports filed since t.
+func (s *Store) CountReportsSince(ctx context.Context, t time.Time) (int, error) {
+	var n int
+	err := s.db.QueryRowContext(ctx,
+		`SELECT COUNT(*) FROM screenings WHERE outcome LIKE 'reported%' AND dry_run = 0 AND created_at >= ?`,
+		t.UTC().Format(time.RFC3339)).Scan(&n)
+	return n, err
 }

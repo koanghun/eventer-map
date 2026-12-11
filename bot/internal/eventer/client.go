@@ -285,3 +285,31 @@ func (c *Client) PostReply(ctx context.Context, threadID openapi_types.UUID, con
 	})
 	return out, err
 }
+
+// ReportThread reports a thread to the admins as the bot account.
+func (c *Client) ReportThread(ctx context.Context, threadID openapi_types.UUID, reason api.ContentReportReason, note string) error {
+	return c.withAuth(ctx, func() (int, error) {
+		res, err := c.api.ReportEventThreadWithResponse(ctx, threadID, api.ContentReportInput{Reason: reason, Note: &note})
+		if err != nil {
+			return 0, err
+		}
+		if res.StatusCode() != http.StatusNoContent {
+			return res.StatusCode(), &StatusError{Op: "report thread", Status: res.StatusCode(), Body: string(res.Body)}
+		}
+		return res.StatusCode(), nil
+	})
+}
+
+// ReportReply reports a reply to the admins as the bot account.
+func (c *Client) ReportReply(ctx context.Context, replyID openapi_types.UUID, reason api.ContentReportReason, note string) error {
+	return c.withAuth(ctx, func() (int, error) {
+		res, err := c.api.ReportEventThreadReplyWithResponse(ctx, replyID, api.ContentReportInput{Reason: reason, Note: &note})
+		if err != nil {
+			return 0, err
+		}
+		if res.StatusCode() != http.StatusNoContent {
+			return res.StatusCode(), &StatusError{Op: "report reply", Status: res.StatusCode(), Body: string(res.Body)}
+		}
+		return res.StatusCode(), nil
+	})
+}

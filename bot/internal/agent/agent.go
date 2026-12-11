@@ -55,6 +55,9 @@ type Config struct {
 	Logf             func(format string, args ...any)
 	Location         *time.Location // day boundary for diaries; default JST
 
+	Patrol bool // judge other users' posts the bot reads, and skip the flagged ones
+	Report bool // with Post, report flagged posts and call for the admins; otherwise only log them
+
 	Sources []source.Source // pages to propose events from; empty disables it
 	Fetcher Fetcher         // default source.NewFetcher()
 }
@@ -67,6 +70,9 @@ type Agent struct {
 	pausedUntil time.Time
 	maintained  string // day of the last successful memory upkeep
 	me          string // the bot's display name, fetched once for reply triage
+
+	judged           int       // LLM verdicts this tick
+	reportsHeldUntil time.Time // after the server refused a report with 429
 
 	checked map[string]string // source URL -> day it was last read
 }
@@ -93,6 +99,7 @@ func New(cfg Config, apiClient *eventer.Client, llmClient *llm.Client, st *store
 // "want to go" thread on an upcoming event the bot has not posted on yet.
 func (a *Agent) Tick(ctx context.Context) error {
 	now := a.cfg.Now()
+	a.judged = 0
 	// Memory upkeep must not stop posting; a failed day is retried on the next tick.
 	if day := a.day(now); a.maintained != day {
 		if err := a.maintain(ctx, now); err != nil {
@@ -152,6 +159,17 @@ func (a *Agent) Tick(ctx context.Context) error {
 	if ev == nil {
 		a.cfg.Logf("no event to post on")
 		return nil
+	}
+	if a.cfg.Patrol {
+		if err := a.patrol(ctx, now, threadTargets(threads)); err != nil {
+			return err
+		}
+		if now.Before(a.pausedUntil) {
+			return nil // a report was refused with 403
+		}
+		if threads, err = a.withoutFlagged(ctx, threads); err != nil {
+			return err
+		}
 	}
 
 	text, err := a.draft(ctx, now, *ev, threads, tst)
