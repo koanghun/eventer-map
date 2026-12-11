@@ -290,6 +290,9 @@ func (a *Agent) maintain(ctx context.Context, now time.Time) error {
 	if err := a.refreshRecommends(ctx, posts); err != nil {
 		return err
 	}
+	if err := a.summarizeNotes(ctx, now); err != nil {
+		return err
+	}
 	if err := a.writeDiaries(ctx, now); err != nil {
 		return err
 	}

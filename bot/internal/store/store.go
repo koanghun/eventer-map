@@ -52,6 +52,13 @@ CREATE TABLE IF NOT EXISTS handled_notifications (
 	dry_run    INTEGER NOT NULL,
 	created_at TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS user_notes (
+	user_id    TEXT NOT NULL,
+	period     TEXT NOT NULL,             -- YYYY-MM in the bot's time zone, or 'year' for the condensed note
+	content    TEXT NOT NULL,
+	created_at TEXT NOT NULL,
+	PRIMARY KEY (user_id, period)
+);
 CREATE TABLE IF NOT EXISTS reflections (
 	id         INTEGER PRIMARY KEY AUTOINCREMENT,
 	content    TEXT NOT NULL,
@@ -64,6 +71,7 @@ var addedColumns = []struct{ name, def string }{
 	{"artist", "TEXT NOT NULL DEFAULT ''"},
 	{"recommends", "INTEGER"},                   // NULL until checked on the server
 	{"target_user", "TEXT NOT NULL DEFAULT ''"}, // user a reply answers
+	{"user_said", "TEXT NOT NULL DEFAULT ''"},   // for replies: the post answered, kept as that user's words
 }
 
 type Store struct{ db *sql.DB }
@@ -121,6 +129,7 @@ type Action struct {
 	EventTitle string
 	Artist     string // the event's top artist, used to recall earlier posts about them
 	TargetUser string // for replies: the user answered
+	UserSaid   string // for replies: what the user wrote, remembered only as their words
 	ThreadID   string
 	Content    string
 	DryRun     bool
@@ -133,8 +142,8 @@ func (s *Store) Record(ctx context.Context, a Action) error {
 		threadID = a.ThreadID
 	}
 	_, err := s.db.ExecContext(ctx,
-		`INSERT INTO actions (kind, event_id, event_title, artist, target_user, thread_id, content, dry_run, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		a.Kind, a.EventID, a.EventTitle, a.Artist, a.TargetUser, threadID, a.Content, a.DryRun, a.At.UTC().Format(time.RFC3339))
+		`INSERT INTO actions (kind, event_id, event_title, artist, target_user, user_said, thread_id, content, dry_run, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		a.Kind, a.EventID, a.EventTitle, a.Artist, a.TargetUser, a.UserSaid, threadID, a.Content, a.DryRun, a.At.UTC().Format(time.RFC3339))
 	return err
 }
 
@@ -407,4 +416,148 @@ func (s *Store) CountRepliesTo(ctx context.Context, kind, user string, t time.Ti
 		`SELECT COUNT(*) FROM actions WHERE kind = ? AND target_user = ? AND dry_run = 0 AND created_at >= ?`,
 		kind, user, t.UTC().Format(time.RFC3339)).Scan(&n)
 	return n, err
+}
+
+// Exchange is one real reply of the bot to a user: what they wrote and what the bot answered.
+type Exchange struct {
+	User       string
+	EventTitle string
+	UserSaid   string
+	Replied    string
+	At         time.Time
+}
+
+const exchangeCols = `target_user, event_title, user_said, content, created_at`
+
+// ExchangesWith returns the newest real replies of kind to user whose words are still kept, oldest first.
+func (s *Store) ExchangesWith(ctx context.Context, kind, user string, limit int) ([]Exchange, error) {
+	return s.exchanges(ctx, `SELECT `+exchangeCols+` FROM (
+		SELECT id, `+exchangeCols+` FROM actions
+		WHERE kind = ? AND target_user = ? AND dry_run = 0 AND user_said != ''
+		ORDER BY created_at DESC, id DESC LIMIT ?) ORDER BY created_at, id`, kind, user, limit)
+}
+
+// ExchangesBefore returns every real reply of kind before t whose user words are still kept, oldest first.
+func (s *Store) ExchangesBefore(ctx context.Context, kind string, t time.Time) ([]Exchange, error) {
+	return s.exchanges(ctx, `SELECT `+exchangeCols+` FROM actions
+		WHERE kind = ? AND dry_run = 0 AND user_said != '' AND created_at < ? ORDER BY created_at, id`,
+		kind, t.UTC().Format(time.RFC3339))
+}
+
+func (s *Store) exchanges(ctx context.Context, query string, args ...any) ([]Exchange, error) {
+	rows, err := s.db.QueryContext(ctx, query, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []Exchange
+	for rows.Next() {
+		var (
+			e  Exchange
+			at string
+		)
+		if err := rows.Scan(&e.User, &e.EventTitle, &e.UserSaid, &e.Replied, &at); err != nil {
+			return nil, err
+		}
+		if e.At, err = time.Parse(time.RFC3339, at); err != nil {
+			return nil, err
+		}
+		out = append(out, e)
+	}
+	return out, rows.Err()
+}
+
+// YearNote is the period of the note that condenses a user's monthly notes.
+const YearNote = "year"
+
+// UserNote is the bot's summary of its conversations with one user: a month (YYYY-MM) or YearNote.
+type UserNote struct {
+	Period  string
+	Content string
+}
+
+// PutMonthNote stores the summary of a month's replies of kind to user and erases the user words
+// of those replies (created in [from, to)), in one transaction.
+func (s *Store) PutMonthNote(ctx context.Context, kind, user, month, content string, from, to, at time.Time) error {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	if _, err := tx.ExecContext(ctx, `INSERT INTO user_notes (user_id, period, content, created_at) VALUES (?, ?, ?, ?)`,
+		user, month, content, at.UTC().Format(time.RFC3339)); err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, `UPDATE actions SET user_said = '' WHERE kind = ? AND target_user = ? AND created_at >= ? AND created_at < ?`,
+		kind, user, from.UTC().Format(time.RFC3339), to.UTC().Format(time.RFC3339)); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+// UserNotes returns the notes on user: the year note first, then months oldest first.
+func (s *Store) UserNotes(ctx context.Context, user string) ([]UserNote, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT period, content FROM user_notes WHERE user_id = ?
+		ORDER BY period = ? DESC, period`, user, YearNote)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []UserNote
+	for rows.Next() {
+		var n UserNote
+		if err := rows.Scan(&n.Period, &n.Content); err != nil {
+			return nil, err
+		}
+		out = append(out, n)
+	}
+	return out, rows.Err()
+}
+
+// UsersWithMonthNotes returns the users with at least n monthly notes.
+func (s *Store) UsersWithMonthNotes(ctx context.Context, n int) ([]string, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT user_id FROM user_notes WHERE period != ?
+		GROUP BY user_id HAVING COUNT(*) >= ? ORDER BY user_id`, YearNote, n)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []string
+	for rows.Next() {
+		var u string
+		if err := rows.Scan(&u); err != nil {
+			return nil, err
+		}
+		out = append(out, u)
+	}
+	return out, rows.Err()
+}
+
+// CondenseNotes replaces user's monthly notes and any earlier year note with one year note.
+func (s *Store) CondenseNotes(ctx context.Context, user, content string, at time.Time) error {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	if _, err := tx.ExecContext(ctx, `DELETE FROM user_notes WHERE user_id = ?`, user); err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, `INSERT INTO user_notes (user_id, period, content, created_at) VALUES (?, ?, ?, ?)`,
+		user, YearNote, content, at.UTC().Format(time.RFC3339)); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+// ForgetQuietUsers deletes the notes on users the bot has not replied to (kind, real) since t.
+// Withdrawn users cannot be told apart from quiet ones, so both are forgotten this way.
+func (s *Store) ForgetQuietUsers(ctx context.Context, kind string, t time.Time) (int64, error) {
+	r, err := s.db.ExecContext(ctx, `DELETE FROM user_notes WHERE user_id NOT IN (
+		SELECT target_user FROM actions WHERE kind = ? AND dry_run = 0 AND created_at >= ?)`,
+		kind, t.UTC().Format(time.RFC3339))
+	if err != nil {
+		return 0, err
+	}
+	return r.RowsAffected()
 }

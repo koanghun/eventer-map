@@ -407,3 +407,196 @@ func TestReplyPromptWithholdsScreenedPostsAndUnknownContext(t *testing.T) {
 		t.Errorf("a reply outside the first page must get no history:\n%s", prompts[1])
 	}
 }
+
+func TestReplyRemembersNotesAndExchangesWithTheSameUser(t *testing.T) {
+	ctx := context.Background()
+	now := time.Now()
+	const alice = "66666666-6666-6666-6666-66666666666a"
+	asAlice := func(n map[string]any) map[string]any {
+		n["actor"].(map[string]any)["id"] = alice
+		return n
+	}
+	f := &fakeWorld{notifications: []map[string]any{asAlice(mention(1, "alice", now.Add(-time.Hour)))}}
+	a, st := newAgent(t, f, true, 3, &now)
+	// A dry run and another user's reply are not memories of alice.
+	for _, act := range []store.Action{
+		{Kind: kindThreadReply, EventID: eventID, TargetUser: alice, UserSaid: "ドライランの話", Content: "x", DryRun: true, At: now},
+		{Kind: kindThreadReply, EventID: eventID, TargetUser: "someone-else", UserSaid: "別の人の話", Content: "x", At: now},
+	} {
+		if err := st.Record(ctx, act); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := st.PutMonthNote(ctx, kindThreadReply, "someone-else", "2020-01", "別の人のメモ", now, now, now); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.Tick(ctx); err != nil {
+		t.Fatal(err)
+	}
+	first := f.promptsWith("返事する相手の投稿")
+	if len(first) != 1 {
+		t.Fatalf("reply prompts = %d", len(first))
+	}
+	if strings.Contains(first[0], "やりとり") || strings.Contains(first[0], "メモ") {
+		t.Fatalf("first reply to alice has memories:\n%s", first[0])
+	}
+
+	if err := st.PutMonthNote(ctx, kindThreadReply, alice, "2020-01", "推しの生誕を楽しみにしてるって言ってた", now, now, now); err != nil {
+		t.Fatal(err)
+	}
+	f.notifications = append(f.notifications,
+		asAlice(notificationJSON(nid(2), "MENTION", "alice", "今回も最前とれた！", now.Add(-time.Minute))))
+	if err := a.Tick(ctx); err != nil {
+		t.Fatal(err)
+	}
+	prompts := f.promptsWith("返事する相手の投稿")
+	if len(prompts) != 2 {
+		t.Fatalf("reply prompts = %d, want 2", len(prompts))
+	}
+	p := prompts[1]
+	said := mention(1, "alice", now)["content"].(string)
+	for _, want := range []string{
+		"［alice］さんについてのウチのメモ", "- 2020-01: 推しの生誕を楽しみにしてるって言ってた",
+		"［alice］さんとの最近のやりとり", "事実とは限らない", "［alice］さん「" + said + "」→ ウチ「",
+	} {
+		if !strings.Contains(p, want) {
+			t.Errorf("prompt missing %q:\n%s", want, p)
+		}
+	}
+	for _, leak := range []string{"ドライランの話", "別の人の話", "別の人のメモ", "ウチ「@alice"} {
+		if strings.Contains(p, leak) {
+			t.Errorf("prompt leaks %q:\n%s", leak, p)
+		}
+	}
+}
+
+func TestUpkeepSummarizesPastMonthsPerUser(t *testing.T) {
+	ctx := context.Background()
+	now := time.Date(2026, 12, 1, 10, 0, 0, 0, jst)
+	f := &fakeWorld{}
+	a, st := newAgent(t, f, false, 3, &now)
+	for _, act := range []store.Action{
+		{TargetUser: "u1", UserSaid: "十月の話", At: time.Date(2026, 10, 31, 23, 30, 0, 0, jst)}, // 14:30 UTC: still October in JST
+		{TargetUser: "u1", UserSaid: "十一月の話", At: time.Date(2026, 11, 2, 12, 0, 0, 0, jst)},
+		{TargetUser: "u2", UserSaid: "別の人の話", At: time.Date(2026, 11, 3, 12, 0, 0, 0, jst)},
+		{TargetUser: "u1", UserSaid: "ドライランの話", At: time.Date(2026, 11, 4, 12, 0, 0, 0, jst), DryRun: true},
+		{TargetUser: "u1", UserSaid: "今月の話", At: time.Date(2026, 12, 1, 0, 30, 0, 0, jst)},
+	} {
+		act.Kind, act.EventID, act.Content = kindThreadReply, eventID, "@u ありがと"
+		if err := st.Record(ctx, act); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	f.llmStatus = http.StatusServiceUnavailable
+	_ = a.Tick(ctx) // the thread post fails too; only the notes matter here
+	if left, _ := st.ExchangesBefore(ctx, kindThreadReply, now); len(left) != 4 {
+		t.Fatalf("words kept after a failed summary = %d, want 4", len(left))
+	}
+
+	f.llmStatus = 0
+	f.prompts = nil
+	now = now.Add(24 * time.Hour) // next day's upkeep retries
+	if err := a.Tick(ctx); err != nil {
+		t.Fatal(err)
+	}
+	notePrompts := f.promptsWith("ウチがこの人と交わしたやりとり")
+	if len(notePrompts) != 3 {
+		t.Fatalf("note prompts = %d, want 3 (u1 October, u1 November, u2 November)", len(notePrompts))
+	}
+	for _, p := range notePrompts {
+		if strings.Contains(p, "今月の話") || strings.Contains(p, "ドライランの話") || strings.Contains(p, "@u") {
+			t.Errorf("note prompt has this month's, a dry run's or a mention:\n%s", p)
+		}
+	}
+	if !strings.Contains(notePrompts[0], "十月の話") || strings.Contains(notePrompts[0], "十一月の話") {
+		t.Errorf("October note mixes months:\n%s", notePrompts[0])
+	}
+	notes, err := st.UserNotes(ctx, "u1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(notes) != 2 || notes[0].Period != "2026-10" || notes[1].Period != "2026-11" {
+		t.Fatalf("u1 notes = %+v", notes)
+	}
+	left, err := st.ExchangesBefore(ctx, kindThreadReply, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(left) != 1 || left[0].UserSaid != "今月の話" {
+		t.Fatalf("words kept after summaries = %+v, want only this month's", left)
+	}
+}
+
+func TestUpkeepCondensesTwelveMonthNotes(t *testing.T) {
+	ctx := context.Background()
+	now := time.Date(2026, 12, 1, 10, 0, 0, 0, jst)
+	f := &fakeWorld{}
+	a, st := newAgent(t, f, false, 3, &now)
+	if err := st.CondenseNotes(ctx, "u1", "去年までのメモ", now); err != nil {
+		t.Fatal(err)
+	}
+	for m := 0; m < 11; m++ { // 2025-12 .. 2026-10
+		month := time.Date(2025, 12+time.Month(m), 1, 0, 0, 0, 0, jst).Format("2006-01")
+		if err := st.PutMonthNote(ctx, kindThreadReply, "u1", month, month+"のメモ", now, now, now); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := st.Record(ctx, store.Action{Kind: kindThreadReply, EventID: eventID, TargetUser: "u1", UserSaid: "十一月の話",
+		Content: "x", At: time.Date(2026, 11, 2, 12, 0, 0, 0, jst)}); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.Tick(ctx); err != nil {
+		t.Fatal(err)
+	}
+	yearPrompts := f.promptsWith("1つのメモにまとめて")
+	if len(yearPrompts) != 1 {
+		t.Fatalf("year note prompts = %d, want 1", len(yearPrompts))
+	}
+	for _, want := range []string{"- それまで: 去年までのメモ", "- 2025-12: 2025-12のメモ", "- 2026-11: "} {
+		if !strings.Contains(yearPrompts[0], want) {
+			t.Errorf("year prompt missing %q:\n%s", want, yearPrompts[0])
+		}
+	}
+	notes, err := st.UserNotes(ctx, "u1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(notes) != 1 || notes[0].Period != store.YearNote {
+		t.Fatalf("notes after condensing = %+v, want one year note", notes)
+	}
+}
+
+func TestUpkeepForgetsUsersQuietForAYear(t *testing.T) {
+	ctx := context.Background()
+	now := time.Date(2026, 12, 11, 10, 0, 0, 0, jst)
+	a, st := newAgent(t, &fakeWorld{}, false, 3, &now)
+	for _, act := range []store.Action{
+		{TargetUser: "quiet", At: now.Add(-noteRetention - time.Hour)},
+		{TargetUser: "recent", At: now.Add(-noteRetention - time.Hour)},
+		{TargetUser: "recent", At: now.Add(-noteRetention + time.Hour)},
+		{TargetUser: "dry", At: now.Add(-time.Hour), DryRun: true}, // a dry run is not a conversation
+	} {
+		act.Kind, act.EventID, act.Content = kindThreadReply, eventID, "x"
+		if err := st.Record(ctx, act); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, u := range []string{"quiet", "recent", "dry"} {
+		if err := st.CondenseNotes(ctx, u, u+"のメモ", now); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := a.Tick(ctx); err != nil {
+		t.Fatal(err)
+	}
+	for u, want := range map[string]int{"quiet": 0, "recent": 1, "dry": 0} {
+		notes, err := st.UserNotes(ctx, u)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(notes) != want {
+			t.Errorf("notes on %s = %d, want %d", u, len(notes), want)
+		}
+	}
+}

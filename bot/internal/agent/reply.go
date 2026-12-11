@@ -28,6 +28,12 @@ const (
 	repliesToRead        = 50 // API maximum; the history comes from the thread's first page
 	historyInPrompt      = 6
 	serverReplyCap       = 30 // backend BotReplyDailyLimit
+
+	// Relationship notes: what the bot remembers of the user it answers. Notifications from withdrawn
+	// users and across blocks never reach the bot, so their notes are never shown.
+	exchangesInPrompt = 3                    // latest exchanges not yet summarized into a month note
+	monthsPerYearNote = 12                   // month notes condensed into the user's year note
+	noteRetention     = 365 * 24 * time.Hour // notes on a user are deleted this long after the last reply to them
 )
 
 // skipRules are the topics the bot must not answer. Each pattern matches a phrase, not a bare
@@ -208,7 +214,7 @@ func (a *Agent) reply(ctx context.Context, now time.Time, n api.UserNotification
 
 	action := store.Action{
 		Kind: kindThreadReply, EventID: n.EventId.String(), EventTitle: n.EventTitle, TargetUser: n.Actor.Id.String(),
-		Content: content, DryRun: dryRun, At: now,
+		UserSaid: n.Content, Content: content, DryRun: dryRun, At: now,
 	}
 	if a.cfg.Post {
 		// Recorded first: if the post lands but the response or the log write is lost, the bot misses
@@ -250,8 +256,17 @@ func (a *Agent) reply(ctx context.Context, now time.Time, n api.UserNotification
 func (a *Agent) replyPrompt(ctx context.Context, now time.Time, n api.UserNotification) ([]llm.Message, error) {
 	target := persona.Turn{Speaker: n.Actor.DisplayName, Content: n.Content}
 	today := now.In(a.cfg.Location)
+	var rel persona.Relation
+	var err error
+	user := n.Actor.Id.String()
+	if rel.Notes, err = a.store.UserNotes(ctx, user); err != nil {
+		return nil, err
+	}
+	if rel.Past, err = a.store.ExchangesWith(ctx, kindThreadReply, user, exchangesInPrompt); err != nil {
+		return nil, err
+	}
 	if n.ReplyId == nil {
-		return persona.ReplyMessages(today, n.EventTitle, nil, nil, target), nil // mentioned in a thread's opening post
+		return persona.ReplyMessages(today, n.EventTitle, nil, nil, target, rel), nil // mentioned in a thread's opening post
 	}
 
 	opening := persona.Turn{Content: unreadable}
@@ -286,7 +301,7 @@ func (a *Agent) replyPrompt(ctx context.Context, now time.Time, n api.UserNotifi
 		}
 		history = append(history, t)
 	}
-	return persona.ReplyMessages(today, n.EventTitle, &opening, history, target), nil
+	return persona.ReplyMessages(today, n.EventTitle, &opening, history, target, rel), nil
 }
 
 const (
@@ -301,4 +316,72 @@ func screened(content string, mine bool) string {
 		return withheld
 	}
 	return content
+}
+
+// summarizeNotes turns each user's exchanges from past months into one note per month, then condenses
+// a user's month notes into their year note once there are monthsPerYearNote of them, and deletes the
+// notes on users not replied to for noteRetention (the bot cannot see withdrawals). It runs at the
+// first upkeep of a month, or later if the bot was off then. A user whose note cannot be written is
+// skipped and retried at the next upkeep; their words are kept until it is.
+func (a *Agent) summarizeNotes(ctx context.Context, now time.Time) error {
+	local := now.In(a.cfg.Location)
+	thisMonth := time.Date(local.Year(), local.Month(), 1, 0, 0, 0, 0, a.cfg.Location)
+	exchanges, err := a.store.ExchangesBefore(ctx, kindThreadReply, thisMonth)
+	if err != nil {
+		return err
+	}
+	type key struct{ user, month string }
+	var order []key
+	groups := map[key][]store.Exchange{}
+	for _, e := range exchanges {
+		k := key{e.User, e.At.In(a.cfg.Location).Format("2006-01")}
+		if _, ok := groups[k]; !ok {
+			order = append(order, k)
+		}
+		groups[k] = append(groups[k], e)
+	}
+	for _, k := range order {
+		start, err := time.ParseInLocation("2006-01", k.month, a.cfg.Location)
+		if err != nil {
+			return err
+		}
+		text, err := a.generate(ctx, persona.MonthNoteMessages(local, k.month, groups[k]), persona.MaxNoteRunes)
+		if err != nil {
+			a.cfg.Logf("note %s on user %s skipped: %v", k.month, k.user, err)
+			continue
+		}
+		if err := a.store.PutMonthNote(ctx, kindThreadReply, k.user, k.month, text, start, start.AddDate(0, 1, 0), now); err != nil {
+			return err
+		}
+		a.cfg.Logf("note %s on user %s: %s", k.month, k.user, text)
+	}
+
+	users, err := a.store.UsersWithMonthNotes(ctx, monthsPerYearNote)
+	if err != nil {
+		return err
+	}
+	for _, u := range users {
+		notes, err := a.store.UserNotes(ctx, u)
+		if err != nil {
+			return err
+		}
+		text, err := a.generate(ctx, persona.YearNoteMessages(local, notes), persona.MaxNoteRunes)
+		if err != nil {
+			a.cfg.Logf("year note on user %s skipped: %v", u, err)
+			continue
+		}
+		if err := a.store.CondenseNotes(ctx, u, text, now); err != nil {
+			return err
+		}
+		a.cfg.Logf("year note on user %s: %s", u, text)
+	}
+
+	n, err := a.store.ForgetQuietUsers(ctx, kindThreadReply, now.Add(-noteRetention))
+	if err != nil {
+		return err
+	}
+	if n > 0 {
+		a.cfg.Logf("deleted %d notes on users not talked to for a year", n)
+	}
+	return nil
 }
