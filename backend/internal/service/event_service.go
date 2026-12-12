@@ -656,6 +656,9 @@ func (s *EventService) RateEvent(ctx context.Context, eventID, userID uuid.UUID,
 			UserID:  userID,
 			EventID: eventID,
 		})
+		if err != nil && !errors.Is(err, sql.ErrNoRows) {
+			return err
+		}
 		if err != nil || actionStatus != 2 {
 			return ErrNotAttendee
 		}
