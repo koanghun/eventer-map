@@ -6,7 +6,6 @@ import { CornerDownRight, Flag, Loader2, Trash2 } from 'lucide-react';
 import { toast } from '../../store/useToastStore';
 import { cn } from '../../lib/utils';
 import { Button } from '../ui/button';
-import { Textarea } from '../ui/textarea';
 import {
     getListEventThreadRepliesQueryKey,
     listEventThreadReplies,
@@ -22,6 +21,8 @@ import type {
 import LevelBadge from '../common/LevelBadge';
 import UserAvatar from '../common/UserAvatar';
 import { botNameClassName } from '../../lib/userLevel';
+import { mentionCandidatesFrom } from '../../lib/mention';
+import MentionTextarea from './MentionTextarea';
 import ReportDialog, { type ReportTarget } from './ReportDialog';
 
 // 백엔드(service.MaxThreadContentLength) 및 OpenAPI maxLength 와 동일
@@ -175,9 +176,10 @@ export default function EventThreadReplies({ thread, isAuthenticated, threadsQue
 
             {isAuthenticated ? (
                 <form onSubmit={handleSubmit} className="space-y-1.5">
-                    <Textarea
+                    <MentionTextarea
                         value={content}
-                        onChange={(e) => setContent(e.target.value)}
+                        onValueChange={setContent}
+                        candidates={mentionCandidatesFrom([thread, ...[...replies].reverse()])}
                         placeholder={t('eventDetail.thread.reply.placeholder', 'Write a reply. Use @nickname to mention someone.')}
                         aria-label={t('eventDetail.thread.reply.placeholder', 'Write a reply. Use @nickname to mention someone.')}
                         maxLength={MAX_CONTENT_LENGTH}
@@ -224,8 +226,7 @@ function ReplyItem({ reply, dateLocale, canMention, isDeleting, onMention, onRep
     const createdAt = parseISO(reply.createdAt);
     const relativeTime = isValid(createdAt) ? formatDistanceToNow(createdAt, { addSuffix: true, locale: dateLocale }) : '';
     const authorName = reply.author?.displayName || t('eventDetail.thread.unknownAuthor', 'Deleted user');
-    // 공백이 들어간 닉네임은 서버가 멘션으로 인식하지 않는다
-    const mentionName = reply.author && !reply.isMine && !/\s/.test(reply.author.displayName) ? reply.author.displayName : null;
+    const mentionName = mentionCandidatesFrom([reply])[0]?.name;
 
     return (
         <li className="text-sm">

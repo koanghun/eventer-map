@@ -15,3 +15,9 @@ export function useMascot() {
 export function useMascotLocation() {
     return useMascot().location;
 }
+
+/** 마스코트의 이름과 사진만 필요할 때. 항상 떠 있는 헤더(MascotStatus)가 받아 둔 캐시만 읽고 직접 조회하지 않는다. */
+export function useMascotProfile() {
+    const { data } = useGetMascotLocation({ query: { enabled: false } });
+    return data?.mascot ?? data?.location;
+}
