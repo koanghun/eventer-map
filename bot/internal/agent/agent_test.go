@@ -53,6 +53,8 @@ type fakeWorld struct {
 	// the map; newAgent puts a posting bot at the default event, as if it had just arrived
 	now          *time.Time
 	loc          map[string]any // /mascot/location; nil = never departed
+	cheerAnswers []cheerAnswer  // answers to POST /events/{id}/ultra-orange in order, the last one repeated
+	cheers       []int          // amounts sent
 	departStatus map[string]int // status for PUT /mascot/destination by event id; absent = 200
 	departures   []string       // event ids the bot left for
 
@@ -61,6 +63,11 @@ type fakeWorld struct {
 	judgeCalls   int
 	reportStatus int      // status for POST reports; 0 = 204
 	reports      []string // "KIND id REASON note" of each report filed
+}
+
+type cheerAnswer struct {
+	status int
+	body   string
 }
 
 func (f *fakeWorld) promptsWith(substr string) []string {
@@ -202,6 +209,20 @@ func (f *fakeWorld) api() http.Handler {
 		f.departures = append(f.departures, body.EventId.String())
 		f.loc = trip(body.EventId.String(), *f.now, time.Hour)
 		writeJSON(w, f.loc)
+	})
+	mux.HandleFunc("POST /events/{id}/ultra-orange", func(w http.ResponseWriter, r *http.Request) {
+		var body api.UltraOrangeInput
+		_ = json.NewDecoder(r.Body).Decode(&body)
+		f.mu.Lock()
+		defer f.mu.Unlock()
+		ans := f.cheerAnswers[min(len(f.cheers), len(f.cheerAnswers)-1)]
+		f.cheers = append(f.cheers, body.Amount)
+		if ans.status != http.StatusOK {
+			http.Error(w, ans.body, ans.status)
+			return
+		}
+		writeJSON(w, map[string]any{"eventId": r.PathValue("id"), "ultraOrangeCount": body.Amount,
+			"ultraOrangeExpiresAt": time.Now().Format(time.RFC3339), "remainingUltraOranges": 0})
 	})
 	mux.HandleFunc("GET /events/{id}/threads", func(w http.ResponseWriter, _ *http.Request) {
 		f.mu.Lock()

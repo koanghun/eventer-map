@@ -2700,6 +2700,7 @@ type ClientInterface interface {
 	// 보유한 UO(울트라 오렌지)를 소모해 이벤트를 응원합니다. 효과 중에는 개수가 누적되고 1개당 10분씩 만료가 연장되며,
 	// 만료 후에는 새로 시작합니다. 효과 중인 이벤트는 지도에서 검색 기간과 무관하게(북마크·참가·팔로우 출연자 등 개인 필터 조회 제외) 표시되고
 	// 다른 이벤트보다 우선 표시됩니다. 승인(APPROVED)된 진행 전·진행 중 이벤트에만 사용할 수 있습니다.
+	// 봇 계정은 도착해 머무는 이벤트에만, 한 번 머무는 동안 한 번, 최대 5개까지 사용할 수 있습니다.
 	//
 	// Takes any type of body and a specified content type.
 	//
@@ -2711,6 +2712,7 @@ type ClientInterface interface {
 	// 보유한 UO(울트라 오렌지)를 소모해 이벤트를 응원합니다. 효과 중에는 개수가 누적되고 1개당 10분씩 만료가 연장되며,
 	// 만료 후에는 새로 시작합니다. 효과 중인 이벤트는 지도에서 검색 기간과 무관하게(북마크·참가·팔로우 출연자 등 개인 필터 조회 제외) 표시되고
 	// 다른 이벤트보다 우선 표시됩니다. 승인(APPROVED)된 진행 전·진행 중 이벤트에만 사용할 수 있습니다.
+	// 봇 계정은 도착해 머무는 이벤트에만, 한 번 머무는 동안 한 번, 최대 5개까지 사용할 수 있습니다.
 	//
 	// Takes a body of the `application/json` content type.
 	//
@@ -4224,6 +4226,7 @@ func (c *Client) CreateEventThread(ctx context.Context, eventId openapi_types.UU
 // 보유한 UO(울트라 오렌지)를 소모해 이벤트를 응원합니다. 효과 중에는 개수가 누적되고 1개당 10분씩 만료가 연장되며,
 // 만료 후에는 새로 시작합니다. 효과 중인 이벤트는 지도에서 검색 기간과 무관하게(북마크·참가·팔로우 출연자 등 개인 필터 조회 제외) 표시되고
 // 다른 이벤트보다 우선 표시됩니다. 승인(APPROVED)된 진행 전·진행 중 이벤트에만 사용할 수 있습니다.
+// 봇 계정은 도착해 머무는 이벤트에만, 한 번 머무는 동안 한 번, 최대 5개까지 사용할 수 있습니다.
 //
 // Takes any type of body and a specified content type.
 //
@@ -4245,6 +4248,7 @@ func (c *Client) PostEventsEventIdUltraOrangeWithBody(ctx context.Context, event
 // 보유한 UO(울트라 오렌지)를 소모해 이벤트를 응원합니다. 효과 중에는 개수가 누적되고 1개당 10분씩 만료가 연장되며,
 // 만료 후에는 새로 시작합니다. 효과 중인 이벤트는 지도에서 검색 기간과 무관하게(북마크·참가·팔로우 출연자 등 개인 필터 조회 제외) 표시되고
 // 다른 이벤트보다 우선 표시됩니다. 승인(APPROVED)된 진행 전·진행 중 이벤트에만 사용할 수 있습니다.
+// 봇 계정은 도착해 머무는 이벤트에만, 한 번 머무는 동안 한 번, 최대 5개까지 사용할 수 있습니다.
 //
 // Takes a body of the `application/json` content type.
 //
@@ -9982,6 +9986,7 @@ type ClientWithResponsesInterface interface {
 	// 보유한 UO(울트라 오렌지)를 소모해 이벤트를 응원합니다. 효과 중에는 개수가 누적되고 1개당 10분씩 만료가 연장되며,
 	// 만료 후에는 새로 시작합니다. 효과 중인 이벤트는 지도에서 검색 기간과 무관하게(북마크·참가·팔로우 출연자 등 개인 필터 조회 제외) 표시되고
 	// 다른 이벤트보다 우선 표시됩니다. 승인(APPROVED)된 진행 전·진행 중 이벤트에만 사용할 수 있습니다.
+	// 봇 계정은 도착해 머무는 이벤트에만, 한 번 머무는 동안 한 번, 최대 5개까지 사용할 수 있습니다.
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -9993,6 +9998,7 @@ type ClientWithResponsesInterface interface {
 	// 보유한 UO(울트라 오렌지)를 소모해 이벤트를 응원합니다. 효과 중에는 개수가 누적되고 1개당 10분씩 만료가 연장되며,
 	// 만료 후에는 새로 시작합니다. 효과 중인 이벤트는 지도에서 검색 기간과 무관하게(북마크·참가·팔로우 출연자 등 개인 필터 조회 제외) 표시되고
 	// 다른 이벤트보다 우선 표시됩니다. 승인(APPROVED)된 진행 전·진행 중 이벤트에만 사용할 수 있습니다.
+	// 봇 계정은 도착해 머무는 이벤트에만, 한 번 머무는 동안 한 번, 최대 5개까지 사용할 수 있습니다.
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -15129,6 +15135,7 @@ func (c *ClientWithResponses) CreateEventThreadWithResponse(ctx context.Context,
 // 보유한 UO(울트라 오렌지)를 소모해 이벤트를 응원합니다. 효과 중에는 개수가 누적되고 1개당 10분씩 만료가 연장되며,
 // 만료 후에는 새로 시작합니다. 효과 중인 이벤트는 지도에서 검색 기간과 무관하게(북마크·참가·팔로우 출연자 등 개인 필터 조회 제외) 표시되고
 // 다른 이벤트보다 우선 표시됩니다. 승인(APPROVED)된 진행 전·진행 중 이벤트에만 사용할 수 있습니다.
+// 봇 계정은 도착해 머무는 이벤트에만, 한 번 머무는 동안 한 번, 최대 5개까지 사용할 수 있습니다.
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
@@ -15146,6 +15153,7 @@ func (c *ClientWithResponses) PostEventsEventIdUltraOrangeWithBodyWithResponse(c
 // 보유한 UO(울트라 오렌지)를 소모해 이벤트를 응원합니다. 효과 중에는 개수가 누적되고 1개당 10분씩 만료가 연장되며,
 // 만료 후에는 새로 시작합니다. 효과 중인 이벤트는 지도에서 검색 기간과 무관하게(북마크·참가·팔로우 출연자 등 개인 필터 조회 제외) 표시되고
 // 다른 이벤트보다 우선 표시됩니다. 승인(APPROVED)된 진행 전·진행 중 이벤트에만 사용할 수 있습니다.
+// 봇 계정은 도착해 머무는 이벤트에만, 한 번 머무는 동안 한 번, 최대 5개까지 사용할 수 있습니다.
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //
@@ -17370,6 +17378,9 @@ func ParsePostEventsEventIdUltraOrangeResponse(rsp *http.Response) (*PostEventsE
 		break // No content-type
 
 	case rsp.StatusCode == 409:
+		break // No content-type
+
+	case rsp.StatusCode == 429:
 		break // No content-type
 
 	}

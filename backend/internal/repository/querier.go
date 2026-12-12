@@ -154,11 +154,14 @@ type Querier interface {
 	ListUserEventActions(ctx context.Context, userID uuid.UUID) ([]ListUserEventActionsRow, error)
 	// 최신순. 알림을 만든 뒤 차단한 행위자의 알림은 제외합니다 (신고 알림 REPORT는 제외하지 않음).
 	ListUserNotifications(ctx context.Context, arg ListUserNotificationsParams) ([]ListUserNotificationsRow, error)
+	// 이벤트를 지우기 전에 호출한다. 봇은 위치 → 이벤트 순서로 잠그는데, 삭제는 FK(SET NULL) 때문에 반대로 잠가 교착될 수 있다
+	LockMascotLocationsByEvent(ctx context.Context, eventID uuid.UUID) error
 	// 같은 (유저, 이벤트)의 참가·평가 변경을 트랜잭션 끝까지 직렬화합니다.
 	// 상태 판정과 덮어쓰기 사이에 다른 요청이 끼어들어 포인트가 이중 지급되는 것을 막습니다.
 	LockUserEventAction(ctx context.Context, arg LockUserEventActionParams) error
 	LockVenueRegistration(ctx context.Context, lockKey string) error
 	MarkMascotThreadPosted(ctx context.Context, userID uuid.UUID) error
+	MarkMascotUltraOrangeUsed(ctx context.Context, userID uuid.UUID) error
 	MarkUserNotificationsRead(ctx context.Context, arg MarkUserNotificationsReadParams) (int64, error)
 	PromoteSustainedArtists(ctx context.Context, highCreditSince sql.NullTime) error
 	// Sustained Lifecycle Transitions (Promote / Delete after sustained duration)

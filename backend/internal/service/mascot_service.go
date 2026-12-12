@@ -179,22 +179,43 @@ func (s *MascotService) Depart(ctx context.Context, userID, eventID uuid.UUID) (
 }
 
 // claimMascotThread uses up the bot's one thread for this stay, allowed only at the event it has arrived at.
-// It locks the bot's location so that concurrent posts cannot both pass.
 func claimMascotThread(ctx context.Context, q repository.Querier, botID, eventID uuid.UUID) error {
-	loc, err := q.GetMascotLocationForUpdate(ctx, botID)
-	if errors.Is(err, sql.ErrNoRows) {
-		return ErrMascotNotAtEvent
-	}
+	stay, err := lockMascotStay(ctx, q, botID, eventID)
 	if err != nil {
 		return err
 	}
-	if !loc.EventID.Valid || loc.EventID.UUID != eventID || time.Now().Before(loc.ArrivesAt) {
-		return ErrMascotNotAtEvent
-	}
-	if loc.ThreadPostedAt.Valid {
+	if stay.ThreadPostedAt.Valid {
 		return ErrBotRateLimited
 	}
 	return q.MarkMascotThreadPosted(ctx, botID)
+}
+
+// claimMascotUltraOrange uses up the bot's one boost for this stay, under the same rules as its thread.
+func claimMascotUltraOrange(ctx context.Context, q repository.Querier, botID, eventID uuid.UUID) error {
+	stay, err := lockMascotStay(ctx, q, botID, eventID)
+	if err != nil {
+		return err
+	}
+	if stay.UltraOrangeUsedAt.Valid {
+		return ErrBotRateLimited
+	}
+	return q.MarkMascotUltraOrangeUsed(ctx, botID)
+}
+
+// lockMascotStay returns the bot's stay at the event, or ErrMascotNotAtEvent if it has not arrived there.
+// It locks the bot's location so that concurrent claims cannot both pass.
+func lockMascotStay(ctx context.Context, q repository.Querier, botID, eventID uuid.UUID) (repository.MascotLocation, error) {
+	loc, err := q.GetMascotLocationForUpdate(ctx, botID)
+	if errors.Is(err, sql.ErrNoRows) {
+		return loc, ErrMascotNotAtEvent
+	}
+	if err != nil {
+		return loc, err
+	}
+	if !loc.EventID.Valid || loc.EventID.UUID != eventID || time.Now().Before(loc.ArrivesAt) {
+		return loc, ErrMascotNotAtEvent
+	}
+	return loc, nil
 }
 
 // mascotTravelTime is the great-circle distance at the mascot's speed, clamped to the travel bounds.

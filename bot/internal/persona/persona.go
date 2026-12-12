@@ -152,8 +152,9 @@ func (w Whereabouts) write(b *strings.Builder) {
 	fmt.Fprintf(b, "\n# 今のウチ\n「%s」%s\n", quoted(w.EventTitle, 60), state)
 }
 
-// ThreadPostMessages builds the prompt for a "want to go" thread post on ev.
-func ThreadPostMessages(today time.Time, ev api.EventSummary, others []api.EventThread, mem Memory) []llm.Message {
+// ThreadPostMessages builds the prompt for a "want to go" thread post on ev. cheered means she has just
+// spent ultra oranges on it.
+func ThreadPostMessages(today time.Time, ev api.EventSummary, others []api.EventThread, mem Memory, cheered bool) []llm.Message {
 	var b strings.Builder
 	b.WriteString("# イベント\n")
 	fmt.Fprintf(&b, "タイトル: %s\n", deref(ev.Title))
@@ -177,7 +178,13 @@ func ThreadPostMessages(today time.Time, ev api.EventSummary, others []api.Event
 	mem.write(&b)
 	// Threads are written only at the event she has arrived at.
 	Whereabouts{EventTitle: deref(ev.Title), Arrived: true}.write(&b)
+	if cheered {
+		b.WriteString("さっきイベンターマップの応援機能でこのイベントにUOを折って応援した（サイトの中の機能で、会場で折ったのではない）\n")
+	}
 	b.WriteString("\nこのイベントのスレッドに、行きたい気持ちを伝える投稿を書いて。")
+	if cheered {
+		b.WriteString("UOを折って応援したことにも一言触れて。本数や効果は書かない。")
+	}
 
 	msgs := append([]llm.Message{system(today, postFormat, MaxPostRunes)}, fewShot...)
 	return append(msgs, llm.Message{Role: "user", Content: b.String()})

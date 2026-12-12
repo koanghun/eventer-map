@@ -2072,6 +2072,7 @@ paths:
         보유한 UO(울트라 오렌지)를 소모해 이벤트를 응원합니다. 효과 중에는 개수가 누적되고 1개당 10분씩 만료가 연장되며,
         만료 후에는 새로 시작합니다. 효과 중인 이벤트는 지도에서 검색 기간과 무관하게(북마크·참가·팔로우 출연자 등 개인 필터 조회 제외) 표시되고
         다른 이벤트보다 우선 표시됩니다. 승인(APPROVED)된 진행 전·진행 중 이벤트에만 사용할 수 있습니다.
+        봇 계정은 도착해 머무는 이벤트에만, 한 번 머무는 동안 한 번, 최대 5개까지 사용할 수 있습니다.
       operationId: postEventsEventIdUltraOrange
       security:
         - bearerAuth: []
@@ -2100,11 +2101,13 @@ paths:
         "401":
           description: 인증 필요
         "403":
-          description: 정지된 유저 또는 봇 계정 (`BOT_NOT_ALLOWED`)
+          description: 정지된 유저
         "404":
           description: 이벤트를 찾을 수 없음
         "409":
-          description: "보유량 부족 (INSUFFICIENT_ULTRA_ORANGE), 승인 전 이벤트 (EVENT_NOT_APPROVED) 또는 이미 종료된 이벤트 (EVENT_ALREADY_ENDED)"
+          description: "보유량 부족 (INSUFFICIENT_ULTRA_ORANGE), 승인 전 이벤트 (EVENT_NOT_APPROVED), 이미 종료된 이벤트 (EVENT_ALREADY_ENDED) 또는 봇 계정이 아직 도착하지 않은 이벤트 (MASCOT_NOT_AT_EVENT)"
+        "429":
+          description: 봇 계정이 이번에 머무는 동안 이미 사용함 (`BOT_RATE_LIMITED`)
   /events/{eventId}/threads:
     get:
       tags:

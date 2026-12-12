@@ -223,6 +223,23 @@ func (c *Client) Threads(ctx context.Context, eventID openapi_types.UUID, limit 
 	return out, c.withAuth(ctx, call)
 }
 
+// UseUltraOrange spends amount of the bot's ultra oranges on the event it is staying at.
+func (c *Client) UseUltraOrange(ctx context.Context, eventID openapi_types.UUID, amount int) (*api.UltraOrangeResult, error) {
+	var out *api.UltraOrangeResult
+	err := c.withAuth(ctx, func() (int, error) {
+		res, err := c.api.PostEventsEventIdUltraOrangeWithResponse(ctx, eventID, api.UltraOrangeInput{Amount: amount})
+		if err != nil {
+			return 0, err
+		}
+		if res.JSON200 == nil {
+			return res.StatusCode(), &StatusError{Op: "use ultra orange", Status: res.StatusCode(), Body: string(res.Body)}
+		}
+		out = res.JSON200
+		return res.StatusCode(), nil
+	})
+	return out, err
+}
+
 // PostThread creates a thread on the event as the bot account.
 func (c *Client) PostThread(ctx context.Context, eventID openapi_types.UUID, content string) (*api.EventThread, error) {
 	var out *api.EventThread

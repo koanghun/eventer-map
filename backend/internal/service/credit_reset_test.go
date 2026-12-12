@@ -220,7 +220,7 @@ func TestPointsMoveAfterEntityWrites(t *testing.T) {
 		{
 			name:  "event deletion",
 			run:   func(db *sql.DB) error { return NewEventService(store.New(db)).DeleteEvent(ctx, eventID, user.ID) },
-			order: []string{"DeleteEvent", "RecalculateArtistRatingFromEvents", "RevokeUserPoints"},
+			order: []string{"LockMascotLocationsByEvent", "DeleteEvent", "RecalculateArtistRatingFromEvents", "RevokeUserPoints"},
 		},
 		{
 			name: "trust vote that applies the request",

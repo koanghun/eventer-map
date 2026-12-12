@@ -60,7 +60,7 @@ func (q *Queries) GetMascotLocation(ctx context.Context) (GetMascotLocationRow, 
 }
 
 const getMascotLocationForUpdate = `-- name: GetMascotLocationForUpdate :one
-SELECT user_id, event_id, from_latitude, from_longitude, to_latitude, to_longitude, departed_at, arrives_at, thread_posted_at FROM mascot_locations
+SELECT user_id, event_id, from_latitude, from_longitude, to_latitude, to_longitude, departed_at, arrives_at, thread_posted_at, ultra_orange_used_at FROM mascot_locations
 WHERE user_id = $1 FOR UPDATE
 `
 
@@ -77,8 +77,20 @@ func (q *Queries) GetMascotLocationForUpdate(ctx context.Context, userID uuid.UU
 		&i.DepartedAt,
 		&i.ArrivesAt,
 		&i.ThreadPostedAt,
+		&i.UltraOrangeUsedAt,
 	)
 	return i, err
+}
+
+const lockMascotLocationsByEvent = `-- name: LockMascotLocationsByEvent :exec
+SELECT user_id FROM mascot_locations
+WHERE event_id = $1::uuid FOR UPDATE
+`
+
+// 이벤트를 지우기 전에 호출한다. 봇은 위치 → 이벤트 순서로 잠그는데, 삭제는 FK(SET NULL) 때문에 반대로 잠가 교착될 수 있다
+func (q *Queries) LockMascotLocationsByEvent(ctx context.Context, eventID uuid.UUID) error {
+	_, err := q.db.ExecContext(ctx, lockMascotLocationsByEvent, eventID)
+	return err
 }
 
 const markMascotThreadPosted = `-- name: MarkMascotThreadPosted :exec
@@ -88,6 +100,16 @@ WHERE user_id = $1
 
 func (q *Queries) MarkMascotThreadPosted(ctx context.Context, userID uuid.UUID) error {
 	_, err := q.db.ExecContext(ctx, markMascotThreadPosted, userID)
+	return err
+}
+
+const markMascotUltraOrangeUsed = `-- name: MarkMascotUltraOrangeUsed :exec
+UPDATE mascot_locations SET ultra_orange_used_at = NOW()
+WHERE user_id = $1
+`
+
+func (q *Queries) MarkMascotUltraOrangeUsed(ctx context.Context, userID uuid.UUID) error {
+	_, err := q.db.ExecContext(ctx, markMascotUltraOrangeUsed, userID)
 	return err
 }
 
@@ -103,7 +125,8 @@ ON CONFLICT (user_id) DO UPDATE SET
     to_longitude = EXCLUDED.to_longitude,
     departed_at = EXCLUDED.departed_at,
     arrives_at = EXCLUDED.arrives_at,
-    thread_posted_at = NULL
+    thread_posted_at = NULL,
+    ultra_orange_used_at = NULL
 `
 
 type UpsertMascotLocationParams struct {

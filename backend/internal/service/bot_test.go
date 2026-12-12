@@ -28,7 +28,7 @@ func botStubDB(user repository.User, state *stubTxState) *sql.DB {
 	})
 }
 
-func TestBotCannotVoteRateRecommendBoostOrCreate(t *testing.T) {
+func TestBotCannotVoteRateRecommendOrCreate(t *testing.T) {
 	ctx := context.Background()
 	id := uuid.New()
 	bot := repository.User{ID: uuid.New(), Role: RoleBot}
@@ -51,10 +51,6 @@ func TestBotCannotVoteRateRecommendBoostOrCreate(t *testing.T) {
 		},
 		"event attendance": func(st Store) error {
 			return NewEventService(st).PutEventAction(ctx, bot.ID, id, 2)
-		},
-		"ultra orange": func(st Store) error {
-			_, err := NewEventService(st).UseUltraOrange(ctx, bot.ID, id, 1)
-			return err
 		},
 		"create event": func(st Store) error {
 			_, err := NewEventService(st).CreateEvent(ctx, CreateEventInput{Title: "x", VenueID: id, AuthorID: bot.ID})

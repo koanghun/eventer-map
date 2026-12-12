@@ -29,8 +29,18 @@ ON CONFLICT (user_id) DO UPDATE SET
     to_longitude = EXCLUDED.to_longitude,
     departed_at = EXCLUDED.departed_at,
     arrives_at = EXCLUDED.arrives_at,
-    thread_posted_at = NULL;
+    thread_posted_at = NULL,
+    ultra_orange_used_at = NULL;
 
 -- name: MarkMascotThreadPosted :exec
 UPDATE mascot_locations SET thread_posted_at = NOW()
 WHERE user_id = $1;
+
+-- name: MarkMascotUltraOrangeUsed :exec
+UPDATE mascot_locations SET ultra_orange_used_at = NOW()
+WHERE user_id = $1;
+
+-- name: LockMascotLocationsByEvent :exec
+-- 이벤트를 지우기 전에 호출한다. 봇은 위치 → 이벤트 순서로 잠그는데, 삭제는 FK(SET NULL) 때문에 반대로 잠가 교착될 수 있다
+SELECT user_id FROM mascot_locations
+WHERE event_id = sqlc.arg('event_id')::uuid FOR UPDATE;

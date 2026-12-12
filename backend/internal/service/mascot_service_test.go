@@ -3,11 +3,14 @@ package service
 import (
 	"context"
 	"database/sql"
+	"database/sql/driver"
 	"errors"
+	"strings"
 	"testing"
 	"time"
 
 	"eventer-map-backend/internal/repository"
+	"eventer-map-backend/internal/store"
 
 	"github.com/google/uuid"
 )
@@ -23,6 +26,7 @@ type mascotStore struct {
 	created int
 	mascot  *repository.GetMascotRow
 	beats   []uuid.UUID
+	boosted int32
 }
 
 func (m *mascotStore) InTx(_ context.Context, fn func(q repository.Querier) error) error {
@@ -85,12 +89,32 @@ func (m *mascotStore) UpsertMascotHeartbeat(_ context.Context, userID uuid.UUID)
 	return nil
 }
 
+func (m *mascotStore) MarkMascotUltraOrangeUsed(context.Context, uuid.UUID) error {
+	m.loc.UltraOrangeUsedAt = sql.NullTime{Time: time.Now(), Valid: true}
+	return nil
+}
+func (m *mascotStore) GetEventForUpdate(ctx context.Context, id uuid.UUID) (repository.Event, error) {
+	return m.GetEvent(ctx, id)
+}
+func (m *mascotStore) SpendUserTokens(_ context.Context, p repository.SpendUserTokensParams) (int64, error) {
+	if m.user.Tokens < p.Amount {
+		return 0, nil
+	}
+	m.user.Tokens -= p.Amount
+	return 1, nil
+}
+func (m *mascotStore) AddEventUltraOrange(_ context.Context, p repository.AddEventUltraOrangeParams) (repository.AddEventUltraOrangeRow, error) {
+	m.boosted += p.Amount
+	return repository.AddEventUltraOrangeRow{UltraOrangeCount: m.boosted}, nil
+}
+
 func newMascotStore() *mascotStore {
 	return &mascotStore{
 		user: repository.User{ID: uuid.New(), Role: RoleBot},
 		event: &repository.Event{
 			ID: uuid.New(), Title: "ライブ", Status: "APPROVED",
 			VenueID: uuid.NullUUID{UUID: uuid.New(), Valid: true}, StartTime: time.Now().Add(7 * 24 * time.Hour),
+			EndTime: time.Now().Add(7*24*time.Hour + 2*time.Hour),
 		},
 		venue: repository.Venue{Latitude: 34.6937, Longitude: 135.5023}, // Osaka
 	}
@@ -274,5 +298,153 @@ func TestMascotHeartbeatIsForTheBotOnly(t *testing.T) {
 				t.Fatalf("heartbeats = %v", m.beats)
 			}
 		})
+	}
+}
+
+func TestBotUltraOrangeNeedsAStayAndIsLimited(t *testing.T) {
+	now := time.Now()
+	cases := map[string]struct {
+		setup  func(m *mascotStore)
+		amount int32
+		want   error
+	}{
+		"arrived":          {func(*mascotStore) {}, 5, nil},
+		"over the bot cap": {func(*mascotStore) {}, 6, ErrInvalidUltraOrangeAmount},
+		"never departed":   {func(m *mascotStore) { m.loc = nil }, 1, ErrMascotNotAtEvent},
+		"still traveling":  {func(m *mascotStore) { m.loc.ArrivesAt = now.Add(time.Minute) }, 1, ErrMascotNotAtEvent},
+		"at another event": {func(m *mascotStore) { m.loc.EventID.UUID = uuid.New() }, 1, ErrMascotNotAtEvent},
+		"used in this stay": {func(m *mascotStore) {
+			m.loc.UltraOrangeUsedAt = sql.NullTime{Time: now, Valid: true}
+		}, 1, ErrBotRateLimited},
+		"balance too low":     {func(m *mascotStore) { m.user.Tokens = 4 }, 5, ErrInsufficientUltraOrange},
+		"in debt":             {func(m *mascotStore) { m.user.Tokens = -5 }, 1, ErrInsufficientUltraOrange},
+		"event over":          {func(m *mascotStore) { m.event.EndTime = now.Add(-time.Minute) }, 1, ErrEventAlreadyEnded},
+		"banned":              {func(m *mascotStore) { m.user.IsBanned = true }, 1, ErrUserBanned},
+		"humans need no stay": {func(m *mascotStore) { m.user.Role, m.loc = "USER", nil }, 10, nil},
+	}
+	for name, c := range cases {
+		t.Run(name, func(t *testing.T) {
+			m := newMascotStore()
+			m.user.Tokens = 10
+			m.loc = &repository.MascotLocation{EventID: uuid.NullUUID{UUID: m.event.ID, Valid: true}, ArrivesAt: now.Add(-time.Minute)}
+			c.setup(m)
+			balance := m.user.Tokens
+			_, err := NewEventService(m).UseUltraOrange(context.Background(), m.user.ID, m.event.ID, c.amount)
+			if !errors.Is(err, c.want) {
+				t.Fatalf("err = %v, want %v", err, c.want)
+			}
+			spent := c.amount
+			if c.want != nil {
+				spent = 0
+			}
+			if m.boosted != spent || m.user.Tokens != balance-spent {
+				t.Fatalf("boosted %d, balance %d -> %d, want %d spent", m.boosted, balance, m.user.Tokens, spent)
+			}
+		})
+	}
+}
+
+func TestBotUltraOrangeAndThreadAreSeparateAndResetByTheNextTrip(t *testing.T) {
+	m := newMascotStore()
+	m.user.Tokens = 10
+	ctx := context.Background()
+	arrive := func() {
+		if _, err := NewMascotService(m).Depart(ctx, m.user.ID, m.event.ID); err != nil {
+			t.Fatal(err)
+		}
+		m.loc.ArrivesAt = time.Now().Add(-MascotMinStay)
+	}
+	cheer := func() error {
+		_, err := NewEventService(m).UseUltraOrange(ctx, m.user.ID, m.event.ID, 1)
+		return err
+	}
+	arrive()
+	if err := cheer(); err != nil {
+		t.Fatal(err)
+	}
+	if err := cheer(); !errors.Is(err, ErrBotRateLimited) {
+		t.Fatalf("second use in one stay: %v", err)
+	}
+	if _, err := NewThreadService(m).CreateThread(ctx, m.event.ID, m.user.ID, "ライブ楽しみ！"); err != nil {
+		t.Fatalf("thread after cheering: %v", err)
+	}
+	arrive()
+	if err := cheer(); err != nil {
+		t.Fatalf("after the next trip: %v", err)
+	}
+}
+
+// The fake store above cannot see SQL, so these check the parts of the rules that live in it.
+func TestMascotSQLGuardsTheStay(t *testing.T) {
+	bot := repository.User{ID: uuid.New(), Role: RoleBot}
+	eventID := uuid.New()
+	now := time.Now()
+	var queries []string
+	tokens := int64(0) // rows SpendUserTokens changes
+	state := &stubTxState{}
+	db := sql.OpenDB(&stubConnector{
+		state: state,
+		queryFn: func(query string, _ []driver.NamedValue) (driver.Rows, error) {
+			queries = append(queries, query)
+			switch {
+			case strings.Contains(query, "FROM users"):
+				return userStubRows(bot), nil
+			case strings.Contains(query, "FROM mascot_locations"):
+				return &stubRows{
+					cols: []string{
+						"user_id", "event_id", "from_latitude", "from_longitude", "to_latitude", "to_longitude",
+						"departed_at", "arrives_at", "thread_posted_at", "ultra_orange_used_at",
+					},
+					data: [][]driver.Value{{
+						bot.ID.String(), eventID.String(), 35.0, 139.0, 35.0, 139.0, now.Add(-3 * time.Hour), now.Add(-time.Hour), nil, nil,
+					}},
+				}, nil
+			case strings.Contains(query, "FROM events"):
+				return eventStubRows(eventID, now.Add(48*time.Hour), "APPROVED"), nil
+			}
+			return &stubRows{}, nil
+		},
+		execFn:         func(query string, _ []driver.NamedValue) { queries = append(queries, query) },
+		rowsAffectedFn: func(string) int64 { return tokens },
+	})
+	defer db.Close()
+	// With one connection, a statement that slips out of the transaction waits for it until the deadline.
+	db.SetMaxOpenConns(1)
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	find := func(name string) (int, string) {
+		t.Helper()
+		for i, q := range queries {
+			if strings.Contains(q, "name: "+name+" ") {
+				return i, q
+			}
+		}
+		t.Fatalf("%s was not run", name)
+		return 0, ""
+	}
+
+	if _, err := NewEventService(store.New(db)).UseUltraOrange(ctx, bot.ID, eventID, 5); !errors.Is(err, ErrInsufficientUltraOrange) {
+		t.Fatalf("err = %v, want ErrInsufficientUltraOrange", err)
+	}
+	lock, q := find("GetMascotLocationForUpdate")
+	if !strings.Contains(q, "FOR UPDATE") {
+		t.Errorf("the stay is read without a lock:\n%s", q)
+	}
+	find("MarkMascotUltraOrangeUsed")
+	if event, _ := find("GetEventForUpdate"); lock > event {
+		t.Error("the event is locked before the mascot's location")
+	}
+	if state.committed != 0 || state.rolledBack != 1 {
+		t.Errorf("a failed use must give the stay's chance back: %+v", *state)
+	}
+
+	if err := store.New(db).UpsertMascotLocation(ctx, repository.UpsertMascotLocationParams{UserID: bot.ID}); err != nil {
+		t.Fatal(err)
+	}
+	_, q = find("UpsertMascotLocation")
+	for _, reset := range []string{"thread_posted_at = NULL", "ultra_orange_used_at = NULL"} {
+		if !strings.Contains(q, reset) {
+			t.Errorf("a new trip does not reset %s", reset)
+		}
 	}
 }

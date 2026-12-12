@@ -766,8 +766,10 @@ func (s *Server) PostEventsEventIdUltraOrange(w http.ResponseWriter, r *http.Req
 			respondServiceError(w, http.StatusBadRequest, err)
 		case errors.Is(err, service.ErrUserBanned):
 			respondServiceError(w, http.StatusForbidden, err)
-		case errors.Is(err, service.ErrBotNotAllowed):
-			RespondErrorCode(w, http.StatusForbidden, "BOT_NOT_ALLOWED", err.Error())
+		case errors.Is(err, service.ErrMascotNotAtEvent):
+			RespondErrorCode(w, http.StatusConflict, "MASCOT_NOT_AT_EVENT", err.Error())
+		case errors.Is(err, service.ErrBotRateLimited):
+			RespondErrorCode(w, http.StatusTooManyRequests, "BOT_RATE_LIMITED", err.Error())
 		case errors.Is(err, service.ErrNotFound):
 			RespondError(w, http.StatusNotFound, "Event not found")
 		case errors.Is(err, service.ErrInsufficientUltraOrange):
