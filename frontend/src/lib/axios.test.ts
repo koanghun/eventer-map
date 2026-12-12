@@ -1,6 +1,6 @@
 import { AxiosAdapter, AxiosError } from 'axios';
 import i18n from '../i18n/config';
-import { useToastStore } from '../store/useToastStore';
+import { toast, useToastStore } from '../store/useToastStore';
 import { customInstance, setAccessToken, setSessionHandlers } from './axios';
 
 const respondWith = (status: number, data: unknown): AxiosAdapter => async (config) => {
@@ -32,6 +32,37 @@ describe('axios response interceptor', () => {
     expect(useToastStore.getState().toasts.map((t) => t.message)).toEqual([
       i18n.t('errors.serverError'),
     ]);
+  });
+});
+
+describe('raw server messages stay out of the UI', () => {
+  const shown = () => useToastStore.getState().toasts.map((t) => t.message);
+  const failWith = (status: number, data: unknown) =>
+    customInstance({ url: '/events', adapter: respondWith(status, data) }).catch((err) => err);
+
+  beforeEach(async () => {
+    useToastStore.setState({ toasts: [] });
+    await i18n.changeLanguage('ko');
+  });
+
+  it('shows the reason for a coded 403, once', async () => {
+    toast.apiError(await failWith(403, { error: 'user is banned', code: 'USER_BANNED' }), '실패');
+    expect(shown()).toEqual([i18n.t('errors.api.USER_BANNED')]);
+  });
+
+  it('shows the generic message for a 403 without a code', async () => {
+    await failWith(403, { error: 'forbidden' });
+    expect(shown()).toEqual([i18n.t('errors.accessDenied')]);
+  });
+
+  it('shows the screen fallback for a 400 without a code', async () => {
+    toast.apiError(await failWith(400, { error: 'valid venueId is required' }), '이벤트 등록에 실패했습니다.');
+    expect(shown()).toEqual(['이벤트 등록에 실패했습니다.']);
+  });
+
+  it('shows the reason for a coded 409', async () => {
+    toast.apiError(await failWith(409, { error: 'x', code: 'ENTITY_IN_USE' }), '실패');
+    expect(shown()).toEqual([i18n.t('errors.api.ENTITY_IN_USE')]);
   });
 });
 

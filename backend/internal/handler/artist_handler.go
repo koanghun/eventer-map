@@ -19,7 +19,16 @@ const maxArtistProfileImageSize = 5 << 20
 
 type apiError struct {
 	status  int
+	code    string
 	message string
+}
+
+func (e *apiError) respond(w http.ResponseWriter) {
+	if e.code == "" {
+		RespondError(w, e.status, e.message)
+		return
+	}
+	RespondErrorCode(w, e.status, e.code, e.message)
 }
 
 func (e *apiError) Error() string {
@@ -37,7 +46,7 @@ func parseOptionalProfileImage(r *http.Request) (multipart.File, string, *apiErr
 
 	if header.Size > maxArtistProfileImageSize {
 		_ = file.Close()
-		return nil, "", &apiError{status: http.StatusBadRequest, message: "profileImage must be 5MB or smaller"}
+		return nil, "", &apiError{status: http.StatusBadRequest, code: "IMAGE_TOO_LARGE", message: "profileImage must be 5MB or smaller"}
 	}
 
 	// Inspect magic bytes (up to 512 bytes) to verify actual image format
@@ -50,7 +59,7 @@ func parseOptionalProfileImage(r *http.Request) (multipart.File, string, *apiErr
 	detectedType := http.DetectContentType(sniffBuf[:n])
 	if detectedType != "image/jpeg" && detectedType != "image/png" {
 		_ = file.Close()
-		return nil, "", &apiError{status: http.StatusBadRequest, message: "profileImage must be a valid JPG or PNG image"}
+		return nil, "", &apiError{status: http.StatusBadRequest, code: "INVALID_IMAGE_FORMAT", message: "profileImage must be a valid JPG or PNG image"}
 	}
 	if _, seekErr := file.Seek(0, io.SeekStart); seekErr != nil {
 		_ = file.Close()
@@ -143,7 +152,7 @@ func (s *Server) PostArtists(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if file, contentType, imgErr := parseOptionalProfileImage(r); imgErr != nil {
-		RespondError(w, imgErr.status, imgErr.message)
+		imgErr.respond(w)
 		return
 	} else if file != nil {
 		defer file.Close()
@@ -169,7 +178,7 @@ func (s *Server) PostArtists(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if errors.Is(err, service.ErrUserBanned) {
-			RespondError(w, http.StatusForbidden, "User is banned")
+			respondServiceError(w, http.StatusForbidden, err)
 			return
 		}
 		log.Printf("[PostArtists] CreateArtist error (officialName=%q, authorID=%s): %v", input.OfficialName, input.AuthorID, err)
@@ -285,7 +294,7 @@ func (s *Server) PutArtistsArtistId(w http.ResponseWriter, r *http.Request, arti
 		AuthorID:       myID,
 	}
 	if file, contentType, imgErr := parseOptionalProfileImage(r); imgErr != nil {
-		RespondError(w, imgErr.status, imgErr.message)
+		imgErr.respond(w)
 		return
 	} else if file != nil {
 		defer file.Close()
@@ -296,7 +305,7 @@ func (s *Server) PutArtistsArtistId(w http.ResponseWriter, r *http.Request, arti
 	if err != nil {
 		switch {
 		case errors.Is(err, service.ErrUserBanned), errors.Is(err, service.ErrForbidden):
-			RespondError(w, http.StatusForbidden, err.Error())
+			respondServiceError(w, http.StatusForbidden, err)
 		case errors.Is(err, service.ErrNotFound):
 			RespondError(w, http.StatusNotFound, "Artist not found")
 		default:
@@ -317,9 +326,9 @@ func (s *Server) DeleteArtistsArtistId(w http.ResponseWriter, r *http.Request, a
 	if err := s.services.Artist.DeleteArtist(r.Context(), uuid.UUID(artistId), myID); err != nil {
 		switch {
 		case errors.Is(err, service.ErrUserBanned), errors.Is(err, service.ErrForbidden):
-			RespondError(w, http.StatusForbidden, err.Error())
+			respondServiceError(w, http.StatusForbidden, err)
 		case errors.Is(err, service.ErrEntityInUse):
-			RespondError(w, http.StatusConflict, err.Error())
+			respondServiceError(w, http.StatusConflict, err)
 		case errors.Is(err, service.ErrNotFound):
 			RespondError(w, http.StatusNotFound, "Artist not found")
 		default:
@@ -340,7 +349,7 @@ func (s *Server) PostArtistsArtistIdApprove(w http.ResponseWriter, r *http.Reque
 	if err != nil {
 		switch {
 		case errors.Is(err, service.ErrUserBanned), errors.Is(err, service.ErrForbidden):
-			RespondError(w, http.StatusForbidden, err.Error())
+			respondServiceError(w, http.StatusForbidden, err)
 		case errors.Is(err, service.ErrNotFound):
 			RespondError(w, http.StatusNotFound, "Artist not found")
 		default:
@@ -360,7 +369,7 @@ func (s *Server) DeleteArtistProfileImage(w http.ResponseWriter, r *http.Request
 	if err := s.services.Artist.ClearArtistProfileImage(r.Context(), uuid.UUID(artistId), myID); err != nil {
 		switch {
 		case errors.Is(err, service.ErrUserBanned), errors.Is(err, service.ErrForbidden):
-			RespondError(w, http.StatusForbidden, err.Error())
+			respondServiceError(w, http.StatusForbidden, err)
 		case errors.Is(err, service.ErrNotFound):
 			RespondError(w, http.StatusNotFound, "Artist not found")
 		default:

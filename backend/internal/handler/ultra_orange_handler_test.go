@@ -115,7 +115,7 @@ func TestPostEventsEventIdUltraOrange(t *testing.T) {
 		{"amount below range", activeToken, liveEventID, `{"amount":0}`, http.StatusBadRequest, ""},
 		{"amount above range", activeToken, liveEventID, `{"amount":101}`, http.StatusBadRequest, ""},
 		{"malformed body", activeToken, liveEventID, `{`, http.StatusBadRequest, ""},
-		{"banned user", bannedToken, liveEventID, `{"amount":1}`, http.StatusForbidden, ""},
+		{"banned user", bannedToken, liveEventID, `{"amount":1}`, http.StatusForbidden, "USER_BANNED"},
 		{"bot account", botToken, liveEventID, `{"amount":1}`, http.StatusForbidden, "BOT_NOT_ALLOWED"},
 		{"missing event", activeToken, uuid.New(), `{"amount":1}`, http.StatusNotFound, ""},
 		{"ended event", activeToken, endedEventID, `{"amount":1}`, http.StatusConflict, "EVENT_ALREADY_ENDED"},

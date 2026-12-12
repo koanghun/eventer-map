@@ -47,13 +47,13 @@ func (s *Server) fileReport(w http.ResponseWriter, r *http.Request, op string, t
 	case err == nil:
 		w.WriteHeader(http.StatusNoContent)
 	case errors.Is(err, service.ErrInvalidReport):
-		RespondError(w, http.StatusBadRequest, err.Error())
+		respondServiceError(w, http.StatusBadRequest, err)
 	case errors.Is(err, service.ErrCannotReportOwn):
 		RespondErrorCode(w, http.StatusBadRequest, "CANNOT_REPORT_OWN_POST", err.Error())
 	case errors.Is(err, service.ErrUserNotFound):
 		RespondError(w, http.StatusUnauthorized, "user not authenticated")
 	case errors.Is(err, service.ErrUserBanned):
-		RespondError(w, http.StatusForbidden, "User is banned")
+		respondServiceError(w, http.StatusForbidden, err)
 	case errors.Is(err, service.ErrThreadNotFound):
 		RespondError(w, http.StatusNotFound, "Thread not found")
 	case errors.Is(err, service.ErrReplyNotFound):

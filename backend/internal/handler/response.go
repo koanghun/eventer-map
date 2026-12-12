@@ -3,12 +3,15 @@ package handler
 import (
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"math"
 	"net/http"
 	"time"
 
+	"eventer-map-backend/internal/imageproc"
 	"eventer-map-backend/internal/middleware"
 	"eventer-map-backend/internal/repository"
+	"eventer-map-backend/internal/service"
 
 	"github.com/google/uuid"
 	openapi_types "github.com/oapi-codegen/runtime/types"
@@ -31,6 +34,38 @@ func RespondError(w http.ResponseWriter, status int, message string) {
 // RespondErrorCode writes an error with a machine-readable code so clients can localize the message.
 func RespondErrorCode(w http.ResponseWriter, status int, code string, message string) {
 	RespondJSON(w, status, map[string]string{"error": message, "code": code})
+}
+
+// serviceErrorCodes lists the service errors whose reason the user needs to see.
+var serviceErrorCodes = []struct {
+	err  error
+	code string
+}{
+	{service.ErrUserBanned, "USER_BANNED"},
+	{service.ErrSelfVoteNotAllowed, "SELF_VOTE_NOT_ALLOWED"},
+	{service.ErrCreditVoteClosed, "CREDIT_VOTE_CLOSED"},
+	{service.ErrModificationAlreadyResolved, "MODIFICATION_ALREADY_RESOLVED"},
+	{service.ErrEntityNotOfficial, "ENTITY_NOT_OFFICIAL"},
+	{service.ErrInvalidEventSchedule, "INVALID_EVENT_SCHEDULE"},
+	{service.ErrEntityInUse, "ENTITY_IN_USE"},
+	{service.ErrNotAttendee, "NOT_ATTENDEE"},
+	{service.ErrCannotRecommendOwnThread, "CANNOT_RECOMMEND_OWN_THREAD"},
+	{service.ErrNicknameExists, "NICKNAME_EXISTS"},
+	{service.ErrInvalidCurrentPassword, "INVALID_CURRENT_PASSWORD"},
+	{service.ErrGoogleAccountConflict, "GOOGLE_ACCOUNT_CONFLICT"},
+	{imageproc.ErrUnsupportedImage, "INVALID_IMAGE_FORMAT"},
+	{imageproc.ErrImageTooLarge, "IMAGE_DIMENSIONS_TOO_LARGE"},
+}
+
+// respondServiceError writes err, adding its code when the client has a localized message for it.
+func respondServiceError(w http.ResponseWriter, status int, err error) {
+	for _, e := range serviceErrorCodes {
+		if errors.Is(err, e.err) {
+			RespondErrorCode(w, status, e.code, err.Error())
+			return
+		}
+	}
+	RespondError(w, status, err.Error())
 }
 
 // ParseJSON decodes JSON from the request body.

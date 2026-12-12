@@ -123,7 +123,7 @@ func (s *Server) PostVenues(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if errors.Is(err, service.ErrUserBanned) {
-			RespondError(w, http.StatusForbidden, "User is banned")
+			respondServiceError(w, http.StatusForbidden, err)
 			return
 		}
 		var dupErr *service.VenueAlreadyExistsError
@@ -277,7 +277,7 @@ func (s *Server) PutVenuesVenueId(w http.ResponseWriter, r *http.Request, venueI
 		var dupErr *service.VenueAlreadyExistsError
 		switch {
 		case errors.Is(err, service.ErrUserBanned), errors.Is(err, service.ErrForbidden):
-			RespondError(w, http.StatusForbidden, err.Error())
+			respondServiceError(w, http.StatusForbidden, err)
 		case errors.As(err, &dupErr):
 			respondVenueConflict(w, dupErr.ExistingVenue)
 		case errors.Is(err, service.ErrNotFound):
@@ -299,9 +299,9 @@ func (s *Server) DeleteVenuesVenueId(w http.ResponseWriter, r *http.Request, ven
 	if err := s.services.Venue.DeleteVenue(r.Context(), uuid.UUID(venueId), myID); err != nil {
 		switch {
 		case errors.Is(err, service.ErrUserBanned), errors.Is(err, service.ErrForbidden):
-			RespondError(w, http.StatusForbidden, err.Error())
+			respondServiceError(w, http.StatusForbidden, err)
 		case errors.Is(err, service.ErrEntityInUse):
-			RespondError(w, http.StatusConflict, err.Error())
+			respondServiceError(w, http.StatusConflict, err)
 		case errors.Is(err, service.ErrNotFound):
 			RespondError(w, http.StatusNotFound, "Venue not found")
 		default:
@@ -322,7 +322,7 @@ func (s *Server) PostVenuesVenueIdApprove(w http.ResponseWriter, r *http.Request
 	if err != nil {
 		switch {
 		case errors.Is(err, service.ErrUserBanned), errors.Is(err, service.ErrForbidden):
-			RespondError(w, http.StatusForbidden, err.Error())
+			respondServiceError(w, http.StatusForbidden, err)
 		case errors.Is(err, service.ErrNotFound):
 			RespondError(w, http.StatusNotFound, "Venue not found")
 		default:

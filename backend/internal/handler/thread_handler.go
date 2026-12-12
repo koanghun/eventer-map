@@ -85,11 +85,11 @@ func (s *Server) CreateEventThread(w http.ResponseWriter, r *http.Request, event
 	if err != nil {
 		switch {
 		case errors.Is(err, service.ErrInvalidThreadContent):
-			RespondError(w, http.StatusBadRequest, err.Error())
+			respondServiceError(w, http.StatusBadRequest, err)
 		case errors.Is(err, service.ErrUserNotFound):
 			RespondError(w, http.StatusUnauthorized, "user not authenticated")
 		case errors.Is(err, service.ErrUserBanned):
-			RespondError(w, http.StatusForbidden, "User is banned")
+			respondServiceError(w, http.StatusForbidden, err)
 		case errors.Is(err, service.ErrEventNotFound):
 			RespondError(w, http.StatusNotFound, "Event not found")
 		case errors.Is(err, service.ErrBotRateLimited):
@@ -149,11 +149,11 @@ func (s *Server) setThreadRecommendation(w http.ResponseWriter, r *http.Request,
 		case errors.Is(err, service.ErrThreadNotFound):
 			RespondError(w, http.StatusNotFound, "Thread not found")
 		case errors.Is(err, service.ErrCannotRecommendOwnThread):
-			RespondError(w, http.StatusBadRequest, err.Error())
+			respondServiceError(w, http.StatusBadRequest, err)
 		case errors.Is(err, service.ErrUserNotFound):
 			RespondError(w, http.StatusUnauthorized, "user not authenticated")
 		case errors.Is(err, service.ErrUserBanned):
-			RespondError(w, http.StatusForbidden, "User is banned")
+			respondServiceError(w, http.StatusForbidden, err)
 		case errors.Is(err, service.ErrBotNotAllowed):
 			RespondErrorCode(w, http.StatusForbidden, "BOT_NOT_ALLOWED", err.Error())
 		default:
