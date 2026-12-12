@@ -1,6 +1,7 @@
 // Command bot runs イベマちゃん, the Eventer Map mascot, while this PC is on.
 //
 // Credentials come from the environment only: EVENTER_BOT_EMAIL, EVENTER_BOT_PASSWORD.
+// A .env file in the working directory is read first; variables already set in the shell win.
 // Without --post it is a dry run: drafts are generated and logged but never published.
 // Flagged posts are only logged unless both --post and --report are given.
 // Answering replies and mentions reads the bot's notifications, so it needs the credentials even in a dry run.
@@ -27,6 +28,9 @@ import (
 )
 
 func main() {
+	if err := loadDotEnv(".env"); err != nil {
+		log.Fatal(err)
+	}
 	apiURL := flag.String("api", os.Getenv("EVENTER_API_URL"), "Eventer Map API base URL (env EVENTER_API_URL)")
 	llmURL := flag.String("llm", envOr("BOT_LLM_URL", "http://127.0.0.1:8080/v1"), "OpenAI-compatible endpoint (env BOT_LLM_URL)")
 	llmModel := flag.String("model", os.Getenv("BOT_LLM_MODEL"), "model name for hosted endpoints (env BOT_LLM_MODEL)")
