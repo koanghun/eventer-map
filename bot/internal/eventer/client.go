@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"strings"
 	"sync"
 	"time"
 
@@ -54,7 +55,7 @@ func (c *Client) HasCredentials() bool { return c.email != "" && c.password != "
 func (c *Client) authorize(_ context.Context, req *http.Request) error {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	if c.token != "" && req.URL.Path != "/auth/login" {
+	if c.token != "" && !strings.HasSuffix(req.URL.Path, "/auth/login") {
 		req.Header.Set("Authorization", "Bearer "+c.token)
 	}
 	return nil
