@@ -12,6 +12,8 @@ import type {
     EventThreadReplyListResponse,
 } from '../../api/generated/model';
 
+jest.mock('../../hooks/useMascot', () => ({ useMascotProfile: () => undefined }));
+
 const mockList = jest.fn();
 const mockCreate = jest.fn();
 const mockDelete = jest.fn();
@@ -151,6 +153,20 @@ describe('EventThreadReplies', () => {
         expect(mentionButtons).toHaveLength(1);
         fireEvent.click(mentionButtons[0]);
         expect(screen.getByRole('textbox')).toHaveValue('@alice ');
+    });
+
+    it('suggests the loaded reply authors, but not me', async () => {
+        global.ResizeObserver = class {
+            observe() {}
+            unobserve() {}
+            disconnect() {}
+        };
+        const mine = { ...reply('r2', 'b', true), author: { ...author, id: 'me', displayName: 'myself' } };
+        setup({ replies: [reply('r1', 'a'), mine], nextCursor: null });
+        await screen.findByText('a');
+        fireEvent.change(screen.getByRole('textbox'), { target: { value: '@' } });
+        expect(screen.getAllByRole('option')).toHaveLength(1);
+        expect(screen.getByRole('option')).toHaveTextContent('alice');
     });
 
     it('reports replies by others with a reason and an optional note', async () => {

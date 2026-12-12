@@ -366,7 +366,8 @@
                 "deleted": "回复已删除。",
                 "deleteFailed": "回复删除失败。",
                 "delete": "删除回复",
-                "mention": "回复此人"
+                "mention": "回复此人",
+                "mentionSuggestions": "可提及的人"
             },
             "report": {
                 "button": "举报",

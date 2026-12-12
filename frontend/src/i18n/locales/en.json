@@ -315,7 +315,8 @@
                 "deleted": "Reply deleted.",
                 "deleteFailed": "Failed to delete reply.",
                 "delete": "Delete reply",
-                "mention": "Reply to this"
+                "mention": "Reply to this",
+                "mentionSuggestions": "People to mention"
             },
             "report": {
                 "button": "Report",

@@ -314,7 +314,8 @@
                 "deleted": "返信を削除しました。",
                 "deleteFailed": "返信を削除できませんでした。",
                 "delete": "返信を削除",
-                "mention": "この人に返信"
+                "mention": "この人に返信",
+                "mentionSuggestions": "メンションする相手"
             },
             "report": {
                 "button": "通報",

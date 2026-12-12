@@ -7,7 +7,6 @@ import { useAuth } from '../../context/AuthContext';
 import { toast } from '../../store/useToastStore';
 import { cn, getDateFnsLocale } from '../../lib/utils';
 import { Button } from '../ui/button';
-import { Textarea } from '../ui/textarea';
 import {
     listEventThreads,
     getListEventThreadsQueryKey,
@@ -20,7 +19,9 @@ import type { EventThread, EventThreadListResponse } from '../../api/generated/m
 import LevelBadge from '../common/LevelBadge';
 import UserAvatar from '../common/UserAvatar';
 import { botNameClassName } from '../../lib/userLevel';
+import { mentionCandidatesFrom, type MentionCandidate } from '../../lib/mention';
 import EventThreadReplies from './EventThreadReplies';
+import MentionTextarea from './MentionTextarea';
 import ReportDialog, { type ReportTarget } from './ReportDialog';
 
 // 백엔드(service.MaxThreadContentLength) 및 OpenAPI maxLength 와 동일
@@ -104,6 +105,7 @@ export default function EventThreadSection({ eventId }: EventThreadSectionProps)
                 eventId={eventId}
                 isAuthenticated={isAuthenticated}
                 threadsQueryKey={threadsQueryKey}
+                mentionCandidates={mentionCandidatesFrom(threads)}
             />
 
             <div className="mt-4 space-y-3">
@@ -161,9 +163,10 @@ interface ThreadComposerProps {
     eventId: string;
     isAuthenticated: boolean;
     threadsQueryKey: QueryKey;
+    mentionCandidates: MentionCandidate[];
 }
 
-function ThreadComposer({ eventId, isAuthenticated, threadsQueryKey }: ThreadComposerProps) {
+function ThreadComposer({ eventId, isAuthenticated, threadsQueryKey, mentionCandidates }: ThreadComposerProps) {
     const { t } = useTranslation();
     const queryClient = useQueryClient();
     const [content, setContent] = useState('');
@@ -207,9 +210,10 @@ function ThreadComposer({ eventId, isAuthenticated, threadsQueryKey }: ThreadCom
 
     return (
         <form onSubmit={handleSubmit} className="space-y-2">
-            <Textarea
+            <MentionTextarea
                 value={content}
-                onChange={(e) => setContent(e.target.value)}
+                onValueChange={setContent}
+                candidates={mentionCandidates}
                 placeholder={t(
                     'eventDetail.thread.placeholder',
                     'Share extra info or your thoughts about this event. (e.g. merch sale times, entry tips, reviews)',

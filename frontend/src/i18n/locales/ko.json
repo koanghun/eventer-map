@@ -314,7 +314,8 @@
                 "deleted": "답글을 삭제했어요.",
                 "deleteFailed": "답글을 삭제하지 못했어요.",
                 "delete": "답글 삭제",
-                "mention": "이 사람에게 답하기"
+                "mention": "이 사람에게 답하기",
+                "mentionSuggestions": "멘션할 사람"
             },
             "report": {
                 "button": "신고",
