@@ -561,3 +561,10 @@ func TestDiaryDayFollowsJST(t *testing.T) {
 		t.Fatal("post was filed under the UTC day")
 	}
 }
+
+func TestLocalCapsAreLoweredToTheServerCaps(t *testing.T) {
+	a := New(Config{MaxPerDay: 500, MaxRepliesPerDay: 500}, nil, nil, nil)
+	if a.cfg.MaxPerDay != serverThreadCap || a.cfg.MaxRepliesPerDay != serverReplyCap {
+		t.Fatalf("caps = %d threads, %d replies; want %d, %d", a.cfg.MaxPerDay, a.cfg.MaxRepliesPerDay, serverThreadCap, serverReplyCap)
+	}
+}

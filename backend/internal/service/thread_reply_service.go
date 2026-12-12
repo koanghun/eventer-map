@@ -22,7 +22,7 @@ var (
 
 const (
 	// BotReplyDailyLimit caps bot replies per rolling 24h.
-	BotReplyDailyLimit = 30
+	BotReplyDailyLimit = 100
 	// BotConversationStreakLimit caps the bot's replies in one thread while only it and one user are talking.
 	BotConversationStreakLimit = 3
 

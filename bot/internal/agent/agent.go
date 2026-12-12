@@ -26,6 +26,7 @@ const kindThreadPost = "thread_post"
 // 429 is the rolling 24h bot cap; 403 means the account is banned or misconfigured.
 const (
 	capWindow        = 24 * time.Hour
+	serverThreadCap  = 20        // backend BotThreadDailyLimit
 	pauseOnRateLimit = time.Hour // minimum; extended to when the oldest logged post leaves the window
 	pauseOnForbidden = 24 * time.Hour
 )
@@ -45,11 +46,11 @@ var jst = time.FixedZone("JST", 9*60*60)
 
 type Config struct {
 	Post             bool          // false = dry run: generate and log, never publish
-	MaxPerDay        int           // cap on real posts in a rolling 24h window
+	MaxPerDay        int           // cap on real posts in a rolling 24h window, capped at the server's 20
 	LookAhead        time.Duration // how far ahead to look for events
 	Categories       []api.EventCategory
 	MaxAttempts      int // regenerations when a draft fails validation
-	MaxRepliesPerDay int // cap on real replies in a rolling 24h window; 0 turns replies off, capped at the server's 30
+	MaxRepliesPerDay int // cap on real replies in a rolling 24h window; 0 turns replies off, capped at the server's 100
 	Temperature      float64
 	Now              func() time.Time
 	Logf             func(format string, args ...any)
@@ -91,7 +92,9 @@ func New(cfg Config, apiClient *eventer.Client, llmClient *llm.Client, st *store
 	if cfg.Fetcher == nil {
 		cfg.Fetcher = source.NewFetcher()
 	}
-	// The server refuses more than this per 24h; a higher local cap would only burn notifications on 429s.
+	// The server refuses more than this per 24h; a higher local cap would only burn notifications
+	// on 429s, and a refused thread pauses replies too.
+	cfg.MaxPerDay = min(cfg.MaxPerDay, serverThreadCap)
 	cfg.MaxRepliesPerDay = min(cfg.MaxRepliesPerDay, serverReplyCap)
 	return &Agent{cfg: cfg, api: apiClient, llm: llmClient, store: st, checked: map[string]string{}}
 }
