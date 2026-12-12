@@ -165,7 +165,7 @@ export function ThreadNotificationBell() {
                                     >
                                         <div className="flex items-start gap-2.5 min-w-0">
                                             <span className="relative shrink-0">
-                                                <UserAvatar name={item.actor?.displayName} imageUrl={item.actor?.profileImageUrl} className="w-8 h-8 text-xs" />
+                                                <UserAvatar name={item.actor?.displayName} imageUrl={item.actor?.profileImageUrl} isBot={item.actor?.isBot} className="w-8 h-8 text-xs" />
                                                 <span className="absolute -bottom-1 -right-1 rounded-full bg-popover p-0.5">
                                                     <Icon className={cn('w-3 h-3', item.isRead ? 'text-muted-foreground' : 'text-primary')} />
                                                 </span>

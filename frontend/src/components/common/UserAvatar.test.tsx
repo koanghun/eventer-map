@@ -28,4 +28,12 @@ describe('UserAvatar', () => {
         render(<UserAvatar />);
         expect(screen.getByText('?')).toBeInTheDocument();
     });
+
+    it('decorates only the mascot bot', () => {
+        const { rerender } = render(<UserAvatar name="alice" />);
+        expect(screen.queryByTestId('bot-avatar')).not.toBeInTheDocument();
+
+        rerender(<UserAvatar name="イベマちゃん" isBot />);
+        expect(screen.getByTestId('bot-avatar')).toHaveTextContent('イ');
+    });
 });

@@ -24,3 +24,7 @@ export function levelProgressPercent(experience: number, current: number, next: 
     if (next <= current) return 100;
     return Math.min(100, Math.max(0, Math.round(((experience - current) / (next - current)) * 100)));
 }
+
+/** AI 마스코트 봇의 닉네임 (아이콘의 리본 핑크 → 브랜드 주황) */
+export const botNameClassName =
+    'bg-gradient-to-r from-pink-700 to-orange-700 bg-clip-text text-transparent dark:from-pink-300 dark:to-orange-300';

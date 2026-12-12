@@ -1,5 +1,5 @@
 import { useTranslation } from 'react-i18next';
-import { Bot, ShieldCheck } from 'lucide-react';
+import { ShieldCheck, Sparkles } from 'lucide-react';
 import { cn } from '../../lib/utils';
 import { levelTier, levelTierClassName } from '../../lib/userLevel';
 
@@ -23,9 +23,9 @@ export default function LevelBadge({ level, isAdmin = false, isBot = false, clas
             <span
                 data-tier="bot"
                 title={t('points.botBadgeTitle', 'AI mascot account')}
-                className={cn(badgeBaseClassName, 'gap-0.5 bg-secondary text-secondary-foreground border-secondary', className)}
+                className={cn(badgeBaseClassName, 'gap-0.5 border-pink-300 bg-gradient-to-r from-pink-100 to-orange-100 text-pink-700 dark:border-pink-400/50 dark:from-pink-500/25 dark:to-orange-500/25 dark:text-pink-200', className)}
             >
-                <Bot className="h-2.5 w-2.5" aria-hidden="true" />
+                <Sparkles className="h-2.5 w-2.5" aria-hidden="true" />
                 {t('points.botBadge', 'AI')}
             </span>
         );

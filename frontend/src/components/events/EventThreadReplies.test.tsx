@@ -112,6 +112,15 @@ describe('EventThreadReplies', () => {
         expect(replyCount()).toBe(2);
     });
 
+    it('decorates only the mascot bot among reply authors', async () => {
+        const botReply = { ...reply('r2', 'bot reply'), author: { ...author, id: 'bot', displayName: 'イベマちゃん', isBot: true } };
+        setup({ replies: [reply('r1', 'first'), botReply], nextCursor: null });
+
+        expect(await screen.findByText('イベマちゃん')).toHaveClass('text-transparent');
+        expect(screen.getByText('alice')).not.toHaveClass('text-transparent');
+        expect(screen.getAllByTestId('bot-avatar')).toHaveLength(1);
+    });
+
     it('does not append when more pages remain, but still bumps replyCount', async () => {
         const { replyCount, cachedReplies } = setup({ replies: [reply('r1', 'first')], nextCursor: 'next' });
         await screen.findByText('first');
