@@ -37,16 +37,19 @@ type Store interface {
 type Deps struct {
 	Mailer     mailer.Mailer
 	Uploader   storage.Uploader
+	UserImages storage.UserImageStore
 	XOAuth     XOAuthProvider
 	StateStore auth.OAuthStateStore
 }
 
 // NewServices initializes all domain services with the given store and adapters.
 func NewServices(store Store, deps Deps) *Services {
+	user := NewUserService(store)
+	user.images = deps.UserImages
 	return &Services{
 		Auth:   NewAuthServiceWithXOAuth(store, deps.Mailer, deps.XOAuth, deps.StateStore),
 		Event:  NewEventService(store),
-		User:   NewUserService(store),
+		User:   user,
 		Artist: NewArtistService(store, deps.Uploader),
 		Venue:  NewVenueService(store),
 		Stats:  NewStatsService(store),

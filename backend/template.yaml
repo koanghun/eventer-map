@@ -176,7 +176,7 @@ Resources:
           COOKIE_DOMAIN: !Ref CookieDomain
           COOKIE_SAMESITE: !Ref CookieSameSite
           S3_MEDIA_BUCKET: !Ref MediaBucket
-          # Media is served only through CloudFront (/artists/profiles/* -> MediaBucket via OAC)
+          # Media is served only through CloudFront (/artists/profiles/*, /users/profiles/* -> MediaBucket via OAC)
           S3_PUBLIC_BASE_URL: !If
             - HasCustomDomain
             - !Sub "https://${CustomDomainName}"
@@ -285,7 +285,7 @@ Resources:
 
   # ============================================================================
   # 1-1. Media Storage: private S3 bucket for uploaded images, read only by CloudFront
-  #      (/artists/profiles/*), so traffic is cached and never hits S3 directly
+  #      (/artists/profiles/*, /users/profiles/*), so traffic is cached and never hits S3 directly
   # ============================================================================
   MediaBucket:
     Type: AWS::S3::Bucket
@@ -313,6 +313,15 @@ Resources:
               Service: cloudfront.amazonaws.com
             Action: s3:GetObject
             Resource: !Sub "${MediaBucket.Arn}/artists/profiles/*"
+            Condition:
+              StringEquals:
+                AWS:SourceArn: !Sub "arn:aws:cloudfront::${AWS::AccountId}:distribution/${FrontendDistribution}"
+          - Sid: AllowCloudFrontReadUserProfiles
+            Effect: Allow
+            Principal:
+              Service: cloudfront.amazonaws.com
+            Action: s3:GetObject
+            Resource: !Sub "${MediaBucket.Arn}/users/profiles/*"
             Condition:
               StringEquals:
                 AWS:SourceArn: !Sub "arn:aws:cloudfront::${AWS::AccountId}:distribution/${FrontendDistribution}"
@@ -473,6 +482,21 @@ Resources:
                 FunctionARN: !GetAtt ApiPathRewriteFunction.FunctionMetadata.FunctionARN
           # Uploaded artist profile images (object keys match the path)
           - PathPattern: /artists/profiles/*
+            TargetOriginId: MediaOrigin
+            ViewerProtocolPolicy: redirect-to-https
+            AllowedMethods:
+              - GET
+              - HEAD
+            CachedMethods:
+              - GET
+              - HEAD
+            Compress: true
+            # Managed-CachingOptimized
+            CachePolicyId: 658327ea-f89d-4fab-a63d-7e88639e58f6
+            # Managed-SecurityHeadersPolicy (HSTS, X-Frame-Options, nosniff, Referrer-Policy)
+            ResponseHeadersPolicyId: 67f7725c-6f97-4210-82d7-5512b31e9d03
+          # Uploaded user avatars (object keys match the path; every upload gets a new key)
+          - PathPattern: /users/profiles/*
             TargetOriginId: MediaOrigin
             ViewerProtocolPolicy: redirect-to-https
             AllowedMethods:

@@ -20,6 +20,7 @@ import type {
     EventThreadReplyListResponse,
 } from '../../api/generated/model';
 import LevelBadge from '../common/LevelBadge';
+import UserAvatar from '../common/UserAvatar';
 import ReportDialog, { type ReportTarget } from './ReportDialog';
 
 // 백엔드(service.MaxThreadContentLength) 및 OpenAPI maxLength 와 동일
@@ -229,6 +230,7 @@ function ReplyItem({ reply, dateLocale, canMention, isDeleting, onMention, onRep
         <li className="text-sm">
             <div className="flex items-center gap-2 text-xs text-muted-foreground mb-0.5 min-w-0">
                 <CornerDownRight className="w-3 h-3 shrink-0" />
+                <UserAvatar name={reply.author?.displayName} imageUrl={reply.author?.profileImageUrl} className="w-5 h-5 text-[10px]" />
                 {reply.author && <LevelBadge level={reply.author.level} isAdmin={reply.author.isAdmin} isBot={reply.author.isBot} />}
                 <span className={cn('font-semibold truncate min-w-0', reply.author ? 'text-foreground' : 'italic')}>{authorName}</span>
                 {relativeTime && (

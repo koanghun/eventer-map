@@ -8,6 +8,7 @@ import ProfileSettingsModal from './ProfileSettingsModal';
 import RecapDialog from '../recap/RecapDialog';
 import ContentReportsDialog from './ContentReportsDialog';
 import LevelBadge from './LevelBadge';
+import UserAvatar from './UserAvatar';
 import UltraOrangeIcon from './UltraOrangeIcon';
 import { levelProgressPercent } from '../../lib/userLevel';
 import { cn } from '../../lib/utils';
@@ -44,7 +45,8 @@ export default function UserProfile() {
         setIsRecapOpen(true);
     };
 
-    const avatarInitial = (user.displayName?.[0] || user.email?.[0] || user.xUsername?.[0] || '?').toUpperCase();
+    const avatarName = user.displayName || user.email || user.xUsername;
+    const avatarInitial = (avatarName?.[0] || '?').toUpperCase();
 
     const handleLogout = async () => {
         setIsOpen(false);
@@ -56,9 +58,7 @@ export default function UserProfile() {
             <Popover open={isOpen} onOpenChange={handleOpenChange}>
                 <PopoverTrigger asChild>
                     <button className="flex items-center justify-center w-9 h-9 md:w-10 md:h-10 rounded-full border-2 border-primary overflow-hidden hover:ring-2 hover:ring-primary/30 transition-all focus:outline-none">
-                        <div className="w-full h-full bg-primary/10 text-primary flex items-center justify-center font-bold text-lg">
-                            {avatarInitial}
-                        </div>
+                        <UserAvatar name={avatarName} imageUrl={user.profileImageUrl} className="w-full h-full text-lg" />
                     </button>
                 </PopoverTrigger>
                 <PopoverContent className="w-64 p-2 bg-popover text-popover-foreground border border-border shadow-xl rounded-2xl mt-2" align="end">

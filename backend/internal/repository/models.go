@@ -179,6 +179,7 @@ type User struct {
 	TokenVersion            int32
 	FailedLoginAttempts     int32
 	LoginLockedUntil        sql.NullTime
+	ProfileImageUrl         sql.NullString
 }
 
 type UserArtistFollow struct {

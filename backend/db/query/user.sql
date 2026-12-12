@@ -112,3 +112,9 @@ UPDATE refresh_tokens
 SET used_at = COALESCE(used_at, NOW())
 WHERE id = sqlc.arg('id') AND user_id = sqlc.arg('user_id')
 RETURNING (used_at >= NOW() - sqlc.arg('grace_seconds')::int * INTERVAL '1 second')::boolean AS within_grace;
+
+-- name: SetUserProfileImage :one
+UPDATE users
+SET profile_image_url = sqlc.narg('profile_image_url'), updated_at = NOW()
+WHERE id = @id
+RETURNING *;

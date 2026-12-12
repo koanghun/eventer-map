@@ -141,6 +141,7 @@ SELECT
     COALESCE(u.experience, 0)::int AS author_experience,
     COALESCE(u.role = 'ADMIN', false)::bool AS author_is_admin,
     COALESCE(u.role = 'BOT', false)::bool AS author_is_bot,
+    COALESCE(u.profile_image_url, '')::text AS author_profile_image_url,
     (SELECT COUNT(*) FROM event_thread_replies rp WHERE rp.thread_id = t.id)::int AS reply_count,
     EXISTS (
         SELECT 1 FROM thread_recommendations r
@@ -158,19 +159,20 @@ type GetEventThreadViewParams struct {
 }
 
 type GetEventThreadViewRow struct {
-	ID                uuid.UUID
-	EventID           uuid.UUID
-	AuthorID          uuid.NullUUID
-	Content           string
-	RecommendCount    int32
-	CreatedAt         time.Time
-	UpdatedAt         time.Time
-	AuthorDisplayName string
-	AuthorExperience  int32
-	AuthorIsAdmin     bool
-	AuthorIsBot       bool
-	ReplyCount        int32
-	IsRecommended     bool
+	ID                    uuid.UUID
+	EventID               uuid.UUID
+	AuthorID              uuid.NullUUID
+	Content               string
+	RecommendCount        int32
+	CreatedAt             time.Time
+	UpdatedAt             time.Time
+	AuthorDisplayName     string
+	AuthorExperience      int32
+	AuthorIsAdmin         bool
+	AuthorIsBot           bool
+	AuthorProfileImageUrl string
+	ReplyCount            int32
+	IsRecommended         bool
 }
 
 // 단건 스레드 + 작성자 닉네임 + 조회자 추천 여부
@@ -189,6 +191,7 @@ func (q *Queries) GetEventThreadView(ctx context.Context, arg GetEventThreadView
 		&i.AuthorExperience,
 		&i.AuthorIsAdmin,
 		&i.AuthorIsBot,
+		&i.AuthorProfileImageUrl,
 		&i.ReplyCount,
 		&i.IsRecommended,
 	)
@@ -227,6 +230,7 @@ SELECT
     COALESCE(u.experience, 0)::int AS author_experience,
     COALESCE(u.role = 'ADMIN', false)::bool AS author_is_admin,
     COALESCE(u.role = 'BOT', false)::bool AS author_is_bot,
+    COALESCE(u.profile_image_url, '')::text AS author_profile_image_url,
     (SELECT COUNT(*) FROM event_thread_replies rp WHERE rp.thread_id = t.id)::int AS reply_count,
     EXISTS (
         SELECT 1 FROM thread_recommendations r
@@ -266,19 +270,20 @@ type ListEventThreadsParams struct {
 }
 
 type ListEventThreadsRow struct {
-	ID                uuid.UUID
-	EventID           uuid.UUID
-	AuthorID          uuid.NullUUID
-	Content           string
-	RecommendCount    int32
-	CreatedAt         time.Time
-	UpdatedAt         time.Time
-	AuthorDisplayName string
-	AuthorExperience  int32
-	AuthorIsAdmin     bool
-	AuthorIsBot       bool
-	ReplyCount        int32
-	IsRecommended     bool
+	ID                    uuid.UUID
+	EventID               uuid.UUID
+	AuthorID              uuid.NullUUID
+	Content               string
+	RecommendCount        int32
+	CreatedAt             time.Time
+	UpdatedAt             time.Time
+	AuthorDisplayName     string
+	AuthorExperience      int32
+	AuthorIsAdmin         bool
+	AuthorIsBot           bool
+	AuthorProfileImageUrl string
+	ReplyCount            int32
+	IsRecommended         bool
 }
 
 // 추천수 내림차순 → 최신순 → id 순 정렬, 복합 커서 기반 페이지네이션.
@@ -311,6 +316,7 @@ func (q *Queries) ListEventThreads(ctx context.Context, arg ListEventThreadsPara
 			&i.AuthorExperience,
 			&i.AuthorIsAdmin,
 			&i.AuthorIsBot,
+			&i.AuthorProfileImageUrl,
 			&i.ReplyCount,
 			&i.IsRecommended,
 		); err != nil {

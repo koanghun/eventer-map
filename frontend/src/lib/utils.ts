@@ -13,7 +13,7 @@ export function normalizeVenueName(value: string): string {
 
 /**
  * Profile images are stored either as absolute URLs or as same-origin paths
- * (/artists/profiles/...) served through CloudFront; resolve the latter against this origin.
+ * (/artists/profiles/..., /users/profiles/...) served through CloudFront; resolve the latter against this origin.
  */
 export function getSafeImageUrl(rawUrl?: string | null): string | null {
   const trimmed = rawUrl?.trim();

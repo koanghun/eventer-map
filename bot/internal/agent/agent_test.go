@@ -366,7 +366,7 @@ func TestPausesAfterServerRefusal(t *testing.T) {
 
 func TestRateLimitPauseWaitsForTheWindowToClear(t *testing.T) {
 	f := &fakeWorld{postStatus: http.StatusTooManyRequests}
-	now := time.Now().Truncate(time.Second)
+	now := jstDay(time.Now(), 0).Add(10 * time.Hour) // an hour later must not cross midnight, when a diary is due
 	a, st := newAgent(t, f, true, 3, &now)
 	ctx := context.Background()
 	oldest := now.Add(-2 * time.Hour)

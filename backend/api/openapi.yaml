@@ -366,6 +366,62 @@ paths:
           description: 현재 비밀번호 불일치 또는 잘못된 요청
         "401":
           description: 인증 실패
+  /users/me/profile-image:
+    put:
+      tags:
+        - User
+      operationId: putUsersMeProfileImage
+      summary: 내 프로필 사진 등록·교체
+      description: "업로드한 이미지를 정사각형으로 잘라 256px JPEG로 다시 인코딩해 저장합니다(EXIF 등 메타데이터 제거). 이전 사진은 삭제됩니다."
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required:
+                - profileImage
+              properties:
+                profileImage:
+                  type: string
+                  format: binary
+                  description: "프로필 사진 파일 (최대 5MB, JPG/PNG 형식만 허용)"
+      responses:
+        "200":
+          description: 등록 성공
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UserProfile"
+        "400":
+          description: 잘못된 요청 (이미지 누락/형식 오류/5MB 초과/디코딩 불가)
+        "401":
+          description: 인증 필요
+        "403":
+          description: 정지된 유저
+        "503":
+          description: 이미지 저장소가 설정되지 않음 (`PROFILE_IMAGE_STORAGE_UNAVAILABLE`)
+    delete:
+      tags:
+        - User
+      operationId: deleteUsersMeProfileImage
+      summary: 내 프로필 사진 삭제
+      description: 프로필 사진을 비우고 S3 객체를 삭제합니다. 사진이 없어도 성공합니다.
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: 삭제 성공
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UserProfile"
+        "401":
+          description: 인증 필요
+        "403":
+          description: 정지된 유저
   /users/me/events:
     get:
       tags:
@@ -797,6 +853,31 @@ paths:
       responses:
         "200":
           description: 언팔로우 성공
+  /users/{userId}/profile-image:
+    delete:
+      tags:
+        - User
+      operationId: deleteUserProfileImage
+      summary: 유저 프로필 사진 삭제 (관리자 전용)
+      description: "부적절한 사진 신고 등에 대응해 해당 유저의 프로필 사진을 비우고 S3 객체를 삭제합니다. 사진이 없어도 204를 반환합니다."
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: path
+          name: userId
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "204":
+          description: 삭제 성공
+        "401":
+          description: 인증 필요
+        "403":
+          description: 권한 없음 (관리자가 아니거나 정지된 유저)
+        "404":
+          description: 유저 없음
   /users/{userId}/block:
     post:
       tags:
@@ -2952,6 +3033,10 @@ components:
         isBot:
           type: boolean
           description: AI 마스코트 봇 여부 (봇은 레벨 대신 AI 배지 표시)
+        profileImageUrl:
+          type: string
+          nullable: true
+          description: 프로필 사진 URL (없으면 null)
     EventThread:
       type: object
       required:
@@ -3385,6 +3470,10 @@ components:
           type: string
           nullable: true
           description: 연동된 X 사용자 핸들
+        profileImageUrl:
+          type: string
+          nullable: true
+          description: 프로필 사진 URL (없으면 null)
         role:
           type: string
           enum: [USER, ADMIN, BOT]

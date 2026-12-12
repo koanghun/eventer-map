@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { useAuth } from '../../context/AuthContext';
 import {
@@ -12,10 +13,14 @@ import { Input } from '../ui/input';
 import { Button } from '../ui/button';
 import { Label } from '../ui/label';
 import { toast } from '../../store/useToastStore';
-import { User, Mail, Lock, CheckCircle, AlertCircle, UserX, CalendarDays } from 'lucide-react';
+import { User, Mail, Lock, CheckCircle, AlertCircle, UserX, CalendarDays, Camera } from 'lucide-react';
+import UserAvatar from './UserAvatar';
 import {
     usePatchUsersMe,
     usePutUsersMePassword,
+    usePutUsersMeProfileImage,
+    useDeleteUsersMeProfileImage,
+    getListMyNotificationsQueryKey,
     usePostUsersMeLinkGoogle,
     usePostUsersMeUnlinkGoogle,
     usePostUsersMeLinkXAuthorize,
@@ -25,6 +30,11 @@ import {
 import { useGoogleLogin } from '@react-oauth/google';
 import { startXOAuthRedirect } from '../../lib/xOAuth';
 import { useGoogleCalendarSync } from '../../hooks/useGoogleCalendarSync';
+
+const MAX_PROFILE_IMAGE_BYTES = 5 * 1024 * 1024;
+// Thread and reply lists are keyed per event/thread, so match every cached one by path.
+const AUTHORED_LIST_KEY = /^\/(events\/[^/]+\/threads|event-threads\/[^/]+\/replies)$/;
+const PROFILE_IMAGE_TYPES = ['image/jpeg', 'image/png'];
 
 interface ProfileSettingsModalProps {
     isOpen: boolean;
@@ -37,6 +47,10 @@ export default function ProfileSettingsModal({ isOpen, onClose }: ProfileSetting
     // Let's just refresh page on profile update or leave it if AuthContext re-fetches
     const { mutateAsync: updateProfile } = usePatchUsersMe();
     const { mutateAsync: updatePassword } = usePutUsersMePassword();
+    const uploadProfileImage = usePutUsersMeProfileImage();
+    const removeProfileImage = useDeleteUsersMeProfileImage();
+    const profileImageInputRef = useRef<HTMLInputElement>(null);
+    const queryClient = useQueryClient();
     
     const [nickname, setNickname] = useState(user?.displayName || '');
     const [currentPassword, setCurrentPassword] = useState('');
@@ -101,6 +115,48 @@ export default function ProfileSettingsModal({ isOpen, onClose }: ProfileSetting
             setIsSubmitting(false);
         }
     };
+
+    // The previous avatar object is deleted, so lists that embed it must refetch the new URL.
+    const refreshAfterPhotoChange = async () => {
+        await refreshUser();
+        void queryClient.invalidateQueries({
+            predicate: ({ queryKey }) => typeof queryKey[0] === 'string' && AUTHORED_LIST_KEY.test(queryKey[0]),
+        });
+        void queryClient.invalidateQueries({ queryKey: getListMyNotificationsQueryKey() });
+    };
+
+    const handleProfileImageSelected = async (e: React.ChangeEvent<HTMLInputElement>) => {
+        const file = e.target.files?.[0];
+        e.target.value = '';
+        if (!file) return;
+        if (!PROFILE_IMAGE_TYPES.includes(file.type)) {
+            toast.error(t('profile.photoInvalidType', 'Only JPG or PNG images can be used.'));
+            return;
+        }
+        if (file.size > MAX_PROFILE_IMAGE_BYTES) {
+            toast.error(t('profile.photoTooLarge', 'The image must be 5MB or smaller.'));
+            return;
+        }
+        try {
+            await uploadProfileImage.mutateAsync({ data: { profileImage: file } });
+            await refreshAfterPhotoChange();
+            toast.success(t('profile.photoUpdated', 'Profile photo updated.'));
+        } catch (error: any) {
+            toast.apiError(error, t('profile.photoUpdateFailed', 'Failed to update your profile photo.'));
+        }
+    };
+
+    const handleRemoveProfileImage = async () => {
+        try {
+            await removeProfileImage.mutateAsync();
+            await refreshAfterPhotoChange();
+            toast.success(t('profile.photoRemoved', 'Profile photo removed.'));
+        } catch (error: any) {
+            toast.apiError(error, t('profile.photoRemoveFailed', 'Failed to remove your profile photo.'));
+        }
+    };
+
+    const isPhotoBusy = uploadProfileImage.isPending || removeProfileImage.isPending;
 
     const handleChangePassword = async () => {
         if (newPassword !== confirmPassword) {
@@ -213,7 +269,53 @@ export default function ProfileSettingsModal({ isOpen, onClose }: ProfileSetting
                     {/* Basic Info Section */}
                     <div className="space-y-4">
                         <h4 className="text-sm font-semibold border-b pb-2">{t('profile.basicInfo', 'Basic Info')}</h4>
-                        
+
+                        <div className="flex items-center gap-4 min-w-0">
+                            <UserAvatar
+                                name={user.displayName || user.email || user.xUsername}
+                                imageUrl={user.profileImageUrl}
+                                className="w-16 h-16 text-2xl border"
+                            />
+                            <div className="flex flex-col gap-2 min-w-0">
+                                <div className="flex flex-wrap gap-2">
+                                    <Button
+                                        type="button"
+                                        variant="outline"
+                                        size="sm"
+                                        disabled={isPhotoBusy}
+                                        onClick={() => profileImageInputRef.current?.click()}
+                                    >
+                                        <Camera className="w-4 h-4 mr-1.5" />
+                                        {user.profileImageUrl
+                                            ? t('profile.changePhoto', 'Change photo')
+                                            : t('profile.uploadPhoto', 'Upload photo')}
+                                    </Button>
+                                    {user.profileImageUrl && (
+                                        <Button
+                                            type="button"
+                                            variant="ghost"
+                                            size="sm"
+                                            disabled={isPhotoBusy}
+                                            onClick={handleRemoveProfileImage}
+                                        >
+                                            {t('profile.removePhoto', 'Remove')}
+                                        </Button>
+                                    )}
+                                </div>
+                                <p className="text-xs text-muted-foreground">
+                                    {t('profile.photoHint', 'JPG or PNG, up to 5MB. Cropped to a square.')}
+                                </p>
+                                <input
+                                    ref={profileImageInputRef}
+                                    type="file"
+                                    accept="image/jpeg,image/png"
+                                    className="hidden"
+                                    data-testid="profile-image-input"
+                                    onChange={handleProfileImageSelected}
+                                />
+                            </div>
+                        </div>
+
                         <div className="space-y-2">
                             <Label htmlFor="email" className="flex items-center gap-2">
                                 <Mail className="w-4 h-4" />

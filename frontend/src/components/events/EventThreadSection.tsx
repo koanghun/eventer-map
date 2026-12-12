@@ -18,6 +18,7 @@ import {
 } from '../../api/generated/threads/threads';
 import type { EventThread, EventThreadListResponse } from '../../api/generated/model';
 import LevelBadge from '../common/LevelBadge';
+import UserAvatar from '../common/UserAvatar';
 import EventThreadReplies from './EventThreadReplies';
 import ReportDialog, { type ReportTarget } from './ReportDialog';
 
@@ -342,6 +343,7 @@ function ThreadItem({ thread, isBest, isAuthenticated, threadsQueryKey, dateLoca
                         BEST
                     </span>
                 )}
+                <UserAvatar name={thread.author?.displayName} imageUrl={thread.author?.profileImageUrl} className="w-6 h-6 text-[11px]" />
                 {thread.author && <LevelBadge level={thread.author.level} isAdmin={thread.author.isAdmin} isBot={thread.author.isBot} />}
                 <span className={cn('font-semibold truncate min-w-0', thread.author ? 'text-foreground' : 'italic')}>
                     {authorName}
