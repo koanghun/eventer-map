@@ -431,14 +431,13 @@ export default function EventDetailPane({
         );
     };
 
-    const handleCycleAction = () => {
+    const handleSetStatus = (nextStatus: PutEventsEventIdActionBodyStatus) => {
         if (!isAuthenticated) {
             toast.info(t('auth.loginRequired', 'Login is required'));
             return;
         }
         if (!eventId || actionMutation.isPending) return;
 
-        const nextStatus = ((currentStatus + 1) % 3) as PutEventsEventIdActionBodyStatus;
         const saved = actionMutation
             .mutateAsync({ eventId, data: { status: nextStatus } })
             .then(() => true, () => false);
@@ -504,7 +503,19 @@ export default function EventDetailPane({
                 <div>
                     <EventCategoryBadge category={displayEvent.category} className="mb-1" />
                     <h1 className="text-lg font-bold tracking-tight text-primary mb-2 line-clamp-2 break-words">
-                        {displayEvent.title || 'Untitled Event'}
+                        {safeRelatedLinks.length > 0 ? (
+                            <a
+                                href={safeRelatedLinks[0]}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                title={safeRelatedLinks[0]}
+                                className="hover:underline underline-offset-2"
+                            >
+                                {displayEvent.title || 'Untitled Event'}
+                            </a>
+                        ) : (
+                            displayEvent.title || 'Untitled Event'
+                        )}
                     </h1>
 
                     <div className="space-y-1.5 text-xs text-muted-foreground">
@@ -693,7 +704,7 @@ export default function EventDetailPane({
                         </div>
                     )}
 
-                    {/* 체크 -> 참가 -> 해제 상태 순환 버튼 */}
+                    {/* 체크·참가 버튼. 참가를 풀면 평점도 삭제되므로 참가 중에는 해제만 노출 */}
                     <div className="mt-2.5 pt-2.5 border-t border-border/50 flex flex-col gap-1.5">
                         {currentStatus !== 0 && (
                             <div className="flex items-center justify-between text-xs">
@@ -730,35 +741,41 @@ export default function EventDetailPane({
                                 )}
                             </div>
                         )}
-                        <Button
-                            type="button"
-                            size="sm"
-                            disabled={actionMutation.isPending}
-                            onClick={handleCycleAction}
-                            variant={currentStatus === 2 ? 'outline' : 'default'}
-                            className={
-                                currentStatus === 0
-                                    ? 'w-full h-8 text-xs font-semibold shadow-sm transition-all'
-                                    : currentStatus === 1
-                                        ? 'w-full h-8 text-xs font-semibold bg-gradient-to-r from-primary to-orange-500 hover:from-primary/90 hover:to-orange-500/90 text-white shadow-sm transition-all'
-                                        : 'w-full h-8 text-xs font-semibold border-border text-muted-foreground hover:text-destructive hover:border-destructive/50 hover:bg-destructive/5 transition-all'
-                            }
-                        >
-                            {actionMutation.isPending ? (
-                                <Loader2 className="w-3.5 h-3.5 mr-1.5 animate-spin" />
-                            ) : currentStatus === 0 ? (
-                                <Bookmark className="w-3.5 h-3.5 mr-1.5" />
-                            ) : currentStatus === 1 ? (
-                                <UserCheck className="w-3.5 h-3.5 mr-1.5" />
-                            ) : (
-                                <RotateCcw className="w-3.5 h-3.5 mr-1.5" />
-                            )}
-                            {currentStatus === 0
-                                ? t('eventDetail.action.check', 'Check')
-                                : currentStatus === 1
-                                    ? t('eventDetail.action.attend', 'Attend')
+                        <div className="flex items-center gap-1.5">
+                            <Button
+                                type="button"
+                                size="sm"
+                                variant="outline"
+                                disabled={actionMutation.isPending}
+                                onClick={() => handleSetStatus(currentStatus === 0 ? 1 : 0)}
+                                className={cn(
+                                    'h-8 flex-1 text-xs font-semibold transition-all',
+                                    currentStatus !== 0 &&
+                                        'border-border text-muted-foreground hover:text-destructive hover:border-destructive/50 hover:bg-destructive/5'
+                                )}
+                            >
+                                {currentStatus === 0 ? (
+                                    <Bookmark className="w-3.5 h-3.5 mr-1.5" />
+                                ) : (
+                                    <RotateCcw className="w-3.5 h-3.5 mr-1.5" />
+                                )}
+                                {currentStatus === 0
+                                    ? t('eventDetail.action.check', 'Check')
                                     : t('eventDetail.action.release', 'Release')}
-                        </Button>
+                            </Button>
+                            {!isAttending && (
+                                <Button
+                                    type="button"
+                                    size="sm"
+                                    disabled={actionMutation.isPending}
+                                    onClick={() => handleSetStatus(2)}
+                                    className="h-8 flex-1 text-xs font-semibold shadow-sm transition-all"
+                                >
+                                    <UserCheck className="w-3.5 h-3.5 mr-1.5" />
+                                    {t('eventDetail.action.attend', 'Attend')}
+                                </Button>
+                            )}
+                        </div>
                     </div>
 
                     {/* Rating Section (평점 등록 영역 — 참가중일 때만 노출) */}
