@@ -608,8 +608,8 @@ func (s *EventService) UpdateEvent(ctx context.Context, eventID uuid.UUID, input
 		}
 
 		// 공연장 및 출연자들의 평점을 이벤트 평균 평점 기준으로 재계산하여 동기화
-		if oldEvent.VenueID.Valid && oldEvent.VenueID.UUID != input.VenueID {
-			_ = q.RecalculateVenueRatingFromEvents(ctx, oldEvent.VenueID.UUID)
+		if before.VenueID.Valid && before.VenueID.UUID != input.VenueID {
+			_ = q.RecalculateVenueRatingFromEvents(ctx, before.VenueID.UUID)
 		}
 		if input.VenueID != uuid.Nil {
 			_ = q.RecalculateVenueRatingFromEvents(ctx, input.VenueID)
@@ -756,10 +756,6 @@ func removeUserEventRatingTx(ctx context.Context, q repository.Querier, eventID,
 		return err
 	}
 
-	if err := revokePoints(ctx, q, PointRateEvent, userID); err != nil {
-		return err
-	}
-
 	event, err := q.GetEvent(ctx, eventID)
 	if err == nil {
 		if event.VenueID.Valid {
@@ -768,7 +764,7 @@ func removeUserEventRatingTx(ctx context.Context, q repository.Querier, eventID,
 		_ = q.RecalculateEventArtistsRatingFromEvents(ctx, eventID)
 	}
 
-	return nil
+	return revokePoints(ctx, q, PointRateEvent, userID)
 }
 
 func (s *EventService) DeleteEventRating(ctx context.Context, eventID, userID uuid.UUID) error {
@@ -861,13 +857,6 @@ func (s *EventService) DeleteEvent(ctx context.Context, eventID, userID uuid.UUI
 		if err != nil {
 			return err
 		}
-		// 승인된 이벤트는 관리자가 삭제해도 작성 포인트를 회수하지 않습니다.
-		if deleted.Status == "PENDING" {
-			if err := revokeAuthorPoints(ctx, q, PointCreateEvent, deleted.AuthorID); err != nil {
-				return err
-			}
-		}
-
 		if ev.VenueID.Valid {
 			_ = q.RecalculateVenueRatingFromEvents(ctx, ev.VenueID.UUID)
 		}
@@ -875,7 +864,11 @@ func (s *EventService) DeleteEvent(ctx context.Context, eventID, userID uuid.UUI
 			_ = q.RecalculateArtistRatingFromEvents(ctx, oa.ID)
 		}
 
-		return nil
+		// 승인된 이벤트는 관리자가 삭제해도 작성 포인트를 회수하지 않습니다.
+		if deleted.Status != "PENDING" {
+			return nil
+		}
+		return revokeAuthorPoints(ctx, q, PointCreateEvent, deleted.AuthorID)
 	})
 }
 
