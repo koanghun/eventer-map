@@ -239,18 +239,6 @@ func (s *ThreadService) CreateThread(ctx context.Context, eventID, authorID uuid
 	if err != nil {
 		return nil, err
 	}
-	if author.Role == RoleBot {
-		n, err := s.repo.CountUserThreadsSince(ctx, repository.CountUserThreadsSinceParams{
-			AuthorID:  uuid.NullUUID{UUID: authorID, Valid: true},
-			CreatedAt: time.Now().Add(-24 * time.Hour),
-		})
-		if err != nil {
-			return nil, err
-		}
-		if n >= BotThreadDailyLimit {
-			return nil, ErrBotRateLimited
-		}
-	}
 
 	if _, err := s.repo.GetEvent(ctx, eventID); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
@@ -261,6 +249,11 @@ func (s *ThreadService) CreateThread(ctx context.Context, eventID, authorID uuid
 
 	var created repository.EventThread
 	if err := s.repo.InTx(ctx, func(q repository.Querier) error {
+		if author.Role == RoleBot {
+			if err := claimMascotThread(ctx, q, authorID, eventID); err != nil {
+				return err
+			}
+		}
 		var err error
 		created, err = q.CreateEventThread(ctx, repository.CreateEventThreadParams{
 			EventID:  eventID,

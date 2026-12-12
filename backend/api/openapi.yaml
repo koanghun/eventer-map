@@ -51,6 +51,57 @@ paths:
                   count:
                     type: integer
                     description: 오늘 누적 방문자 수
+  /mascot/location:
+    get:
+      tags:
+        - System
+      operationId: getMascotLocation
+      summary: 마스코트 봇의 지도 위 위치 조회
+      description: |
+        현재 위치는 departedAt~arrivesAt 사이를 from에서 to까지 일정한 속도로 움직인 지점이고, arrivesAt 이후에는 to입니다.
+        아직 출발한 적이 없거나, 이벤트가 끝난 뒤 24시간 넘게 움직이지 않았으면 location이 없습니다.
+      responses:
+        "200":
+          description: 조회 성공
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MascotLocationResponse"
+  /mascot/destination:
+    put:
+      tags:
+        - System
+      operationId: departMascot
+      summary: 마스코트 봇을 이벤트로 출발시키기 (봇 계정 전용)
+      description: |
+        도착 시각은 서버가 거리로 계산합니다 (시속 80km, 최소 1시간 · 최대 8시간).
+        이동 중이거나 도착한 지 1시간이 지나지 않았으면 출발할 수 없습니다.
+        봇은 도착한 이벤트에만, 한 번 머무는 동안 스레드 1개만 쓸 수 있습니다.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/MascotDestinationInput"
+      responses:
+        "200":
+          description: 출발 성공
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MascotLocation"
+        "400":
+          description: 갈 수 없는 이벤트 (미승인, 공연장 없음, 도착 전에 시작)
+        "401":
+          description: 인증 필요
+        "403":
+          description: 봇 계정이 아니거나 정지된 계정
+        "404":
+          description: 이벤트 없음
+        "409":
+          description: 이동 중이거나 아직 머물러야 함 (`MASCOT_BUSY`)
   /auth/google:
     post:
       tags:
@@ -2113,8 +2164,10 @@ paths:
           description: 정지된 유저
         "404":
           description: 이벤트 없음
+        "409":
+          description: 봇 계정이 아직 이 이벤트에 도착하지 않음 (`MASCOT_NOT_AT_EVENT`)
         "429":
-          description: 봇 계정의 24시간 스레드 작성 상한 초과 (`BOT_RATE_LIMITED`)
+          description: 봇 계정이 이번에 머무는 동안 이미 스레드를 작성함 (`BOT_RATE_LIMITED`)
   /event-threads/{threadId}:
     delete:
       tags:
@@ -3009,6 +3062,68 @@ components:
           type: integer
           minimum: 1
           maximum: 5
+    MapPoint:
+      type: object
+      required:
+        - latitude
+        - longitude
+      properties:
+        latitude:
+          type: number
+          format: double
+        longitude:
+          type: number
+          format: double
+    MascotLocation:
+      type: object
+      required:
+        - displayName
+        - from
+        - to
+        - departedAt
+        - arrivesAt
+      properties:
+        from:
+          $ref: "#/components/schemas/MapPoint"
+        to:
+          $ref: "#/components/schemas/MapPoint"
+        departedAt:
+          type: string
+          format: date-time
+        arrivesAt:
+          type: string
+          format: date-time
+        displayName:
+          type: string
+        profileImageUrl:
+          type: string
+        event:
+          $ref: "#/components/schemas/MascotEvent"
+    MascotEvent:
+      type: object
+      description: 가는 중이거나 머무는 이벤트. 이벤트가 끝났거나 삭제됐으면 없음
+      required:
+        - id
+        - title
+      properties:
+        id:
+          type: string
+          format: uuid
+        title:
+          type: string
+    MascotLocationResponse:
+      type: object
+      properties:
+        location:
+          $ref: "#/components/schemas/MascotLocation"
+    MascotDestinationInput:
+      type: object
+      required:
+        - eventId
+      properties:
+        eventId:
+          type: string
+          format: uuid
     EventThreadAuthor:
       type: object
       required:

@@ -67,7 +67,7 @@ func TestTasteTurnPicksTheLikedEvent(t *testing.T) {
 	} {
 		now := time.Now()
 		f := &fakeWorld{events: tasteEvents()}
-		a, st := newAgent(t, f, false, 3, &now)
+		a, st := newAgent(t, f, false, &now)
 		seedPosts(t, st, now, tc.posts)
 		if err := a.Tick(context.Background()); err != nil {
 			t.Fatal(err)
@@ -87,7 +87,7 @@ func TestTasteTurnPicksTheLikedEvent(t *testing.T) {
 func TestTasteTurnWithoutTasteKeepsAttendanceOrder(t *testing.T) {
 	now := time.Now()
 	f := &fakeWorld{events: tasteEvents()}
-	a, st := newAgent(t, f, false, 3, &now)
+	a, st := newAgent(t, f, false, &now)
 	for i := range 2 { // two earlier posts, never reacted to
 		if err := st.Record(context.Background(), store.Action{Kind: kindThreadPost, EventID: "past", Content: "x", DryRun: true, At: now.Add(-time.Duration(i+1) * time.Hour)}); err != nil {
 			t.Fatal(err)
@@ -120,7 +120,7 @@ func TestUpkeepCountsDistinctHumanRepliers(t *testing.T) {
 		reply(author("66666666-6666-6666-6666-666666666664", true), true),                                                                            // イベマちゃん herself
 		{"id": "44444444-4444-4444-4444-444444444449", "threadId": threadID, "content": "x", "isMine": false, "createdAt": now.Format(time.RFC3339)}, // withdrawn
 	}}
-	a, st := newAgent(t, f, false, 3, &now)
+	a, st := newAgent(t, f, false, &now)
 	if err := st.Record(ctx, store.Action{Kind: kindThreadPost, EventID: eventID, ThreadID: threadID, Content: "x", At: now.Add(-time.Hour)}); err != nil {
 		t.Fatal(err)
 	}

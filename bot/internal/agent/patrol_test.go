@@ -23,7 +23,7 @@ func judgeScam(post string) string {
 
 func patrolAgent(t *testing.T, f *fakeWorld, post, report bool, now *time.Time) (*Agent, *store.Store) {
 	t.Helper()
-	a, st := newAgent(t, f, post, 3, now)
+	a, st := newAgent(t, f, post, now)
 	a.cfg.Patrol, a.cfg.Report = true, report
 	return a, st
 }

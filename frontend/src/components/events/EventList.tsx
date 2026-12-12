@@ -1,4 +1,5 @@
 import { useTranslation } from 'react-i18next';
+import MascotEventBadge from '../common/MascotEventBadge';
 import EventCategoryBadge from './EventCategoryBadge';
 import { useAuth } from '../../context/AuthContext';
 import { useEventStore } from '../../store/useEventStore';
@@ -79,6 +80,7 @@ function EventList({ events, loading, emptyTitle, emptyDescription, onEventEdit,
                                     <h4 className={`font-bold leading-tight min-w-0 flex-1 break-words ${isSelected ? 'text-primary' : 'text-foreground group-hover:text-primary transition-colors'}`}>
                                         <EventCategoryBadge category={event.category} className="mr-1.5 align-middle" />
                                         {event.title}
+                                        <MascotEventBadge eventId={event.id} className="ml-1.5 align-middle" />
                                     </h4>
 
                                         {((canEdit && onEventEdit) || (canDelete && onEventDelete)) && (

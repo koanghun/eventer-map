@@ -13,91 +13,27 @@ import (
 	"eventer-map-bot/internal/store"
 )
 
-// Chiming in: イベマちゃん replies unasked to fresh threads on events she cares about, i.e. events she
-// posted on and events whose top artist she posted about or has come to like. Code picks the thread;
-// the LLM only writes the reply.
+// Chiming in: イベマちゃん replies unasked to fresh threads on the event she is staying at.
+// Code picks the thread; the LLM only writes the reply.
 const (
-	chimesPerDay       = 5              // unasked replies per rolling 24h, apart from the asked ones
-	chimeEventsPerTick = 5              // events whose threads are read per tick, rotating through the rest
-	chimeThreadAge     = 48 * time.Hour // older threads are left alone
-	chimeInterestSince = tasteWindow    // posts that still make an event or artist hers
-	chimeLookBack      = 24 * time.Hour // events since yesterday, so threads on tonight's show count
+	chimesPerDay   = 5              // unasked replies per rolling 24h, apart from the asked ones
+	chimeThreadAge = 48 * time.Hour // older threads are left alone
 )
 
-// chimeIn replies to at most one fresh thread by another user on an event the bot cares about.
-func (a *Agent) chimeIn(ctx context.Context, now time.Time) error {
+// chimeIn replies to at most one fresh thread by another user on ev.
+func (a *Agent) chimeIn(ctx context.Context, now time.Time, ev api.EventSummary) error {
 	if !a.api.HasCredentials() {
 		return nil // replies need the bot account
 	}
-	dryRun := !a.cfg.Post
-	n, err := a.store.CountChimesSince(ctx, now.Add(-capWindow), dryRun)
-	if err != nil {
+	n, err := a.store.CountChimesSince(ctx, now.Add(-capWindow), !a.cfg.Post)
+	if err != nil || n >= chimesPerDay {
 		return err
 	}
-	if n >= chimesPerDay {
-		return nil
-	}
-	tst, err := a.taste(ctx, now)
-	if err != nil {
+	th, err := a.chimeTarget(ctx, now, ev)
+	if err != nil || th == nil {
 		return err
 	}
-	events, err := a.caredEvents(ctx, now, tst)
-	if err != nil || len(events) == 0 {
-		return err
-	}
-	for i := range min(chimeEventsPerTick, len(events)) {
-		ev := events[(a.chimeScan+i)%len(events)]
-		th, err := a.chimeTarget(ctx, now, ev)
-		if err != nil {
-			return err
-		}
-		if th == nil {
-			continue
-		}
-		a.chimeScan += i + 1
-		return a.chime(ctx, now, ev, *th)
-	}
-	a.chimeScan += chimeEventsPerTick
-	return nil
-}
-
-// caredEvents are upcoming events the bot posted on, then events whose top artist it posted about or
-// likes, each group in attendance order.
-func (a *Agent) caredEvents(ctx context.Context, now time.Time, tst taste) ([]api.EventSummary, error) {
-	posts, err := a.store.PostsBetween(ctx, kindThreadPost, now.Add(-chimeInterestSince), now.Add(time.Second))
-	if err != nil {
-		return nil, err
-	}
-	postedOn, artists := map[string]bool{}, map[string]bool{}
-	for _, p := range posts {
-		postedOn[p.EventID] = true
-		if p.Artist != "" {
-			artists[p.Artist] = true
-		}
-	}
-	for artist, score := range tst.artists {
-		if score >= tasteMinScore {
-			artists[artist] = true
-		}
-	}
-	if len(postedOn) == 0 && len(artists) == 0 {
-		return nil, nil
-	}
-	upcoming, err := a.api.UpcomingEvents(ctx, now.Add(-chimeLookBack), now.Add(a.cfg.LookAhead), a.cfg.Categories, 50)
-	if err != nil {
-		return nil, err
-	}
-	var mine, liked []api.EventSummary
-	for _, ev := range upcoming {
-		switch {
-		case ev.Id == nil:
-		case postedOn[ev.Id.String()]:
-			mine = append(mine, ev)
-		case artists[deref(ev.TopArtistName)]:
-			liked = append(liked, ev)
-		}
-	}
-	return append(mine, liked...), nil
+	return a.chime(ctx, now, ev, *th)
 }
 
 // chimeTarget returns the oldest fresh thread on ev by another person that the bot may chime in on.
@@ -170,7 +106,7 @@ func (a *Agent) chime(ctx context.Context, now time.Time, ev api.EventSummary, t
 		return err
 	}
 	target := persona.Turn{Speaker: t.Author.DisplayName, Content: t.Content}
-	text, err := a.generate(ctx, persona.ReplyMessages(now.In(a.cfg.Location), deref(ev.Title), nil, nil, target, rel), persona.MaxReplyRunes)
+	text, err := a.generate(ctx, persona.ReplyMessages(now.In(a.cfg.Location), deref(ev.Title), nil, nil, target, rel, a.where), persona.MaxReplyRunes)
 	if errors.Is(err, errNoValidDraft) {
 		a.cfg.Logf("chime-in skipped (no valid draft): thread %s", t.Id)
 		return nil
@@ -192,8 +128,7 @@ func (a *Agent) chime(ctx context.Context, now time.Time, ev api.EventSummary, t
 	if errors.As(err, &se) {
 		switch se.Status {
 		case http.StatusForbidden:
-			a.pausedUntil = now.Add(pauseOnForbidden)
-			a.cfg.Logf("server refused chime-in (403), paused until %s: %s", a.pausedUntil.Format(time.RFC3339), se.Body)
+			a.pauseAfterForbidden(now, "chime-in", se)
 			return nil
 		case http.StatusTooManyRequests, http.StatusNotFound:
 			a.cfg.Logf("chime-in on thread %s refused (%d): %s", t.Id, se.Status, se.Body)

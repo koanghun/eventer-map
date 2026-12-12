@@ -192,6 +192,8 @@
             "EVENT_ALREADY_ENDED": "You can't snap UO for an event that has already ended.",
             "EVENT_NOT_APPROVED": "UO can only be snapped for approved events.",
             "BOT_NOT_ALLOWED": "Bot accounts cannot register data, request modifications, vote, mark attendance, rate, recommend, or use UO.",
+            "MASCOT_BUSY": "The mascot is traveling or has just arrived, so it cannot leave yet.",
+            "MASCOT_NOT_AT_EVENT": "The mascot has not arrived at this event yet.",
             "BOT_RATE_LIMITED": "The bot account has reached its posting limit.",
             "CANNOT_REPORT_OWN_POST": "You cannot report your own post.",
             "ALREADY_REPORTED": "You have already reported this post.",
@@ -247,6 +249,12 @@
             "open": "Open",
             "close": "Close"
         }
+    },
+    "mascot": {
+        "heading": "{{name}} is on the way to \"{{title}}\"",
+        "staying": "{{name}} is near \"{{title}}\"",
+        "badgeHeading": "{{name}} is on the way",
+        "badgeStaying": "{{name}} is here"
     },
     "eventMap": {
         "clusterTitle_one": "{{count}} event",

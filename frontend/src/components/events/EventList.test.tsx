@@ -4,6 +4,8 @@ import { I18nextProvider } from 'react-i18next';
 import i18n from '../../i18n/config';
 import EventList from './EventList';
 
+jest.mock('../../hooks/useMascotLocation', () => ({ useMascotLocation: () => undefined }));
+
 jest.mock('../../context/AuthContext', () => ({
     useAuth: () => ({
         user: { id: 'admin-1', role: 'ADMIN' },

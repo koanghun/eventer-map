@@ -43,15 +43,6 @@ func TestStore(t *testing.T) {
 	if n != 1 {
 		t.Fatalf("CountSince = %d, want 1", n)
 	}
-
-	oldest, ok, err := s.OldestSince(ctx, "thread_post", now.Add(-24*time.Hour))
-	must(err)
-	if !ok || !oldest.Equal(now.UTC().Truncate(time.Second)) {
-		t.Fatalf("OldestSince = %v, %v; want %v", oldest, ok, now.UTC().Truncate(time.Second))
-	}
-	if _, ok, err := s.OldestSince(ctx, "thread_post", now.Add(time.Hour)); err != nil || ok {
-		t.Fatalf("OldestSince in the future = ok %v err %v, want none", ok, err)
-	}
 }
 
 func TestMemory(t *testing.T) {

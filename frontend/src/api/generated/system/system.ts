@@ -20,6 +20,9 @@ import type {
 import type {
   GetPing200,
   GetVisits200,
+  MascotDestinationInput,
+  MascotLocation,
+  MascotLocationResponse,
   PostVisits200
 } from '.././model'
 import { customInstance } from '../../../lib/axios';
@@ -204,6 +207,131 @@ export const usePostVisits = <TError = unknown,
       > => {
 
       const mutationOptions = getPostVisitsMutationOptions(options);
+
+      return useMutation(mutationOptions);
+    }
+    /**
+ * 현재 위치는 departedAt~arrivesAt 사이를 from에서 to까지 일정한 속도로 움직인 지점이고, arrivesAt 이후에는 to입니다.
+아직 출발한 적이 없거나, 이벤트가 끝난 뒤 24시간 넘게 움직이지 않았으면 location이 없습니다.
+
+ * @summary 마스코트 봇의 지도 위 위치 조회
+ */
+export const getMascotLocation = (
+    
+ options?: SecondParameter<typeof customInstance>,signal?: AbortSignal
+) => {
+      
+      
+      return customInstance<MascotLocationResponse>(
+      {url: `/mascot/location`, method: 'GET', signal
+    },
+      options);
+    }
+  
+
+export const getGetMascotLocationQueryKey = () => {
+    return [`/mascot/location`] as const;
+    }
+
+    
+export const getGetMascotLocationQueryOptions = <TData = Awaited<ReturnType<typeof getMascotLocation>>, TError = unknown>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getMascotLocation>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetMascotLocationQueryKey();
+
+  
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getMascotLocation>>> = ({ signal }) => getMascotLocation(requestOptions, signal);
+
+      
+
+      
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getMascotLocation>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type GetMascotLocationQueryResult = NonNullable<Awaited<ReturnType<typeof getMascotLocation>>>
+export type GetMascotLocationQueryError = unknown
+
+/**
+ * @summary 마스코트 봇의 지도 위 위치 조회
+ */
+export const useGetMascotLocation = <TData = Awaited<ReturnType<typeof getMascotLocation>>, TError = unknown>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getMascotLocation>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+
+  ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } => {
+
+  const queryOptions = getGetMascotLocationQueryOptions(options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  query.queryKey = queryOptions.queryKey ;
+
+  return query;
+}
+
+
+
+/**
+ * 도착 시각은 서버가 거리로 계산합니다 (시속 80km, 최소 1시간 · 최대 8시간).
+이동 중이거나 도착한 지 1시간이 지나지 않았으면 출발할 수 없습니다.
+봇은 도착한 이벤트에만, 한 번 머무는 동안 스레드 1개만 쓸 수 있습니다.
+
+ * @summary 마스코트 봇을 이벤트로 출발시키기 (봇 계정 전용)
+ */
+export const departMascot = (
+    mascotDestinationInput: MascotDestinationInput,
+ options?: SecondParameter<typeof customInstance>,) => {
+      
+      
+      return customInstance<MascotLocation>(
+      {url: `/mascot/destination`, method: 'PUT',
+      headers: {'Content-Type': 'application/json', },
+      data: mascotDestinationInput
+    },
+      options);
+    }
+  
+
+
+export const getDepartMascotMutationOptions = <TError = void,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof departMascot>>, TError,{data: MascotDestinationInput}, TContext>, request?: SecondParameter<typeof customInstance>}
+): UseMutationOptions<Awaited<ReturnType<typeof departMascot>>, TError,{data: MascotDestinationInput}, TContext> => {
+const {mutation: mutationOptions, request: requestOptions} = options ?? {};
+
+      
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof departMascot>>, {data: MascotDestinationInput}> = (props) => {
+          const {data} = props ?? {};
+
+          return  departMascot(data,requestOptions)
+        }
+
+        
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type DepartMascotMutationResult = NonNullable<Awaited<ReturnType<typeof departMascot>>>
+    export type DepartMascotMutationBody = MascotDestinationInput
+    export type DepartMascotMutationError = void
+
+    /**
+ * @summary 마스코트 봇을 이벤트로 출발시키기 (봇 계정 전용)
+ */
+export const useDepartMascot = <TError = void,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof departMascot>>, TError,{data: MascotDestinationInput}, TContext>, request?: SecondParameter<typeof customInstance>}
+): UseMutationResult<
+        Awaited<ReturnType<typeof departMascot>>,
+        TError,
+        {data: MascotDestinationInput},
+        TContext
+      > => {
+
+      const mutationOptions = getDepartMascotMutationOptions(options);
 
       return useMutation(mutationOptions);
     }

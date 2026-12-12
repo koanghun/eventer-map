@@ -3,7 +3,10 @@ import '@testing-library/jest-dom';
 import { useEventStore } from '../../store/useEventStore';
 import EventMap from './EventMap';
 import '../../i18n/config';
-import type { EventSummary } from '../../api/generated/model';
+import type { EventSummary, MascotLocation } from '../../api/generated/model';
+
+let mockMascotLocation: MascotLocation | undefined;
+jest.mock('../../hooks/useMascotLocation', () => ({ useMascotLocation: () => mockMascotLocation }));
 
 jest.mock('../../context/ThemeContext', () => ({
     useTheme: () => ({ theme: 'dark', toggleTheme: jest.fn() }),
@@ -252,5 +255,38 @@ describe('EventMap venue location picking', () => {
         });
 
         expect(useEventStore.getState().venueDraftLocation).toBeNull();
+    });
+});
+
+describe('EventMap mascot', () => {
+    const mascot: MascotLocation = {
+        from: { latitude: 35.6, longitude: 139.7 },
+        to: { latitude: 34.7, longitude: 135.5 },
+        departedAt: '2026-12-12T00:00:00Z',
+        arrivesAt: '2026-12-12T05:00:00Z',
+        displayName: 'Mascot',
+        event: { id: 'far', title: 'Far Live' },
+    };
+
+    beforeEach(() => {
+        useEventStore.setState({ selectedEvent: null, isPickingVenueLocation: false });
+        mockMascotLocation = mascot;
+    });
+    afterEach(() => {
+        mockMascotLocation = undefined;
+    });
+
+    it('opens the info window at the venue of an event missing from the list', () => {
+        render(<EventMap events={[]} />);
+        fireEvent.click(screen.getByRole('button', { name: /Far Live/ }));
+        expect(screen.getByTestId('single-info-window')).toHaveTextContent('Far Live');
+        expect(useEventStore.getState().selectedEvent).toMatchObject({ id: 'far', latitude: 34.7, longitude: 135.5 });
+    });
+
+    it('selects the full event when it is in the list', () => {
+        const listed: EventSummary = { id: 'far', title: 'Far Live', attendeeCount: 7, latitude: 34.7, longitude: 135.5 };
+        render(<EventMap events={[listed]} />);
+        fireEvent.click(screen.getByRole('button', { name: /Mascot/ }));
+        expect(useEventStore.getState().selectedEvent).toBe(listed);
     });
 });

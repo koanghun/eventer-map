@@ -140,7 +140,32 @@
   100% { box-shadow: 0 0 14px rgba(255, 138, 0, 0.35); }
 }
 
+@keyframes mascot-walk {
+  0%, 50%, 100% { transform: translateY(0) rotate(0deg); }
+  25% { transform: translateY(-5px) rotate(-6deg); }
+  75% { transform: translateY(-5px) rotate(6deg); }
+}
+
+@keyframes mascot-peek {
+  0%, 20%, 100% { transform: translateX(0) rotate(0deg); }
+  35%, 50% { transform: translateX(-26px) rotate(-10deg); }
+  70%, 85% { transform: translateX(26px) rotate(10deg); }
+}
+
+.mascot-walk {
+  animation: mascot-walk 1s ease-in-out infinite;
+}
+
+.mascot-peek {
+  animation: mascot-peek 6s ease-in-out infinite;
+}
+
 @media (prefers-reduced-motion: reduce) {
+  .mascot-walk,
+  .mascot-peek {
+    animation: none;
+  }
+
   .uo-snap,
   .uo-burst,
   .uo-button-flash {

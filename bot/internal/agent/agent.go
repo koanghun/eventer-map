@@ -22,12 +22,11 @@ import (
 
 const kindThreadPost = "thread_post"
 
-// After the server refuses a post, stop drafting until the refusal can plausibly have cleared:
-// 429 is the rolling 24h bot cap; 403 means the account is banned or misconfigured.
+// After the server refuses a write, hold back until the refusal can plausibly have cleared:
+// 429 is a rolling 24h bot cap; 403 means the account is banned or misconfigured.
 const (
 	capWindow        = 24 * time.Hour
-	serverThreadCap  = 20        // backend BotThreadDailyLimit
-	pauseOnRateLimit = time.Hour // minimum; extended to when the oldest logged post leaves the window
+	pauseOnRateLimit = time.Hour
 	pauseOnForbidden = 24 * time.Hour
 )
 
@@ -46,7 +45,6 @@ var jst = time.FixedZone("JST", 9*60*60)
 
 type Config struct {
 	Post             bool          // false = dry run: generate and log, never publish
-	MaxPerDay        int           // cap on real posts in a rolling 24h window, capped at the server's 20
 	LookAhead        time.Duration // how far ahead to look for events
 	Categories       []api.EventCategory
 	MaxAttempts      int // regenerations when a draft fails validation
@@ -72,9 +70,10 @@ type Agent struct {
 	maintained  string // day of the last successful memory upkeep
 	me          string // the bot's display name, fetched once for reply triage
 
-	judged           int       // LLM verdicts this tick
-	chimeScan        int       // where the next chime-in scan starts among the cared-about events
-	reportsHeldUntil time.Time // after the server refused a report with 429
+	stuckSince       time.Time           // first failure in a row at the current event
+	judged           int                 // LLM verdicts this tick
+	where            persona.Whereabouts // her place on the map this tick
+	reportsHeldUntil time.Time           // after the server refused a report with 429
 
 	checked map[string]string // source URL -> day it was last read
 }
@@ -93,14 +92,13 @@ func New(cfg Config, apiClient *eventer.Client, llmClient *llm.Client, st *store
 		cfg.Fetcher = source.NewFetcher()
 	}
 	// The server refuses more than this per 24h; a higher local cap would only burn notifications
-	// on 429s, and a refused thread pauses replies too.
-	cfg.MaxPerDay = min(cfg.MaxPerDay, serverThreadCap)
+	// on 429s.
 	cfg.MaxRepliesPerDay = min(cfg.MaxRepliesPerDay, serverReplyCap)
 	return &Agent{cfg: cfg, api: apiClient, llm: llmClient, store: st, checked: map[string]string{}}
 }
 
-// Tick runs memory upkeep, proposes events from at most one source, and posts at most one
-// "want to go" thread on an upcoming event the bot has not posted on yet.
+// Tick runs memory upkeep, proposes events from at most one source, answers people, and then moves
+// イベマちゃん along her round of events (see travel).
 func (a *Agent) Tick(ctx context.Context) error {
 	now := a.cfg.Now()
 	a.judged = 0
@@ -120,145 +118,25 @@ func (a *Agent) Tick(ctx context.Context) error {
 		a.cfg.Logf("posting paused until %s after a server refusal", a.pausedUntil.Format(time.RFC3339))
 		return nil
 	}
-	// Replies are independent of the daily thread post below; their failures are logged, not fatal.
+	loc, locErr := a.api.MascotLocation(ctx)
+	if locErr != nil {
+		a.cfg.Logf("reading the map location failed: %v", locErr)
+	}
+	a.where = whereabouts(now, loc)
+	// Replies are independent of the trip below; their failures are logged, not fatal.
 	if err := a.respond(ctx, now); err != nil {
 		a.cfg.Logf("replies failed: %v", err)
 	}
 	if now.Before(a.pausedUntil) {
 		return nil // a reply was refused with 403
 	}
-	// Chiming in is independent of the thread post below; its failures are logged, not fatal.
-	if err := a.chimeIn(ctx, now); err != nil {
-		a.cfg.Logf("chime-in failed: %v", err)
+	if !a.cfg.Post {
+		return a.rehearse(ctx, now)
 	}
-	if now.Before(a.pausedUntil) {
-		return nil
+	if locErr != nil {
+		return locErr
 	}
-	if a.cfg.Post {
-		n, err := a.store.CountSince(ctx, kindThreadPost, now.Add(-capWindow))
-		if err != nil {
-			return err
-		}
-		if n >= a.cfg.MaxPerDay {
-			a.cfg.Logf("daily cap reached (%d/%d), skipping", n, a.cfg.MaxPerDay)
-			return nil
-		}
-	}
-
-	// From tomorrow: a "want to go" post on tonight's show may land after it has ended.
-	from := now.AddDate(0, 0, 1)
-	events, err := a.api.UpcomingEvents(ctx, from, now.Add(a.cfg.LookAhead), a.cfg.Categories, 50)
-	if err != nil {
-		return err
-	}
-	tst, err := a.taste(ctx, now)
-	if err != nil {
-		return err
-	}
-	if n, err := a.store.CountAll(ctx, kindThreadPost); err != nil {
-		return err
-	} else if n%tastePickEvery == tastePickEvery-1 {
-		if ordered, ok := tst.byTaste(events); ok {
-			a.cfg.Logf("picking by taste")
-			events = ordered
-		}
-	}
-	ev, threads, err := a.pickEvent(ctx, events)
-	if err != nil {
-		return err
-	}
-	if ev == nil {
-		a.cfg.Logf("no event to post on")
-		return nil
-	}
-	if a.cfg.Patrol {
-		if err := a.patrol(ctx, now, threadTargets(threads)); err != nil {
-			return err
-		}
-		if now.Before(a.pausedUntil) {
-			return nil // a report was refused with 403
-		}
-		if threads, err = a.withoutFlagged(ctx, threads); err != nil {
-			return err
-		}
-	}
-
-	text, err := a.draft(ctx, now, *ev, threads, tst)
-	if err != nil {
-		return fmt.Errorf("event %s: %w", *ev.Id, err)
-	}
-
-	action := store.Action{
-		Kind: kindThreadPost, EventID: ev.Id.String(), EventTitle: deref(ev.Title), Artist: deref(ev.TopArtistName),
-		Category: categoryOf(*ev), Content: text, DryRun: !a.cfg.Post, At: now,
-	}
-	if a.cfg.Post {
-		th, err := a.api.PostThread(ctx, *ev.Id, text)
-		var se *eventer.StatusError
-		if errors.As(err, &se) && (se.Status == http.StatusTooManyRequests || se.Status == http.StatusForbidden) {
-			until, err := a.refusalPause(ctx, now, se.Status)
-			if err != nil {
-				return err
-			}
-			a.pausedUntil = until
-			a.cfg.Logf("server refused post (%d), paused until %s: %s", se.Status, until.Format(time.RFC3339), se.Body)
-			return nil
-		}
-		if err != nil {
-			return err
-		}
-		action.ThreadID = th.Id.String()
-		a.cfg.Logf("posted thread %s on %q: %s", th.Id, deref(ev.Title), text)
-	} else {
-		a.cfg.Logf("[dry-run] %q (%s): %s", deref(ev.Title), deref(ev.Date), text)
-	}
-	return a.store.Record(ctx, action)
-}
-
-// refusalPause returns when to try posting again after a 403 or 429.
-// For 429 it waits until the oldest post in the local log leaves the server's rolling window,
-// so the bot does not draft every hour only to be refused again.
-func (a *Agent) refusalPause(ctx context.Context, now time.Time, status int) (time.Time, error) {
-	if status == http.StatusForbidden {
-		return now.Add(pauseOnForbidden), nil
-	}
-	until := now.Add(pauseOnRateLimit)
-	oldest, ok, err := a.store.OldestSince(ctx, kindThreadPost, now.Add(-capWindow))
-	if err != nil {
-		return time.Time{}, err
-	}
-	if ok && oldest.Add(capWindow).After(until) {
-		until = oldest.Add(capWindow)
-	}
-	return until, nil
-}
-
-// pickEvent returns the first event in order without a post from the bot (local log or server isMine).
-// The API lists events by attendance; on taste turns they come ordered by taste instead.
-func (a *Agent) pickEvent(ctx context.Context, events []api.EventSummary) (*api.EventSummary, []api.EventThread, error) {
-	for i := range events {
-		ev := &events[i]
-		if ev.Id == nil || ev.Title == nil {
-			continue
-		}
-		posted, err := a.store.PostedEvent(ctx, kindThreadPost, ev.Id.String())
-		if err != nil {
-			return nil, nil, err
-		}
-		if posted {
-			continue
-		}
-		// 50 is the API maximum; the bot's own post can sit low in the recommend-ordered list.
-		threads, err := a.api.Threads(ctx, *ev.Id, 50)
-		if err != nil {
-			return nil, nil, err
-		}
-		if hasMine(threads) {
-			continue
-		}
-		return ev, threads, nil
-	}
-	return nil, nil, nil
+	return a.travel(ctx, now, loc)
 }
 
 func (a *Agent) draft(ctx context.Context, now time.Time, ev api.EventSummary, threads []api.EventThread, tst taste) (string, error) {

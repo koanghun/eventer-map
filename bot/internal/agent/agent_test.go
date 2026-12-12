@@ -50,6 +50,12 @@ type fakeWorld struct {
 
 	events []map[string]any // upcoming events in attendance order; nil = the one default event
 
+	// the map; newAgent puts a posting bot at the default event, as if it had just arrived
+	now          *time.Time
+	loc          map[string]any // /mascot/location; nil = never departed
+	departStatus map[string]int // status for PUT /mascot/destination by event id; absent = 200
+	departures   []string       // event ids the bot left for
+
 	// patrol
 	judge        func(post string) string // LLM answer to verdict requests; nil = NONE
 	judgeCalls   int
@@ -162,13 +168,40 @@ func (f *fakeWorld) api() http.Handler {
 			writeJSON(w, map[string]any{"events": append([]map[string]any{}, f.atVenue...)})
 			return
 		}
-		if f.events != nil {
-			writeJSON(w, map[string]any{"events": f.events})
+		writeJSON(w, map[string]any{"events": f.upcoming()})
+	})
+	mux.HandleFunc("GET /events/{id}", func(w http.ResponseWriter, r *http.Request) {
+		for _, ev := range f.upcoming() {
+			if ev["id"] == r.PathValue("id") {
+				out := map[string]any{"id": ev["id"], "title": ev["title"], "date": ev["date"], "startTime": ev["startTime"], "category": ev["category"],
+					"venue": map[string]any{"officialName": ev["venueName"]}, "artists": []map[string]any{{"officialName": ev["topArtistName"]}}}
+				writeJSON(w, out)
+				return
+			}
+		}
+		http.NotFound(w, r)
+	})
+	mux.HandleFunc("GET /mascot/location", func(w http.ResponseWriter, _ *http.Request) {
+		f.mu.Lock()
+		defer f.mu.Unlock()
+		if f.loc == nil {
+			writeJSON(w, map[string]any{})
 			return
 		}
-		writeJSON(w, map[string]any{"events": []map[string]any{
-			{"id": eventID, "title": "冬の定期公演", "date": "2026-12-20", "venueName": "渋谷WWW X", "topArtistName": "ミルキーステップ"},
-		}})
+		writeJSON(w, map[string]any{"location": f.loc})
+	})
+	mux.HandleFunc("PUT /mascot/destination", func(w http.ResponseWriter, r *http.Request) {
+		var body api.MascotDestinationInput
+		_ = json.NewDecoder(r.Body).Decode(&body)
+		f.mu.Lock()
+		defer f.mu.Unlock()
+		if st := f.departStatus[body.EventId.String()]; st != 0 {
+			http.Error(w, "refused", st)
+			return
+		}
+		f.departures = append(f.departures, body.EventId.String())
+		f.loc = trip(body.EventId.String(), *f.now, time.Hour)
+		writeJSON(w, f.loc)
 	})
 	mux.HandleFunc("GET /events/{id}/threads", func(w http.ResponseWriter, _ *http.Request) {
 		f.mu.Lock()
@@ -204,6 +237,24 @@ func (f *fakeWorld) api() http.Handler {
 		_ = json.NewEncoder(w).Encode(threadJSON(body.Content, true))
 	})
 	return mux
+}
+
+func (f *fakeWorld) upcoming() []map[string]any {
+	if f.events != nil {
+		return f.events
+	}
+	return []map[string]any{
+		{"id": eventID, "title": "冬の定期公演", "date": "2026-12-20", "venueName": "渋谷WWW X", "topArtistName": "ミルキーステップ"},
+	}
+}
+
+// trip is a trip to event that set out at from and takes d.
+func trip(event string, from time.Time, d time.Duration) map[string]any {
+	point := map[string]any{"latitude": 35.6, "longitude": 139.7}
+	return map[string]any{
+		"from": point, "to": point, "departedAt": from.Format(time.RFC3339), "arrivesAt": from.Add(d).Format(time.RFC3339),
+		"event": map[string]any{"id": event, "title": "冬の定期公演"},
+	}
 }
 
 func (f *fakeWorld) llm() http.Handler {
@@ -270,8 +321,12 @@ func threadJSON(content string, mine bool) map[string]any {
 	}
 }
 
-func newAgent(t *testing.T, f *fakeWorld, post bool, maxPerDay int, now *time.Time) (*Agent, *store.Store) {
+func newAgent(t *testing.T, f *fakeWorld, post bool, now *time.Time) (*Agent, *store.Store) {
 	t.Helper()
+	f.now = now
+	if post && f.loc == nil {
+		f.loc = trip(eventID, now.Add(-time.Hour), time.Hour)
+	}
 	apiSrv := httptest.NewServer(f.api())
 	llmSrv := httptest.NewServer(f.llm())
 	t.Cleanup(apiSrv.Close)
@@ -287,7 +342,7 @@ func newAgent(t *testing.T, f *fakeWorld, post bool, maxPerDay int, now *time.Ti
 	}
 	t.Cleanup(func() { st.Close() })
 	a := New(Config{
-		Post: post, MaxPerDay: maxPerDay, LookAhead: 30 * 24 * time.Hour, MaxAttempts: 3, MaxRepliesPerDay: 20,
+		Post: post, LookAhead: 30 * 24 * time.Hour, MaxAttempts: 3, MaxRepliesPerDay: 20,
 		Now:  func() time.Time { return *now },
 		Logf: t.Logf,
 	}, c, llm.New(llmSrv.URL, "", ""), st)
@@ -297,7 +352,7 @@ func newAgent(t *testing.T, f *fakeWorld, post bool, maxPerDay int, now *time.Ti
 func TestDryRunNeverPosts(t *testing.T) {
 	f := &fakeWorld{}
 	now := time.Now()
-	a, st := newAgent(t, f, false, 3, &now)
+	a, st := newAgent(t, f, false, &now)
 	if err := a.Tick(context.Background()); err != nil {
 		t.Fatal(err)
 	}
@@ -312,7 +367,7 @@ func TestDryRunNeverPosts(t *testing.T) {
 func TestPostsOncePerEvent(t *testing.T) {
 	f := &fakeWorld{}
 	now := time.Now()
-	a, _ := newAgent(t, f, true, 3, &now)
+	a, _ := newAgent(t, f, true, &now)
 	ctx := context.Background()
 	for range 2 {
 		if err := a.Tick(ctx); err != nil {
@@ -327,82 +382,12 @@ func TestPostsOncePerEvent(t *testing.T) {
 func TestSkipsEventTheServerSaysIsMine(t *testing.T) {
 	f := &fakeWorld{mine: true} // e.g. the local log was lost
 	now := time.Now()
-	a, _ := newAgent(t, f, true, 3, &now)
+	a, _ := newAgent(t, f, true, &now)
 	if err := a.Tick(context.Background()); err != nil {
 		t.Fatal(err)
 	}
 	if len(f.posts) != 0 || f.llmCalls != 0 {
 		t.Fatalf("posted=%d llmCalls=%d, want 0/0", len(f.posts), f.llmCalls)
-	}
-}
-
-func TestPausesAfterServerRefusal(t *testing.T) {
-	f := &fakeWorld{postStatus: http.StatusTooManyRequests}
-	now := time.Now()
-	a, _ := newAgent(t, f, true, 3, &now)
-	ctx := context.Background()
-	if err := a.Tick(ctx); err != nil {
-		t.Fatalf("a 429 should pause, not fail the cycle: %v", err)
-	}
-	calls := f.llmCalls
-
-	now = now.Add(30 * time.Minute)
-	if err := a.Tick(ctx); err != nil {
-		t.Fatal(err)
-	}
-	if f.llmCalls != calls {
-		t.Fatal("drafted again while paused")
-	}
-
-	now = now.Add(pauseOnRateLimit)
-	f.postStatus = 0
-	if err := a.Tick(ctx); err != nil {
-		t.Fatal(err)
-	}
-	if len(f.posts) != 1 {
-		t.Fatalf("posts after pause = %d, want 1", len(f.posts))
-	}
-}
-
-func TestRateLimitPauseWaitsForTheWindowToClear(t *testing.T) {
-	f := &fakeWorld{postStatus: http.StatusTooManyRequests}
-	now := jstDay(time.Now(), 0).Add(10 * time.Hour) // an hour later must not cross midnight, when a diary is due
-	a, st := newAgent(t, f, true, 3, &now)
-	ctx := context.Background()
-	oldest := now.Add(-2 * time.Hour)
-	if err := st.Record(ctx, store.Action{Kind: kindThreadPost, EventID: "other", ThreadID: "t", Content: "x", At: oldest}); err != nil {
-		t.Fatal(err)
-	}
-	if err := a.Tick(ctx); err != nil {
-		t.Fatal(err)
-	}
-	if want := oldest.Add(capWindow); !a.pausedUntil.Equal(want) {
-		t.Fatalf("pausedUntil = %v, want %v (oldest post + 24h)", a.pausedUntil, want)
-	}
-	calls := f.llmCalls
-
-	now = now.Add(pauseOnRateLimit)
-	if err := a.Tick(ctx); err != nil {
-		t.Fatal(err)
-	}
-	if f.llmCalls != calls {
-		t.Fatal("drafted again an hour later while the server window was still full")
-	}
-}
-
-func TestDailyCapSkipsBeforeDrafting(t *testing.T) {
-	f := &fakeWorld{}
-	now := time.Now()
-	a, st := newAgent(t, f, true, 1, &now)
-	ctx := context.Background()
-	if err := st.Record(ctx, store.Action{Kind: kindThreadPost, EventID: "other", ThreadID: "t", Content: "x", At: now}); err != nil {
-		t.Fatal(err)
-	}
-	if err := a.Tick(ctx); err != nil {
-		t.Fatal(err)
-	}
-	if f.llmCalls != 0 || len(f.posts) != 0 {
-		t.Fatalf("llmCalls=%d posts=%d, want 0/0 at the daily cap", f.llmCalls, len(f.posts))
 	}
 }
 
@@ -420,7 +405,7 @@ func jstDay(now time.Time, d int) time.Time {
 func TestDiaryIsWrittenOncePerPastDay(t *testing.T) {
 	f := &fakeWorld{}
 	now := jstDay(time.Now(), 0).Add(10 * time.Hour)
-	a, st := newAgent(t, f, false, 3, &now)
+	a, st := newAgent(t, f, false, &now)
 	ctx := context.Background()
 	yesterday := jstDay(now, -1)
 	if err := st.Record(ctx, store.Action{Kind: kindThreadPost, EventID: "e0", EventTitle: "前の公演", ThreadID: "t0", Content: "前の投稿だよ〜", At: yesterday.Add(20 * time.Hour)}); err != nil {
@@ -449,7 +434,7 @@ func TestDiaryIsWrittenOncePerPastDay(t *testing.T) {
 func TestRecommendsRefreshAndReflectionWaitsForAWeek(t *testing.T) {
 	f := &fakeWorld{}
 	now := jstDay(time.Now(), 0).Add(10 * time.Hour)
-	a, st := newAgent(t, f, false, 3, &now)
+	a, st := newAgent(t, f, false, &now)
 	ctx := context.Background()
 	for i, id := range []string{"aaaaaaaa-0000-0000-0000-000000000001", "aaaaaaaa-0000-0000-0000-000000000002", "aaaaaaaa-0000-0000-0000-000000000003"} {
 		if err := st.Record(ctx, store.Action{Kind: kindThreadPost, EventID: eventID, ThreadID: id, Content: "投稿" + id[len(id)-1:], At: now.Add(-time.Duration(i+1) * time.Hour)}); err != nil {
@@ -487,7 +472,7 @@ func TestRecommendsRefreshAndReflectionWaitsForAWeek(t *testing.T) {
 func TestPostPromptCarriesMemory(t *testing.T) {
 	f := &fakeWorld{}
 	now := jstDay(time.Now(), 0).Add(10 * time.Hour)
-	a, st := newAgent(t, f, false, 3, &now)
+	a, st := newAgent(t, f, false, &now)
 	ctx := context.Background()
 	if err := st.PutDiary(ctx, store.DiaryEntry{Day: "2026-12-01", Content: "今日はミルキーステップの公演が気になった日！"}, now); err != nil {
 		t.Fatal(err)
@@ -516,7 +501,7 @@ func TestPostPromptCarriesMemory(t *testing.T) {
 func TestFailedUpkeepNeitherBlocksPostingNorIsForgotten(t *testing.T) {
 	f := &fakeWorld{listFails: 1} // the first thread-list call is the recommend refresh
 	now := jstDay(time.Now(), 0).Add(10 * time.Hour)
-	a, st := newAgent(t, f, true, 3, &now)
+	a, st := newAgent(t, f, true, &now)
 	ctx := context.Background()
 	yesterday := jstDay(now, -1)
 	if err := st.Record(ctx, store.Action{Kind: kindThreadPost, EventID: "aaaaaaaa-0000-0000-0000-00000000000e", ThreadID: "t0", Content: "前の投稿だよ〜", At: yesterday.Add(12 * time.Hour)}); err != nil {
@@ -545,7 +530,7 @@ func TestFailedUpkeepNeitherBlocksPostingNorIsForgotten(t *testing.T) {
 func TestDiaryDayFollowsJST(t *testing.T) {
 	f := &fakeWorld{}
 	now := jstDay(time.Now(), 0).Add(10 * time.Hour)
-	a, st := newAgent(t, f, false, 3, &now)
+	a, st := newAgent(t, f, false, &now)
 	ctx := context.Background()
 	yesterday := jstDay(now, -1)
 	if err := st.Record(ctx, store.Action{Kind: kindThreadPost, EventID: "e0", ThreadID: "t0", Content: "深夜の投稿だよ〜", At: yesterday.Add(30 * time.Minute)}); err != nil {
@@ -562,9 +547,9 @@ func TestDiaryDayFollowsJST(t *testing.T) {
 	}
 }
 
-func TestLocalCapsAreLoweredToTheServerCaps(t *testing.T) {
-	a := New(Config{MaxPerDay: 500, MaxRepliesPerDay: 500}, nil, nil, nil)
-	if a.cfg.MaxPerDay != serverThreadCap || a.cfg.MaxRepliesPerDay != serverReplyCap {
-		t.Fatalf("caps = %d threads, %d replies; want %d, %d", a.cfg.MaxPerDay, a.cfg.MaxRepliesPerDay, serverThreadCap, serverReplyCap)
+func TestLocalReplyCapIsLoweredToTheServerCap(t *testing.T) {
+	a := New(Config{MaxRepliesPerDay: 500}, nil, nil, nil)
+	if a.cfg.MaxRepliesPerDay != serverReplyCap {
+		t.Fatalf("cap = %d replies, want %d", a.cfg.MaxRepliesPerDay, serverReplyCap)
 	}
 }

@@ -95,7 +95,3 @@ UPDATE event_threads
 SET recommend_count = GREATEST(recommend_count + sqlc.arg('delta')::int, 0)
 WHERE id = sqlc.arg('id')
 RETURNING recommend_count;
-
--- name: CountUserThreadsSince :one
-SELECT COUNT(*)::int FROM event_threads
-WHERE author_id = $1 AND created_at >= $2;

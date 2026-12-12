@@ -1,4 +1,5 @@
 import LatLngOverlay from './LatLngOverlay';
+import MascotEventBadge from '../common/MascotEventBadge';
 import { useTranslation } from 'react-i18next';
 import { MapPin, Calendar, ChevronRight, X } from 'lucide-react';
 import { formatEventPeriod, formatEventTimeRange } from '../../lib/utils';
@@ -107,6 +108,7 @@ export default function GroupEventInfoWindow({
                                                 {event.title}
                                             </h4>
                                         </div>
+                                        <MascotEventBadge eventId={event.id} className="mt-1" />
                                         {(formattedStart || formattedEnd || formattedDate) && (
                                             <div className="flex items-start gap-1.5 mt-1 text-xs text-muted-foreground">
                                                 <Calendar className="w-3 h-3 shrink-0 mt-0.5" />
