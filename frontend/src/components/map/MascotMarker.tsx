@@ -45,7 +45,7 @@ function MovingMascot({ location, onSelectEvent }: MascotMarkerProps & { locatio
                 className="absolute bottom-6 left-0 -translate-x-1/2 rounded-full cursor-pointer disabled:cursor-default focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
             >
                 <span className={`block ${isMoving ? 'mascot-walk' : 'mascot-peek'}`}>
-                    <UserAvatar name={name} imageUrl={profileImageUrl} isBot className="w-11 h-11 text-lg shadow-lg" />
+                    <UserAvatar name={name} imageUrl={profileImageUrl} isBot className="w-16 h-16 text-2xl shadow-lg" />
                 </span>
             </button>
         </OverlayViewF>

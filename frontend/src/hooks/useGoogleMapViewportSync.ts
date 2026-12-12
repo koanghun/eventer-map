@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, type MutableRefObject } from 'react';
 import type { EventSummary } from '../api/generated/model';
-import type { VenueDraftLocation } from '../store/useEventStore';
+import { useEventStore, type VenueDraftLocation } from '../store/useEventStore';
 
 export function getEventCoords(
     event: Pick<EventSummary, 'latitude' | 'longitude'> | null | undefined
@@ -22,28 +22,30 @@ export function getEventCoords(
 interface UseGoogleMapViewportSyncParams {
     mapRef: MutableRefObject<google.maps.Map | null>;
     lastAutoFitKeyRef: MutableRefObject<string | null>;
+    hasMovedToTargetRef: MutableRefObject<boolean>;
     activeFilterKey?: string;
     isFilterDataReady: boolean;
     isMapLoaded: boolean;
     events: EventSummary[];
     selectedEvent: EventSummary | null;
     venueDraftLocation: VenueDraftLocation | null;
-    mapCenterTarget: { lat: number; lng: number } | null;
 }
 
 export function useGoogleMapViewportSync({
     mapRef,
     lastAutoFitKeyRef,
+    hasMovedToTargetRef,
     activeFilterKey,
     isFilterDataReady,
     isMapLoaded,
     events,
     selectedEvent,
     venueDraftLocation,
-    mapCenterTarget,
 }: UseGoogleMapViewportSyncParams): {
     scheduleIdleBoundsUpdate: (callback: () => void, delayMs?: number) => void;
 } {
+    const mapCenterTarget = useEventStore((state) => state.mapCenterTarget);
+    const setMapCenterTarget = useEventStore((state) => state.setMapCenterTarget);
     const idleTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
     const scheduleIdleBoundsUpdate = useCallback((callback: () => void, delayMs = 300) => {
@@ -107,10 +109,18 @@ export function useGoogleMapViewportSync({
     }, [venueDraftLocation, mapRef]);
 
     useEffect(() => {
-        if (mapCenterTarget && mapRef.current) {
-            mapRef.current.panTo({ lat: mapCenterTarget.lat, lng: mapCenterTarget.lng });
+        const map = mapRef.current;
+        if (!mapCenterTarget || !isMapLoaded || !map) return;
+        const { lat, lng, zoom } = mapCenterTarget;
+        if (zoom === undefined) {
+            map.panTo({ lat, lng });
+        } else {
+            map.moveCamera({ center: { lat, lng }, zoom: Math.max(map.getZoom() ?? 0, zoom) });
         }
-    }, [mapCenterTarget, mapRef]);
+        hasMovedToTargetRef.current = true;
+        // 비워 두지 않으면 다른 페이지에 다녀와 지도를 새로 열 때 예전 목적지로 다시 움직인다
+        setMapCenterTarget(null);
+    }, [mapCenterTarget, isMapLoaded, mapRef, hasMovedToTargetRef, setMapCenterTarget]);
 
     return { scheduleIdleBoundsUpdate };
 }

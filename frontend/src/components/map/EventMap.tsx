@@ -12,6 +12,7 @@ import { baseMapStyles, darkMapStyles } from './mapStyles';
 import { MIN_MAP_ZOOM, useEventStore } from '../../store/useEventStore';
 import { getEventCoords, useGoogleMapViewportSync } from '../../hooks/useGoogleMapViewportSync';
 import { useInitialUserLocation } from '../../hooks/useInitialUserLocation';
+import { useUnlistedSelectedEvent } from '../../hooks/useUnlistedSelectedEvent';
 import type { EventSummary } from '../../api/generated/model';
 import UltraOrangeIcon from '../common/UltraOrangeIcon';
 import {
@@ -273,13 +274,13 @@ const defaultCenter = {
         const selectEvent = useEventStore((state) => state.selectEvent);
         const clearSelection = useEventStore((state) => state.clearSelection);
         const updateViewport = useEventStore((state) => state.updateViewport);
-        const mapCenterTarget = useEventStore((state) => state.mapCenterTarget);
         const isPickingVenueLocation = useEventStore((state) => state.isPickingVenueLocation);
         const venueDraftLocation = useEventStore((state) => state.venueDraftLocation);
         const setVenueDraftLocation = useEventStore((state) => state.setVenueDraftLocation);
 
         const mapRef = useRef<google.maps.Map | null>(null);
         const lastAutoFitKeyRef = useRef<string | null>(null);
+        const hasMovedToTargetRef = useRef(false);
         const [isMapLoaded, setIsMapLoaded] = useState(false);
         const [center, setCenter] = useState<{ lat: number; lng: number }>(defaultCenter);
         const [zoom, setZoom] = useState(12);
@@ -287,13 +288,13 @@ const defaultCenter = {
         const { scheduleIdleBoundsUpdate } = useGoogleMapViewportSync({
             mapRef,
             lastAutoFitKeyRef,
+            hasMovedToTargetRef,
             activeFilterKey,
             isFilterDataReady,
             isMapLoaded,
             events,
             selectedEvent,
             venueDraftLocation,
-            mapCenterTarget,
         });
 
         const updateBoundsFromMap = useCallback(() => {
@@ -345,12 +346,15 @@ const defaultCenter = {
             });
             }, [isPickingVenueLocation, setVenueDraftLocation, i18n.language]);
 
-        useInitialUserLocation(lastAutoFitKeyRef, setCenter);
+        useInitialUserLocation(lastAutoFitKeyRef, hasMovedToTargetRef, setCenter);
+
+        const unlistedEvent = useUnlistedSelectedEvent(events, selectedEvent);
 
         const eventGroups = useMemo(() => {
             const groups = new Map<string, EventSummary[]>();
 
-            events.forEach((event) => {
+            const shownEvents = unlistedEvent ? [...events, unlistedEvent] : events;
+            shownEvents.forEach((event) => {
                 const coords = getEventCoords(event);
                 if (!coords) return;
                 const key = `${coords.lat},${coords.lng}`;
@@ -368,7 +372,7 @@ const defaultCenter = {
             });
 
             return groups;
-        }, [events]);
+        }, [events, unlistedEvent]);
 
         // 줌 레벨에 따라 화면상 가까운 좌표 그룹들을 하나의 클러스터로 병합 (픽셀 그리드 기반)
         const clusters = useMemo(() => {
@@ -475,17 +479,16 @@ const defaultCenter = {
                 );
             }
 
-            if (!selectedEvent) return null;
+            const shownEvent = unlistedEvent ?? selectedEvent;
+            const coords = getEventCoords(shownEvent);
+            if (!shownEvent || !coords) return null;
 
-            const coords = getEventCoords(selectedEvent);
-            if (!coords) return null;
-
-            const offsetPx = Math.round(getMarkerSize(selectedEvent.attendeeCount ?? 0) / 2) + 10;
+            const offsetPx = Math.round(getMarkerSize(shownEvent.attendeeCount ?? 0) / 2) + 10;
 
             return (
                 <SingleEventInfoWindow
-                    key={selectedEvent.id}
-                    event={selectedEvent}
+                    key={shownEvent.id}
+                    event={shownEvent}
                     position={coords}
                     offsetPx={offsetPx}
                     onClose={handleInfoWindowClose}

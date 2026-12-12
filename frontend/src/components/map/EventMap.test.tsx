@@ -3,16 +3,38 @@ import '@testing-library/jest-dom';
 import { useEventStore } from '../../store/useEventStore';
 import EventMap from './EventMap';
 import '../../i18n/config';
-import type { EventSummary, MascotLocation } from '../../api/generated/model';
+import type { Event, EventSummary, MascotLocation } from '../../api/generated/model';
 
 let mockMascotLocation: MascotLocation | undefined;
 jest.mock('../../hooks/useMascot', () => ({ useMascotLocation: () => mockMascotLocation }));
+
+let mockEventDetail: Event | undefined;
+const mockEventDetailEnabled = jest.fn();
+jest.mock('../../api/generated/events/events', () => ({
+    useGetEventsEventId: (_id: string, options: { query: { enabled: boolean } }) => {
+        mockEventDetailEnabled(options.query.enabled);
+        return { data: options.query.enabled ? mockEventDetail : undefined };
+    },
+}));
+jest.mock('../../api/generated/artists/artists', () => ({
+    useGetArtistsArtistId: (id: string, options: { query: { enabled: boolean } }) => ({
+        data: options.query.enabled ? { id, profileImageUrl: `https://example.com/${id}.jpg` } : undefined,
+    }),
+}));
+
+const mockMap = {
+    panTo: jest.fn(),
+    moveCamera: jest.fn(),
+    getZoom: jest.fn(() => 12),
+    getBounds: () => undefined,
+};
 
 jest.mock('../../context/ThemeContext', () => ({
     useTheme: () => ({ theme: 'dark', toggleTheme: jest.fn() }),
 }));
 
 let mockMapClickHandler: ((e: unknown) => void) | undefined;
+let mockLoadMap: () => void;
 const mockReverseGeocode = jest.fn();
 
 jest.mock('../../lib/placeSearch', () => ({
@@ -25,9 +47,15 @@ jest.mock('@react-google-maps/api', () => {
         React.createElement('div', { 'data-testid': 'overlay-view' }, children);
 
     return {
-        GoogleMap: ({ children, onClick }: { children?: React.ReactNode; onClick?: (e: unknown) => void }) => {
+        GoogleMap: ({ children, center, onClick, onLoad }: {
+            children?: React.ReactNode;
+            center: { lat: number };
+            onClick?: (e: unknown) => void;
+            onLoad: (map: unknown) => void;
+        }) => {
             mockMapClickHandler = onClick;
-            return React.createElement('div', { 'data-testid': 'google-map' }, children);
+            mockLoadMap = () => onLoad(mockMap);
+            return React.createElement('div', { 'data-testid': 'google-map', 'data-lat': center.lat }, children);
         },
         Marker: () => React.createElement('div', { 'data-testid': 'map-marker' }),
         OverlayViewF,
@@ -274,6 +302,7 @@ describe('EventMap mascot', () => {
     });
     afterEach(() => {
         mockMascotLocation = undefined;
+        mockEventDetail = undefined;
     });
 
     it('opens the info window at the venue of an event missing from the list', () => {
@@ -288,5 +317,80 @@ describe('EventMap mascot', () => {
         render(<EventMap events={[listed]} />);
         fireEvent.click(screen.getByRole('button', { name: /Mascot/ }));
         expect(useEventStore.getState().selectedEvent).toBe(listed);
+        expect(screen.getAllByTitle('Far Live')).toHaveLength(1);
+        expect(mockEventDetailEnabled).not.toHaveBeenCalledWith(true);
+    });
+
+    it('keeps a marker for the selected event while the search does not include it', () => {
+        mockEventDetail = { id: 'far', title: 'Far Live', attendeeCount: 7, artists: [{ id: 'art', officialName: 'Aimer' }] };
+        const other: EventSummary = { id: 'near', title: 'Near Live', latitude: 35.6, longitude: 139.7 };
+        render(<EventMap events={[other]} />);
+        expect(screen.queryByTitle('Far Live (Aimer)')).not.toBeInTheDocument();
+
+        fireEvent.click(screen.getByRole('button', { name: /Mascot/ }));
+        expect(screen.getByTitle('Far Live (Aimer)')).toHaveTextContent('7');
+        expect(screen.getByRole('img', { name: 'Aimer' })).toHaveAttribute('src', 'https://example.com/art.jpg');
+        expect(screen.getByTitle('Near Live')).toBeInTheDocument();
+
+        act(() => useEventStore.getState().clearSelection());
+        expect(screen.queryByTitle('Far Live (Aimer)')).not.toBeInTheDocument();
+    });
+
+    it('places an event selected only by id at its venue', () => {
+        mockEventDetail = { id: 'shared', title: 'Shared Live', venue: { id: 'v', latitude: 43, longitude: 141 } };
+        useEventStore.setState({ selectedEvent: { id: 'shared' } });
+        render(<EventMap events={[]} />);
+        expect(screen.getByTitle('Shared Live')).toBeInTheDocument();
+        expect(screen.getByTestId('single-info-window')).toHaveTextContent('Shared Live');
+    });
+});
+
+describe('EventMap center target', () => {
+    let resolvePosition: (position: unknown) => void;
+
+    beforeEach(() => {
+        jest.clearAllMocks();
+        mockMap.getZoom.mockReturnValue(12);
+        useEventStore.setState({ selectedEvent: null, mapCenterTarget: null });
+        Object.defineProperty(navigator, 'geolocation', {
+            configurable: true,
+            value: { getCurrentPosition: (onSuccess: typeof resolvePosition) => { resolvePosition = onSuccess; } },
+        });
+    });
+    afterEach(() => {
+        Reflect.deleteProperty(navigator, 'geolocation');
+    });
+
+    const renderLoadedMap = () => {
+        const view = render(<EventMap events={[]} />);
+        act(() => mockLoadMap());
+        return view;
+    };
+    const userPosition = { coords: { latitude: 10, longitude: 20 } };
+
+    it('applies a target set before the map opened, once, and keeps it over the user location', () => {
+        useEventStore.getState().focusMap({ lat: 34, lng: 135, zoom: 14 });
+        const { unmount } = renderLoadedMap();
+        expect(mockMap.moveCamera).toHaveBeenCalledWith({ center: { lat: 34, lng: 135 }, zoom: 14 });
+
+        act(() => resolvePosition(userPosition));
+        expect(screen.getByTestId('google-map')).not.toHaveAttribute('data-lat', '10');
+
+        unmount();
+        renderLoadedMap();
+        expect(mockMap.moveCamera).toHaveBeenCalledTimes(1);
+        act(() => resolvePosition(userPosition));
+        expect(screen.getByTestId('google-map')).toHaveAttribute('data-lat', '10');
+    });
+
+    it('never zooms out, and only pans without a zoom', () => {
+        mockMap.getZoom.mockReturnValue(16);
+        renderLoadedMap();
+        act(() => useEventStore.getState().focusMap({ lat: 34, lng: 135, zoom: 14 }));
+        expect(mockMap.moveCamera).toHaveBeenCalledWith({ center: { lat: 34, lng: 135 }, zoom: 16 });
+
+        act(() => useEventStore.getState().setMapCenterTarget({ lat: 1, lng: 2 }));
+        expect(mockMap.panTo).toHaveBeenCalledWith({ lat: 1, lng: 2 });
+        expect(mockMap.moveCamera).toHaveBeenCalledTimes(1);
     });
 });
