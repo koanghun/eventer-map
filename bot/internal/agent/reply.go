@@ -27,7 +27,7 @@ const (
 	notificationsToFetch = 30
 	repliesToRead        = 50 // API maximum; the history comes from the thread's first page
 	historyInPrompt      = 6
-	serverReplyCap       = 30 // backend BotReplyDailyLimit
+	serverReplyCap       = 100 // backend BotReplyDailyLimit
 
 	// Relationship notes: what the bot remembers of the user it answers. Notifications from withdrawn
 	// users and across blocks never reach the bot, so their notes are never shown.
