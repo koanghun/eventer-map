@@ -213,8 +213,9 @@ export const usePostVisits = <TError = unknown,
     /**
  * 현재 위치는 departedAt~arrivesAt 사이를 from에서 to까지 일정한 속도로 움직인 지점이고, arrivesAt 이후에는 to입니다.
 아직 출발한 적이 없거나, 이벤트가 끝난 뒤 24시간 넘게 움직이지 않았으면 location이 없습니다.
+mascot은 봇이 활동 신호를 한 번이라도 보낸 뒤부터 있습니다.
 
- * @summary 마스코트 봇의 지도 위 위치 조회
+ * @summary 마스코트 봇의 지도 위 위치와 활동 여부 조회
  */
 export const getMascotLocation = (
     
@@ -256,7 +257,7 @@ export type GetMascotLocationQueryResult = NonNullable<Awaited<ReturnType<typeof
 export type GetMascotLocationQueryError = unknown
 
 /**
- * @summary 마스코트 봇의 지도 위 위치 조회
+ * @summary 마스코트 봇의 지도 위 위치와 활동 여부 조회
  */
 export const useGetMascotLocation = <TData = Awaited<ReturnType<typeof getMascotLocation>>, TError = unknown>(
   options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getMascotLocation>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
@@ -275,6 +276,62 @@ export const useGetMascotLocation = <TData = Awaited<ReturnType<typeof getMascot
 
 
 /**
+ * 봇이 켜져 있는 동안 주기적으로 보냅니다. 마지막 신호 후 15분이 지나면 활동 중이 아닌 것으로 봅니다.
+ * @summary 마스코트 봇의 활동 신호 (봇 계정 전용)
+ */
+export const sendMascotHeartbeat = (
+    
+ options?: SecondParameter<typeof customInstance>,) => {
+      
+      
+      return customInstance<void>(
+      {url: `/mascot/heartbeat`, method: 'PUT'
+    },
+      options);
+    }
+  
+
+
+export const getSendMascotHeartbeatMutationOptions = <TError = void,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof sendMascotHeartbeat>>, TError,void, TContext>, request?: SecondParameter<typeof customInstance>}
+): UseMutationOptions<Awaited<ReturnType<typeof sendMascotHeartbeat>>, TError,void, TContext> => {
+const {mutation: mutationOptions, request: requestOptions} = options ?? {};
+
+      
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof sendMascotHeartbeat>>, void> = () => {
+          
+
+          return  sendMascotHeartbeat(requestOptions)
+        }
+
+        
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type SendMascotHeartbeatMutationResult = NonNullable<Awaited<ReturnType<typeof sendMascotHeartbeat>>>
+    
+    export type SendMascotHeartbeatMutationError = void
+
+    /**
+ * @summary 마스코트 봇의 활동 신호 (봇 계정 전용)
+ */
+export const useSendMascotHeartbeat = <TError = void,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof sendMascotHeartbeat>>, TError,void, TContext>, request?: SecondParameter<typeof customInstance>}
+): UseMutationResult<
+        Awaited<ReturnType<typeof sendMascotHeartbeat>>,
+        TError,
+        void,
+        TContext
+      > => {
+
+      const mutationOptions = getSendMascotHeartbeatMutationOptions(options);
+
+      return useMutation(mutationOptions);
+    }
+    /**
  * 도착 시각은 서버가 거리로 계산합니다 (시속 80km, 최소 1시간 · 최대 8시간).
 이동 중이거나 도착한 지 1시간이 지나지 않았으면 출발할 수 없습니다.
 봇은 도착한 이벤트에만, 한 번 머무는 동안 스레드 1개만 쓸 수 있습니다.

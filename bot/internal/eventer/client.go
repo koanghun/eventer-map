@@ -33,8 +33,9 @@ type Client struct {
 	email    string
 	password string
 
-	mu    sync.Mutex
-	token string
+	loginMu sync.Mutex // one login at a time
+	mu      sync.Mutex // guards token
+	token   string
 }
 
 func New(baseURL, email, password string) (*Client, error) {
@@ -53,21 +54,29 @@ func New(baseURL, email, password string) (*Client, error) {
 func (c *Client) HasCredentials() bool { return c.email != "" && c.password != "" }
 
 func (c *Client) authorize(_ context.Context, req *http.Request) error {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	if c.token != "" && !strings.HasSuffix(req.URL.Path, "/auth/login") {
-		req.Header.Set("Authorization", "Bearer "+c.token)
+	if token := c.currentToken(); token != "" && !strings.HasSuffix(req.URL.Path, "/auth/login") {
+		req.Header.Set("Authorization", "Bearer "+token)
 	}
 	return nil
 }
 
-func (c *Client) login(ctx context.Context) error {
+func (c *Client) currentToken() string {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.token
+}
+
+// login replaces the stale token, unless another goroutine already has. The old token stays in place
+// until then: sent without one, a request to a public endpoint would succeed as an anonymous reader.
+func (c *Client) login(ctx context.Context, stale string) error {
 	if !c.HasCredentials() {
 		return errors.New("bot credentials are not set")
 	}
-	c.mu.Lock()
-	c.token = ""
-	c.mu.Unlock()
+	c.loginMu.Lock()
+	defer c.loginMu.Unlock()
+	if c.currentToken() != stale {
+		return nil
+	}
 	res, err := c.api.PostAuthLoginWithResponse(ctx, api.LocalLoginRequest{
 		Email:    openapi_types.Email(c.email),
 		Password: c.password,
@@ -86,20 +95,19 @@ func (c *Client) login(ctx context.Context) error {
 
 // withAuth runs call, logging in first if needed and once more on 401.
 func (c *Client) withAuth(ctx context.Context, call func() (int, error)) error {
-	c.mu.Lock()
-	hasToken := c.token != ""
-	c.mu.Unlock()
-	if !hasToken {
-		if err := c.login(ctx); err != nil {
+	token := c.currentToken()
+	if token == "" {
+		if err := c.login(ctx, ""); err != nil {
 			return err
 		}
+		token = c.currentToken()
 	}
 	// A 401 comes back together with a non-nil error, so check the status first.
 	status, err := call()
 	if status != http.StatusUnauthorized {
 		return err
 	}
-	if err := c.login(ctx); err != nil {
+	if err := c.login(ctx, token); err != nil {
 		return err
 	}
 	_, err = call()
@@ -161,6 +169,20 @@ func (c *Client) MascotLocation(ctx context.Context) (*api.MascotLocation, error
 		return nil, &StatusError{Op: "get mascot location", Status: res.StatusCode(), Body: string(res.Body)}
 	}
 	return res.JSON200.Location, nil
+}
+
+// Heartbeat tells the server the bot is running, so that the site can show イベマちゃん as active.
+func (c *Client) Heartbeat(ctx context.Context) error {
+	return c.withAuth(ctx, func() (int, error) {
+		res, err := c.api.SendMascotHeartbeatWithResponse(ctx)
+		if err != nil {
+			return 0, err
+		}
+		if res.StatusCode() != http.StatusNoContent {
+			return res.StatusCode(), &StatusError{Op: "heartbeat", Status: res.StatusCode(), Body: string(res.Body)}
+		}
+		return res.StatusCode(), nil
+	})
 }
 
 // Depart sends the mascot to the event; the server decides when it arrives.

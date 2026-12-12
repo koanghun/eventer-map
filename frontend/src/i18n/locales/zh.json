@@ -306,7 +306,18 @@
         "heading": "{{name}} 正在前往「{{title}}」",
         "staying": "{{name}} 正在「{{title}}」附近",
         "badgeHeading": "{{name}} 正在前往",
-        "badgeStaying": "{{name}} 正在这里"
+        "badgeStaying": "{{name}} 正在这里",
+        "statusOf": "{{name}}：{{status}}",
+        "status": {
+            "heading": "移动中",
+            "staying": "活动现场附近",
+            "active": "活跃中",
+            "study": "学习中",
+            "job": "打工中",
+            "live": "看演出中",
+            "sleep": "睡觉中",
+            "rest": "休息中"
+        }
     },
     "eventMap": {
         "clusterTitle": "{{count}} 个活动",

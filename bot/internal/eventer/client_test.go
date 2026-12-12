@@ -7,7 +7,9 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"sync"
+	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 )
@@ -68,6 +70,57 @@ func TestReloginOnExpiredToken(t *testing.T) {
 	}
 	if fake.logins != 2 {
 		t.Fatalf("logins = %d, want 2 (initial + re-login on 401)", fake.logins)
+	}
+}
+
+// The heartbeat runs beside the cycle. While one of them logs in again, the other must not slip out
+// without a token: public endpoints answer that too, but as if the bot had written nothing.
+func TestConcurrentReloginNeverSendsAnonymousRequests(t *testing.T) {
+	fake := &fakeAuthAPI{}
+	inner := fake.handler()
+	var anonymous atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/auth/login" {
+			time.Sleep(time.Millisecond) // widen the window in which the token is being replaced
+		} else if r.Header.Get("Authorization") == "" {
+			anonymous.Add(1)
+		}
+		inner.ServeHTTP(w, r)
+	}))
+	defer srv.Close()
+	c, err := New(srv.URL, "bot@example.com", "pw")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	const expiries = 50
+	var wg sync.WaitGroup
+	done := make(chan struct{})
+	for range 4 {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for {
+				select {
+				case <-done:
+					return
+				default:
+					_, _ = c.Threads(context.Background(), uuid.New(), 50)
+				}
+			}
+		}()
+	}
+	for range expiries {
+		time.Sleep(3 * time.Millisecond)
+		fake.expire()
+	}
+	close(done)
+	wg.Wait()
+	if n := anonymous.Load(); n != 0 {
+		t.Fatalf("%d requests went out without a token", n)
+	}
+	if fake.logins > expiries+1 {
+		t.Fatalf("logins = %d for %d expiries, want one each", fake.logins, expiries)
 	}
 }
 

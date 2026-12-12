@@ -254,7 +254,18 @@
         "heading": "{{name}}, '{{title}}'(으)로 이동 중",
         "staying": "{{name}}, '{{title}}' 근처에 와 있어요",
         "badgeHeading": "{{name}} 이동 중",
-        "badgeStaying": "{{name}} 방문 중"
+        "badgeStaying": "{{name}} 방문 중",
+        "statusOf": "{{name}}, {{status}}",
+        "status": {
+            "heading": "이동 중",
+            "staying": "이벤트 방문 중",
+            "active": "활동 중",
+            "study": "공부 중",
+            "job": "아르바이트 중",
+            "live": "라이브 관람 중",
+            "sleep": "숙면 중",
+            "rest": "쉬는 중"
+        }
     },
     "eventMap": {
         "clusterTitle": "{{count}}개의 이벤트",

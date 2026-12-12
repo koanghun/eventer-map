@@ -112,6 +112,10 @@ func main() {
 		mode += ", REPORT"
 	}
 	log.Printf("イベマちゃん started (%s, interval %s, %d source(s))", mode, *interval, len(sources))
+	// Neither a dry run nor a single cycle should show her as active on the public site.
+	if *post && !*once {
+		go a.KeepAlive(ctx)
+	}
 	for {
 		if err := a.Tick(ctx); err != nil {
 			log.Printf("cycle failed: %v", err)

@@ -254,7 +254,18 @@
         "heading": "{{name}} is on the way to \"{{title}}\"",
         "staying": "{{name}} is near \"{{title}}\"",
         "badgeHeading": "{{name}} is on the way",
-        "badgeStaying": "{{name}} is here"
+        "badgeStaying": "{{name}} is here",
+        "statusOf": "{{name}}: {{status}}",
+        "status": {
+            "heading": "On the way",
+            "staying": "At an event",
+            "active": "Active",
+            "study": "Studying",
+            "job": "At work",
+            "live": "At a live show",
+            "sleep": "Sleeping",
+            "rest": "Taking a break"
+        }
     },
     "eventMap": {
         "clusterTitle_one": "{{count}} event",

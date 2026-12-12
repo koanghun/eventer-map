@@ -1357,6 +1357,15 @@ type MarkNotificationsReadInput struct {
 	ReadBefore *time.Time `json:"readBefore,omitempty"`
 }
 
+// Mascot defines model for Mascot.
+type Mascot struct {
+	DisplayName string `json:"displayName"`
+
+	// IsActive 봇이 최근 15분 안에 활동 신호를 보냈는지 여부
+	IsActive        bool    `json:"isActive"`
+	ProfileImageUrl *string `json:"profileImageUrl,omitempty"`
+}
+
 // MascotDestinationInput defines model for MascotDestinationInput.
 type MascotDestinationInput struct {
 	EventId openapi_types.UUID `json:"eventId"`
@@ -1384,6 +1393,7 @@ type MascotLocation struct {
 // MascotLocationResponse defines model for MascotLocationResponse.
 type MascotLocationResponse struct {
 	Location *MascotLocation `json:"location,omitempty"`
+	Mascot   *Mascot         `json:"mascot,omitempty"`
 }
 
 // ModificationEntityType defines model for ModificationEntityType.
@@ -2729,10 +2739,18 @@ type ClientInterface interface {
 	// Corresponds with PUT /mascot/destination (the `DepartMascot` operationId).
 	DepartMascot(ctx context.Context, body DepartMascotJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// GetMascotLocation 마스코트 봇의 지도 위 위치 조회
+	// SendMascotHeartbeat 마스코트 봇의 활동 신호 (봇 계정 전용)
+	//
+	// 봇이 켜져 있는 동안 주기적으로 보냅니다. 마지막 신호 후 15분이 지나면 활동 중이 아닌 것으로 봅니다.
+	//
+	// Corresponds with PUT /mascot/heartbeat (the `SendMascotHeartbeat` operationId).
+	SendMascotHeartbeat(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetMascotLocation 마스코트 봇의 지도 위 위치와 활동 여부 조회
 	//
 	// 현재 위치는 departedAt~arrivesAt 사이를 from에서 to까지 일정한 속도로 움직인 지점이고, arrivesAt 이후에는 to입니다.
 	// 아직 출발한 적이 없거나, 이벤트가 끝난 뒤 24시간 넘게 움직이지 않았으면 location이 없습니다.
+	// mascot은 봇이 활동 신호를 한 번이라도 보낸 뒤부터 있습니다.
 	//
 	// Corresponds with GET /mascot/location (the `GetMascotLocation` operationId).
 	GetMascotLocation(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -4285,10 +4303,28 @@ func (c *Client) DepartMascot(ctx context.Context, body DepartMascotJSONRequestB
 	return c.Client.Do(req)
 }
 
-// GetMascotLocation 마스코트 봇의 지도 위 위치 조회
+// SendMascotHeartbeat 마스코트 봇의 활동 신호 (봇 계정 전용)
+//
+// 봇이 켜져 있는 동안 주기적으로 보냅니다. 마지막 신호 후 15분이 지나면 활동 중이 아닌 것으로 봅니다.
+//
+// Corresponds with PUT /mascot/heartbeat (the `SendMascotHeartbeat` operationId).
+func (c *Client) SendMascotHeartbeat(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewSendMascotHeartbeatRequest(c.Server)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetMascotLocation 마스코트 봇의 지도 위 위치와 활동 여부 조회
 //
 // 현재 위치는 departedAt~arrivesAt 사이를 from에서 to까지 일정한 속도로 움직인 지점이고, arrivesAt 이후에는 to입니다.
 // 아직 출발한 적이 없거나, 이벤트가 끝난 뒤 24시간 넘게 움직이지 않았으면 location이 없습니다.
+// mascot은 봇이 활동 신호를 한 번이라도 보낸 뒤부터 있습니다.
 //
 // Corresponds with GET /mascot/location (the `GetMascotLocation` operationId).
 func (c *Client) GetMascotLocation(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
@@ -7457,6 +7493,33 @@ func NewDepartMascotRequestWithBody(server string, contentType string, body io.R
 	return req, nil
 }
 
+// NewSendMascotHeartbeatRequest constructs an http.Request for the SendMascotHeartbeat method
+func NewSendMascotHeartbeatRequest(server string) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/mascot/heartbeat")
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPut, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
 // NewGetMascotLocationRequest constructs an http.Request for the GetMascotLocation method
 func NewGetMascotLocationRequest(server string) (*http.Request, error) {
 	var err error
@@ -9958,10 +10021,20 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with PUT /mascot/destination (the `DepartMascot` operationId).
 	DepartMascotWithResponse(ctx context.Context, body DepartMascotJSONRequestBody, reqEditors ...RequestEditorFn) (*DepartMascotResponse, error)
 
-	// GetMascotLocationWithResponse 마스코트 봇의 지도 위 위치 조회
+	// SendMascotHeartbeatWithResponse 마스코트 봇의 활동 신호 (봇 계정 전용)
+	//
+	// 봇이 켜져 있는 동안 주기적으로 보냅니다. 마지막 신호 후 15분이 지나면 활동 중이 아닌 것으로 봅니다.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /mascot/heartbeat (the `SendMascotHeartbeat` operationId).
+	SendMascotHeartbeatWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*SendMascotHeartbeatResponse, error)
+
+	// GetMascotLocationWithResponse 마스코트 봇의 지도 위 위치와 활동 여부 조회
 	//
 	// 현재 위치는 departedAt~arrivesAt 사이를 from에서 to까지 일정한 속도로 움직인 지점이고, arrivesAt 이후에는 to입니다.
 	// 아직 출발한 적이 없거나, 이벤트가 끝난 뒤 24시간 넘게 움직이지 않았으면 location이 없습니다.
+	// mascot은 봇이 활동 신호를 한 번이라도 보낸 뒤부터 있습니다.
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
@@ -12296,6 +12369,40 @@ func (r DepartMascotResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r DepartMascotResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type SendMascotHeartbeatResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+}
+
+// GetBody returns the raw response body bytes
+func (r SendMascotHeartbeatResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r SendMascotHeartbeatResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r SendMascotHeartbeatResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r SendMascotHeartbeatResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -15085,10 +15192,26 @@ func (c *ClientWithResponses) DepartMascotWithResponse(ctx context.Context, body
 	return ParseDepartMascotResponse(rsp)
 }
 
-// GetMascotLocationWithResponse 마스코트 봇의 지도 위 위치 조회
+// SendMascotHeartbeatWithResponse 마스코트 봇의 활동 신호 (봇 계정 전용)
+//
+// 봇이 켜져 있는 동안 주기적으로 보냅니다. 마지막 신호 후 15분이 지나면 활동 중이 아닌 것으로 봅니다.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /mascot/heartbeat (the `SendMascotHeartbeat` operationId).
+func (c *ClientWithResponses) SendMascotHeartbeatWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*SendMascotHeartbeatResponse, error) {
+	rsp, err := c.SendMascotHeartbeat(ctx, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseSendMascotHeartbeatResponse(rsp)
+}
+
+// GetMascotLocationWithResponse 마스코트 봇의 지도 위 위치와 활동 여부 조회
 //
 // 현재 위치는 departedAt~arrivesAt 사이를 from에서 to까지 일정한 속도로 움직인 지점이고, arrivesAt 이후에는 to입니다.
 // 아직 출발한 적이 없거나, 이벤트가 끝난 뒤 24시간 넘게 움직이지 않았으면 location이 없습니다.
+// mascot은 봇이 활동 신호를 한 번이라도 보낸 뒤부터 있습니다.
 //
 // Returns a wrapper object for the known response body format(s).
 //
@@ -17290,6 +17413,22 @@ func ParseDepartMascotResponse(rsp *http.Response) (*DepartMascotResponse, error
 	case rsp.StatusCode == 409:
 		break // No content-type
 
+	}
+
+	return response, nil
+}
+
+// ParseSendMascotHeartbeatResponse parses an HTTP response from a SendMascotHeartbeatWithResponse call
+func ParseSendMascotHeartbeatResponse(rsp *http.Response) (*SendMascotHeartbeatResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &SendMascotHeartbeatResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
 	}
 
 	return response, nil

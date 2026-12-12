@@ -121,6 +121,11 @@ type EventUserAction struct {
 	Status  int32
 }
 
+type MascotHeartbeat struct {
+	UserID uuid.UUID
+	SeenAt time.Time
+}
+
 type MascotLocation struct {
 	UserID         uuid.UUID
 	EventID        uuid.NullUUID

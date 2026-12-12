@@ -23,6 +23,9 @@ type mascotHandlerStore struct {
 	event    *repository.Event
 	shown    *repository.GetMascotLocationRow
 	shownErr error
+
+	mascot    *repository.GetMascotRow
+	mascotErr error
 }
 
 func (m *mascotHandlerStore) InTx(_ context.Context, fn func(q repository.Querier) error) error {
@@ -53,6 +56,19 @@ func (m *mascotHandlerStore) GetMascotLocation(context.Context) (repository.GetM
 	return *m.shown, nil
 }
 
+func (m *mascotHandlerStore) GetMascot(context.Context) (repository.GetMascotRow, error) {
+	if m.mascotErr != nil {
+		return repository.GetMascotRow{}, m.mascotErr
+	}
+	if m.mascot == nil {
+		return repository.GetMascotRow{}, sql.ErrNoRows
+	}
+	return *m.mascot, nil
+}
+func (m *mascotHandlerStore) UpsertMascotHeartbeat(context.Context, uuid.UUID) error {
+	return nil
+}
+
 func serveMascot(st *mascotHandlerStore, req *http.Request) *httptest.ResponseRecorder {
 	mux := http.NewServeMux()
 	HandlerFromMux(NewServer(&service.Services{Mascot: service.NewMascotService(st)}), mux)
@@ -74,6 +90,12 @@ func TestGetMascotLocation(t *testing.T) {
 		"at an event": {mascotHandlerStore{shown: &repository.GetMascotLocationRow{
 			ProfileImageUrl: "https://x/a.jpg", EventID: uuid.NullUUID{UUID: eventID, Valid: true}, EventTitle: "Show",
 		}}, http.StatusOK, []string{eventID.String(), `"title":"Show"`, "https://x/a.jpg"}, nil},
+		"running, no trip yet": {mascotHandlerStore{shownErr: sql.ErrNoRows, mascot: &repository.GetMascotRow{DisplayName: "bot", ProfileImageUrl: "https://x/a.jpg", IsActive: true}},
+			http.StatusOK, []string{`"isActive":true`, `"displayName":"bot"`, "https://x/a.jpg"}, []string{"location"}},
+		"turned off": {mascotHandlerStore{shownErr: sql.ErrNoRows, mascot: &repository.GetMascotRow{DisplayName: "bot"}},
+			http.StatusOK, []string{`"isActive":false`}, []string{"profileImageUrl"}},
+		"mascot error keeps the location": {mascotHandlerStore{shown: &repository.GetMascotLocationRow{DisplayName: "bot"}, mascotErr: errors.New("boom")},
+			http.StatusOK, []string{`"location":{`}, []string{"boom", `"mascot"`}},
 		"database error": {mascotHandlerStore{shownErr: errors.New("boom")}, http.StatusInternalServerError, nil, []string{"boom"}},
 	}
 	for name, c := range cases {
@@ -125,6 +147,31 @@ func TestDepartMascotStatusCodes(t *testing.T) {
 				req.Header.Set("Authorization", "Bearer "+signTestAccessToken(t, st.user.ID))
 			}
 			if rec := serveMascot(st, req); rec.Code != c.want {
+				t.Fatalf("status = %d, want %d (%s)", rec.Code, c.want, rec.Body)
+			}
+		})
+	}
+}
+
+func TestSendMascotHeartbeatStatusCodes(t *testing.T) {
+	cases := map[string]struct {
+		user   repository.User
+		noAuth bool
+		want   int
+	}{
+		"ok":              {repository.User{Role: service.RoleBot}, false, http.StatusNoContent},
+		"unauthenticated": {repository.User{Role: service.RoleBot}, true, http.StatusUnauthorized},
+		"not the bot":     {repository.User{Role: "USER"}, false, http.StatusForbidden},
+		"banned bot":      {repository.User{Role: service.RoleBot, IsBanned: true}, false, http.StatusForbidden},
+	}
+	for name, c := range cases {
+		t.Run(name, func(t *testing.T) {
+			c.user.ID = uuid.New()
+			req := httptest.NewRequest(http.MethodPut, "/mascot/heartbeat", nil)
+			if !c.noAuth {
+				req.Header.Set("Authorization", "Bearer "+signTestAccessToken(t, c.user.ID))
+			}
+			if rec := serveMascot(&mascotHandlerStore{user: c.user}, req); rec.Code != c.want {
 				t.Fatalf("status = %d, want %d (%s)", rec.Code, c.want, rec.Body)
 			}
 		})

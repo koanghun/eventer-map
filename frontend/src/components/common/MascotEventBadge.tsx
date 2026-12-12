@@ -1,5 +1,5 @@
 import { useTranslation } from 'react-i18next';
-import { useMascotLocation } from '../../hooks/useMascotLocation';
+import { useMascotLocation } from '../../hooks/useMascot';
 import { useRemainingMs } from '../../hooks/useRemainingMs';
 import { cn } from '../../lib/utils';
 import type { MascotLocation } from '../../api/generated/model';

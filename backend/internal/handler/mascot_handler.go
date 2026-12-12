@@ -33,12 +33,44 @@ func (s *Server) GetMascotLocation(w http.ResponseWriter, r *http.Request) {
 		RespondError(w, http.StatusInternalServerError, "Failed to get the mascot location")
 		return
 	}
+	// Only the header status needs this; the map and the bot's trips must keep working without it.
+	mascot, err := s.services.Mascot.Mascot(r.Context())
+	if err != nil {
+		log.Printf("[GetMascotLocation] Mascot error: %v", err)
+	}
 	var res MascotLocationResponse
+	if mascot != nil {
+		res.Mascot = &Mascot{DisplayName: mascot.DisplayName, IsActive: mascot.IsActive}
+		if mascot.ProfileImageURL != "" {
+			res.Mascot.ProfileImageUrl = &mascot.ProfileImageURL
+		}
+	}
 	if loc != nil {
 		l := mapMascotLocation(*loc)
 		res.Location = &l
 	}
 	RespondJSON(w, http.StatusOK, res)
+}
+
+// SendMascotHeartbeat implements PUT /mascot/heartbeat
+func (s *Server) SendMascotHeartbeat(w http.ResponseWriter, r *http.Request) {
+	userID, ok := requireUserID(w, r)
+	if !ok {
+		return
+	}
+	if err := s.services.Mascot.Heartbeat(r.Context(), userID); err != nil {
+		switch {
+		case errors.Is(err, service.ErrUserNotFound):
+			RespondError(w, http.StatusUnauthorized, "user not authenticated")
+		case errors.Is(err, service.ErrUserBanned), errors.Is(err, service.ErrMascotOnly):
+			respondServiceError(w, http.StatusForbidden, err)
+		default:
+			log.Printf("[SendMascotHeartbeat] Heartbeat error (userID=%s): %v", userID, err)
+			RespondError(w, http.StatusInternalServerError, "Failed to record the heartbeat")
+		}
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
 }
 
 // DepartMascot implements PUT /mascot/destination

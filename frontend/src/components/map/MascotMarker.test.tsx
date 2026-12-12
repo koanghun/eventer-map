@@ -8,7 +8,7 @@ import MascotEventBadge from '../common/MascotEventBadge';
 
 let mockLocation: MascotLocation | undefined;
 
-jest.mock('../../hooks/useMascotLocation', () => ({ useMascotLocation: () => mockLocation }));
+jest.mock('../../hooks/useMascot', () => ({ useMascotLocation: () => mockLocation }));
 jest.mock('../../hooks/useMovingOverlay', () => ({
     useMovingOverlay: (lat: number, lng: number) => ({ initialPosition: { lat, lng }, onLoad: () => undefined }),
 }));

@@ -76,6 +76,8 @@ type Agent struct {
 	reportsHeldUntil time.Time           // after the server refused a report with 429
 
 	checked map[string]string // source URL -> day it was last read
+
+	heartbeatEvery time.Duration
 }
 
 func New(cfg Config, apiClient *eventer.Client, llmClient *llm.Client, st *store.Store) *Agent {
@@ -94,7 +96,7 @@ func New(cfg Config, apiClient *eventer.Client, llmClient *llm.Client, st *store
 	// The server refuses more than this per 24h; a higher local cap would only burn notifications
 	// on 429s.
 	cfg.MaxRepliesPerDay = min(cfg.MaxRepliesPerDay, serverReplyCap)
-	return &Agent{cfg: cfg, api: apiClient, llm: llmClient, store: st, checked: map[string]string{}}
+	return &Agent{cfg: cfg, api: apiClient, llm: llmClient, store: st, checked: map[string]string{}, heartbeatEvery: heartbeatEvery}
 }
 
 // Tick runs memory upkeep, proposes events from at most one source, answers people, and then moves
