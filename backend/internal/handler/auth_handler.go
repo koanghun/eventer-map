@@ -92,7 +92,8 @@ func (s *Server) PostAuthSignupVerify(w http.ResponseWriter, r *http.Request) {
 		case errors.Is(err, service.ErrInvalidVerifyCode):
 			RespondErrorCode(w, http.StatusBadRequest, "INVALID_VERIFY_CODE", err.Error())
 		default:
-			respondServiceError(w, http.StatusBadRequest, err)
+			log.Printf("[PostAuthSignupVerify] VerifyEmail error: %v", err)
+			RespondError(w, http.StatusInternalServerError, "Failed to verify email")
 		}
 		return
 	}

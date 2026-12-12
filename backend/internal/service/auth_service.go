@@ -373,8 +373,11 @@ func (s *AuthService) Signup(ctx context.Context, email, displayName, password s
 func (s *AuthService) VerifyEmail(ctx context.Context, email, code string) (*TokenResponse, error) {
 	email = normalizeEmail(email)
 	token, err := s.repo.GetVerificationTokenByEmail(ctx, email)
-	if err != nil {
+	if errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrInvalidVerifyCode
+	}
+	if err != nil {
+		return nil, err
 	}
 	if time.Now().After(token.ExpiresAt) {
 		return nil, ErrInvalidVerifyCode
