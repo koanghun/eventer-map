@@ -99,6 +99,7 @@ describe('ThreadNotificationBell', () => {
         fireEvent.click(screen.getByRole('button', { name: '답글·멘션' }));
         expect(screen.getByText('イベマちゃん님이 내 스레드에 답글을 달았어요')).toBeInTheDocument();
         expect(screen.getByText('탈퇴한 사용자님이 나를 멘션했어요', { exact: false })).toBeInTheDocument();
+        expect(screen.getAllByTestId('bot-avatar')).toHaveLength(1);
 
         fireEvent.click(screen.getByText('ありがとう！'));
         expect(mockNavigate).toHaveBeenCalledWith('/?eventId=event-1');

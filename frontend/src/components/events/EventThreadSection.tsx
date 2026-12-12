@@ -19,6 +19,7 @@ import {
 import type { EventThread, EventThreadListResponse } from '../../api/generated/model';
 import LevelBadge from '../common/LevelBadge';
 import UserAvatar from '../common/UserAvatar';
+import { botNameClassName } from '../../lib/userLevel';
 import EventThreadReplies from './EventThreadReplies';
 import ReportDialog, { type ReportTarget } from './ReportDialog';
 
@@ -344,7 +345,7 @@ function ThreadItem({ thread, isBest, isAuthenticated, threadsQueryKey, dateLoca
                     </span>
                 )}
                 {thread.author && <LevelBadge level={thread.author.level} isAdmin={thread.author.isAdmin} isBot={thread.author.isBot} />}
-                <span className={cn('font-semibold truncate min-w-0', thread.author ? 'text-foreground' : 'italic')}>
+                <span className={cn('font-semibold truncate min-w-0', thread.author ? 'text-foreground' : 'italic', thread.author?.isBot && botNameClassName)}>
                     {authorName}
                 </span>
                 {thread.isMine && (
@@ -361,7 +362,7 @@ function ThreadItem({ thread, isBest, isAuthenticated, threadsQueryKey, dateLoca
 
             {/* React JSX 자동 이스케이프로 렌더링 (HTML 해석 없음) */}
             <div className="flex items-start gap-3">
-                <UserAvatar name={thread.author?.displayName} imageUrl={thread.author?.profileImageUrl} className="w-12 h-12 text-lg" />
+                <UserAvatar name={thread.author?.displayName} imageUrl={thread.author?.profileImageUrl} isBot={thread.author?.isBot} className="w-12 h-12 text-lg" />
                 <p className="flex-1 self-center text-sm text-foreground whitespace-pre-wrap min-w-0 break-words">{thread.content}</p>
             </div>
 

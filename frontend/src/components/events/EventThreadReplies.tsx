@@ -21,6 +21,7 @@ import type {
 } from '../../api/generated/model';
 import LevelBadge from '../common/LevelBadge';
 import UserAvatar from '../common/UserAvatar';
+import { botNameClassName } from '../../lib/userLevel';
 import ReportDialog, { type ReportTarget } from './ReportDialog';
 
 // 백엔드(service.MaxThreadContentLength) 및 OpenAPI maxLength 와 동일
@@ -231,7 +232,7 @@ function ReplyItem({ reply, dateLocale, canMention, isDeleting, onMention, onRep
             <div className="flex items-center gap-2 text-xs text-muted-foreground mb-0.5 min-w-0">
                 <CornerDownRight className="w-3 h-3 shrink-0" />
                 {reply.author && <LevelBadge level={reply.author.level} isAdmin={reply.author.isAdmin} isBot={reply.author.isBot} />}
-                <span className={cn('font-semibold truncate min-w-0', reply.author ? 'text-foreground' : 'italic')}>{authorName}</span>
+                <span className={cn('font-semibold truncate min-w-0', reply.author ? 'text-foreground' : 'italic', reply.author?.isBot && botNameClassName)}>{authorName}</span>
                 {relativeTime && (
                     <time dateTime={reply.createdAt} title={createdAt.toLocaleString()} className="shrink-0">
                         · {relativeTime}
@@ -239,7 +240,7 @@ function ReplyItem({ reply, dateLocale, canMention, isDeleting, onMention, onRep
                 )}
             </div>
             <div className="mt-1 flex items-start gap-2.5">
-                <UserAvatar name={reply.author?.displayName} imageUrl={reply.author?.profileImageUrl} className="w-10 h-10 text-base" />
+                <UserAvatar name={reply.author?.displayName} imageUrl={reply.author?.profileImageUrl} isBot={reply.author?.isBot} className="w-10 h-10 text-base" />
                 <p className="flex-1 self-center text-foreground whitespace-pre-wrap min-w-0 break-words">{reply.content}</p>
             </div>
             <div className="mt-1 flex items-center gap-3 text-xs">
