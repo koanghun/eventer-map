@@ -103,7 +103,7 @@ func (a *Agent) stay(ctx context.Context, now time.Time, ev api.EventSummary) er
 	return a.postThread(ctx, now, ev)
 }
 
-// postThread writes the bot's one "want to go" thread on ev.
+// postThread writes the bot's one "want to go" thread on ev, cheering for it first if she likes it.
 func (a *Agent) postThread(ctx context.Context, now time.Time, ev api.EventSummary) error {
 	// "Want to go" reads wrong once the show has started, e.g. when the bot was off on arrival.
 	if started(ev, now) {
@@ -128,7 +128,7 @@ func (a *Agent) postThread(ctx context.Context, now time.Time, ev api.EventSumma
 	if err != nil {
 		return err
 	}
-	text, err := a.draft(ctx, now, ev, threads, tst)
+	text, err := a.draft(ctx, now, ev, threads, tst, a.cheer(ctx, ev, tst))
 	if errors.Is(err, errNoValidDraft) {
 		a.cfg.Logf("thread on %q skipped: %v", deref(ev.Title), err)
 		return nil

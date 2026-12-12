@@ -141,13 +141,13 @@ func (a *Agent) Tick(ctx context.Context) error {
 	return a.travel(ctx, now, loc)
 }
 
-func (a *Agent) draft(ctx context.Context, now time.Time, ev api.EventSummary, threads []api.EventThread, tst taste) (string, error) {
+func (a *Agent) draft(ctx context.Context, now time.Time, ev api.EventSummary, threads []api.EventThread, tst taste, cheered bool) (string, error) {
 	mem, err := a.memory(ctx, deref(ev.TopArtistName))
 	if err != nil {
 		return "", err
 	}
 	mem.Taste = tst.persona()
-	return a.generate(ctx, persona.ThreadPostMessages(now.In(a.cfg.Location), ev, threads, mem), persona.MaxPostRunes)
+	return a.generate(ctx, persona.ThreadPostMessages(now.In(a.cfg.Location), ev, threads, mem, cheered), persona.MaxPostRunes)
 }
 
 // errNoValidDraft means the LLM answered but every draft failed validation (as opposed to the LLM being unreachable).

@@ -2,7 +2,7 @@
 
 [⬅️ 홈으로 돌아가기](./Home.md) | [관련 문서: DB 마이그레이션 가이드](./DATABASE_MIGRATION_GUIDE.md) | [관련 문서: sqlc 가이드](./SQLC_GUIDE.md)
 
-이 문서는 `backend/db/migration/`(`000001` ~ `000045`)과 `backend/db/query/*.sql`을 기반으로 Eventer Map의 **PostgreSQL 전체 테이블 스키마(25개 테이블)**를 정의하고, 정리된 요소 및 인덱스 최적화 내역을 정리한 기술 위키입니다.
+이 문서는 `backend/db/migration/`(`000001` ~ `000046`)과 `backend/db/query/*.sql`을 기반으로 Eventer Map의 **PostgreSQL 전체 테이블 스키마(25개 테이블)**를 정의하고, 정리된 요소 및 인덱스 최적화 내역을 정리한 기술 위키입니다.
 
 ---
 
@@ -161,7 +161,7 @@ erDiagram
 | `is_banned` | `BOOLEAN` | `NOT NULL` | `false` | 계정 정지(Ban) 여부 |
 | `is_email_verified` | `BOOLEAN` | `NOT NULL` (`000003`) | `false` | 이메일 인증 완료 여부 |
 | `last_artist_feed_checked_at` | `TIMESTAMPTZ` | `NOT NULL` (`000006`, `000020`) | `NOW()` | 팔로우 아티스트 피드 마지막 확인 시각 (`000020`에서 기본값을 `'1970-01-01'` ➔ `NOW()`로 변경 및 기존 미체크 행 보정; `CountUnreadFollowingArtistEvents`, `ListFollowingArtistEvents`, `GetLastArtistFeedCheckedAt`, `UpdateLastArtistFeedCheckedAt`에 사용) |
-| `role` | `VARCHAR` | `NOT NULL` (`000008`) | `'USER'` | 권한 (`USER`, `ADMIN`, `BOT`). `BOT`은 AI 마스코트 계정으로 일반 유저처럼 작성하되 투표·참가 표시·평점·추천·UO는 차단 |
+| `role` | `VARCHAR` | `NOT NULL` (`000008`) | `'USER'` | 권한 (`USER`, `ADMIN`, `BOT`). `BOT`은 AI 마스코트 계정으로 일반 유저처럼 작성하되 투표·참가 표시·평점·추천은 차단 |
 | `experience` | `INTEGER` | `NOT NULL`, `CHECK (>= 0)` (`000023`) | `0` | 누적 경험치 (소모 불가, 레벨 산정 기준) |
 | `tokens` | `INTEGER` | `NOT NULL` (`000023`, `000026`에서 `CHECK (>= 0)` 제거) | `0` | 보유 UO(울트라 오렌지, 소모 가능). 이미 소모한 양을 회수하면 음수(빚)가 될 수 있으며 API·화면에도 음수 그대로 표시 |
 | `token_version` | `INTEGER` | `NOT NULL` (`000028`) | `0` | Refresh Token의 `tv` 클레임과 비교하는 세션 버전. 로그아웃·비밀번호 변경 시 `+1`되어 해당 유저의 모든 Refresh Token이 무효화됨 (`tv`가 없는 기존 토큰은 `0`으로 간주) |
@@ -404,6 +404,7 @@ erDiagram
 | `to_latitude` / `to_longitude` | `DOUBLE PRECISION` | `NOT NULL` | 목적지 공연장 좌표 사본 (이벤트가 지워져도 다음 출발지로 사용) |
 | `departed_at` / `arrives_at` | `TIMESTAMPTZ` | `NOT NULL`, `CHECK (arrives_at > departed_at)` | 출발·도착 시각 |
 | `thread_posted_at` | `TIMESTAMPTZ` | `NULL` | 이번에 머무는 동안 스레드를 쓴 시각. 글을 지워도 남고, 다음 출발 때 비워짐 |
+| `ultra_orange_used_at` | `TIMESTAMPTZ` | `NULL` (`000046`) | 이번에 머무는 동안 UO를 쓴 시각. 다음 출발 때 비워짐 |
 
 - `idx_mascot_locations_event`: 이벤트 삭제 시 SET NULL 가속
 
@@ -537,6 +538,6 @@ erDiagram
 ## 9. 🍊 `000026` UO(울트라 오렌지)
 
 1. **재원**: 기존 `users.tokens`를 UI에서 "UO"로 표기합니다(컬럼·API 필드명 `tokens`는 호환을 위해 유지). `CHECK (tokens >= 0)`을 제거해 회수 시 음수 잔액을 허용합니다.
-2. **사용**(`POST /events/{eventId}/ultra-orange`, 1회 1~100개): 한 트랜잭션에서 이벤트 행 잠금(`GetEventForUpdate`) → `APPROVED` 여부 확인(승인 전 이벤트의 상시 노출 방지) → 종료 여부 확인 → 잔액 조건부 차감(`SpendUserTokens`, `tokens >= amount`) → 효과 누적(`AddEventUltraOrange`).
+2. **사용**(`POST /events/{eventId}/ultra-orange`, 1회 1~100개): 한 트랜잭션에서 이벤트 행 잠금(`GetEventForUpdate`) → `APPROVED` 여부 확인(승인 전 이벤트의 상시 노출 방지) → 종료 여부 확인 → 잔액 조건부 차감(`SpendUserTokens`, `tokens >= amount`) → 효과 누적(`AddEventUltraOrange`). 봇 계정은 이벤트를 잠그기 전에 `mascot_locations`를 잠가, 머무는 이벤트인지와 이번에 이미 썼는지를 확인합니다(1회 최대 5개).
 3. **효과 규칙**: 효과 중(`ultra_orange_expires_at > NOW()`)이면 개수를 더하고 만료를 `개수 × 10분`(`service.UltraOrangeMinutesPerUnit`, 쿼리 인자 `duration_minutes`) 연장, 만료됐으면 새 개수와 `NOW() + 개수 × 10분`으로 다시 시작합니다.
 4. **조회**: 지도 목록 쿼리(`ListEvents`, `ListEventsByArtist`, `ListEventsByVenue`, `ListFollowingArtistsEventsForMap`, `ListMyActionEvents`의 북마크)는 효과 중이고 종료 전인 이벤트를 날짜 필터와 무관하게 포함하며, 효과 중인 개수 내림차순을 최우선으로 정렬합니다. 참가한 이벤트 조회(`ListMyActionEvents`, `include_ultra_orange = false`)는 제외합니다.

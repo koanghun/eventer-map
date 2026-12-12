@@ -87,6 +87,7 @@ DB의 스키마 변경 사항은 `backend/db/migration/` 폴더 안의 `.sql` �
 | `000043` | `000043_add_user_profile_image` | 유저 프로필 사진(#75)용 `users.profile_image_url TEXT NULL` 추가. 새 코드의 스레드·답글·알림·신고·유저 쿼리가 이 컬럼을 읽으므로 **백엔드 배포 전 migrate 필요**(구 코드는 sqlc가 컬럼을 명시하므로 영향 없음). 롤백(down)은 컬럼 삭제(등록된 사진 URL 소실, S3 객체는 남음) |
 | `000044` | `000044_add_mascot_locations` | 마스코트 봇의 지도 위 이동(#93) `mascot_locations`(출발지·목적지 좌표, 출발·도착 시각, 스레드 작성 시각, 이벤트 `ON DELETE SET NULL`) 추가. 새 코드의 봇 스레드 작성과 `/mascot/*`가 이 테이블을 읽으므로 **백엔드 배포 전 migrate 필요**(구 코드는 영향 없음). 롤백(down)은 테이블 삭제(마스코트 위치 소실, 다음 출발은 도쿄역부터). 새 코드가 배포된 채로 롤백하면 봇 스레드 작성과 `/mascot/*`가 500이므로 백엔드를 먼저 되돌림 |
 | `000045` | `000045_add_mascot_heartbeats` | 헤더의 마스코트 상태(#94)용 `mascot_heartbeats`(봇 계정, 마지막 신호 시각) 추가. 새 코드의 `GET /mascot/location`과 `PUT /mascot/heartbeat`가 이 테이블을 읽고 쓰므로 **백엔드 배포 전 migrate 필요**(구 코드는 영향 없음). 롤백(down)은 테이블 삭제(봇이 다시 신호를 보내면 복구됨). 테이블이 없는 채로 새 코드가 돌면 헤더 상태만 나오지 않고 `PUT /mascot/heartbeat`가 500이 되며, 지도와 봇 이동은 그대로 동작 |
+| `000046` | `000046_add_mascot_ultra_orange` | 봇의 UO 사용(#95)용 `mascot_locations.ultra_orange_used_at TIMESTAMPTZ NULL` 추가. 새 코드의 봇 스레드 작성·출발·UO 사용이 이 컬럼을 읽으므로 **백엔드 배포 전 migrate 필요**(구 코드는 sqlc가 컬럼을 명시하므로 영향 없음). 롤백(down)은 컬럼 삭제(이번에 머무는 동안 UO를 썼는지만 소실). 새 코드가 배포된 채로 롤백하면 봇의 스레드 작성·출발·UO 사용이 500이므로 백엔드를 먼저 되돌림 |
 
 ### 새 마이그레이션 파일 생성 명령어
 ```bash

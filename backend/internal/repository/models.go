@@ -127,15 +127,16 @@ type MascotHeartbeat struct {
 }
 
 type MascotLocation struct {
-	UserID         uuid.UUID
-	EventID        uuid.NullUUID
-	FromLatitude   float64
-	FromLongitude  float64
-	ToLatitude     float64
-	ToLongitude    float64
-	DepartedAt     time.Time
-	ArrivesAt      time.Time
-	ThreadPostedAt sql.NullTime
+	UserID            uuid.UUID
+	EventID           uuid.NullUUID
+	FromLatitude      float64
+	FromLongitude     float64
+	ToLatitude        float64
+	ToLongitude       float64
+	DepartedAt        time.Time
+	ArrivesAt         time.Time
+	ThreadPostedAt    sql.NullTime
+	UltraOrangeUsedAt sql.NullTime
 }
 
 type ModificationRequest struct {

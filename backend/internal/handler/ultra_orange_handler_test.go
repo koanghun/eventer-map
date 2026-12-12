@@ -43,6 +43,17 @@ func TestPostEventsEventIdUltraOrange(t *testing.T) {
 						isBanned, now, now, true, now, role, nil, nil, int64(0), int64(2), int64(0), int64(0), nil, nil,
 					}},
 				}, nil
+			case strings.Contains(query, "FROM mascot_locations"):
+				return &handlerStubRows{
+					cols: []string{
+						"user_id", "event_id", "from_latitude", "from_longitude", "to_latitude", "to_longitude",
+						"departed_at", "arrives_at", "thread_posted_at", "ultra_orange_used_at",
+					},
+					data: [][]driver.Value{{
+						botID.String(), liveEventID.String(), 35.0, 139.0, 35.0, 139.0,
+						now.Add(-3 * time.Hour), now.Add(-time.Hour), nil, now,
+					}},
+				}, nil
 			case strings.Contains(query, "FOR UPDATE"):
 				var end time.Time
 				status := "APPROVED"
@@ -116,7 +127,9 @@ func TestPostEventsEventIdUltraOrange(t *testing.T) {
 		{"amount above range", activeToken, liveEventID, `{"amount":101}`, http.StatusBadRequest, ""},
 		{"malformed body", activeToken, liveEventID, `{`, http.StatusBadRequest, ""},
 		{"banned user", bannedToken, liveEventID, `{"amount":1}`, http.StatusForbidden, "USER_BANNED"},
-		{"bot account", botToken, liveEventID, `{"amount":1}`, http.StatusForbidden, "BOT_NOT_ALLOWED"},
+		{"bot over its cap", botToken, liveEventID, `{"amount":6}`, http.StatusBadRequest, ""},
+		{"bot away from the event", botToken, pendingEventID, `{"amount":1}`, http.StatusConflict, "MASCOT_NOT_AT_EVENT"},
+		{"bot twice in one stay", botToken, liveEventID, `{"amount":1}`, http.StatusTooManyRequests, "BOT_RATE_LIMITED"},
 		{"missing event", activeToken, uuid.New(), `{"amount":1}`, http.StatusNotFound, ""},
 		{"ended event", activeToken, endedEventID, `{"amount":1}`, http.StatusConflict, "EVENT_ALREADY_ENDED"},
 		{"pending event", activeToken, pendingEventID, `{"amount":1}`, http.StatusConflict, "EVENT_NOT_APPROVED"},

@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"fmt"
 	"math"
 	"strings"
 	"time"
@@ -30,6 +31,8 @@ var (
 const (
 	// MaxUltraOrangePerUse 는 한 번에 꺾을 수 있는 UO 최대 개수입니다.
 	MaxUltraOrangePerUse int32 = 100
+	// MaxBotUltraOrangePerUse 는 봇이 한 번 머무는 동안 꺾을 수 있는 최대 개수입니다. 스레드 하나로 얻는 양과 같습니다.
+	MaxBotUltraOrangePerUse int32 = 5
 	// UltraOrangeMinutesPerUnit 은 UO 1개당 효과가 연장되는 시간(분)입니다.
 	UltraOrangeMinutesPerUnit int32 = 10
 )
@@ -389,20 +392,31 @@ type UltraOrangeResult struct {
 }
 
 // UseUltraOrange 는 유저의 울트라 오렌지(tokens)를 소모해 이벤트 효과를 누적·연장합니다.
+// 봇은 도착한 이벤트에서만, 한 번 머무는 동안 한 번만 쓸 수 있습니다.
 func (s *EventService) UseUltraOrange(ctx context.Context, userID, eventID uuid.UUID, amount int32) (_ *UltraOrangeResult, retErr error) {
 	defer translateNotFound(&retErr)
 	if amount < 1 || amount > MaxUltraOrangePerUse {
 		return nil, ErrInvalidUltraOrangeAmount
 	}
-	actor, err := getActiveHumanUser(ctx, s.repo, userID)
+	actor, err := getActiveUser(ctx, s.repo, userID)
 	if err != nil {
 		return nil, err
+	}
+	isBot := actor.Role == RoleBot
+	if isBot && amount > MaxBotUltraOrangePerUse {
+		return nil, fmt.Errorf("%w (bot accounts: at most %d)", ErrInvalidUltraOrangeAmount, MaxBotUltraOrangePerUse)
 	}
 	// 관리자는 UO 무제한: 잔액을 차감하지 않는다
 	unlimited := actor.Role == "ADMIN"
 
 	var result UltraOrangeResult
 	if err := s.repo.InTx(ctx, func(q repository.Querier) error {
+		// 봇의 스레드 작성·출발, 이벤트 삭제와 같은 순서(위치 → 이벤트)로 잠가 교착을 피한다
+		if isBot {
+			if err := claimMascotUltraOrange(ctx, q, userID, eventID); err != nil {
+				return err
+			}
+		}
 		event, err := q.GetEventForUpdate(ctx, eventID)
 		if err != nil {
 			return err
@@ -851,6 +865,9 @@ func (s *EventService) DeleteEvent(ctx context.Context, eventID, userID uuid.UUI
 	}
 
 	return s.repo.InTx(ctx, func(q repository.Querier) error {
+		if err := q.LockMascotLocationsByEvent(ctx, eventID); err != nil {
+			return err
+		}
 		oldArtists, _ := q.GetArtistsForEvent(ctx, eventID)
 
 		deleted, err := q.DeleteEvent(ctx, eventID)

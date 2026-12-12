@@ -70,8 +70,8 @@ func TestBotRestrictionsMapToErrorCodes(t *testing.T) {
 				}, nil
 			case strings.Contains(query, "FROM mascot_locations"):
 				return &handlerStubRows{
-					cols: []string{"user_id", "event_id", "from_latitude", "from_longitude", "to_latitude", "to_longitude", "departed_at", "arrives_at", "thread_posted_at"},
-					data: [][]driver.Value{{botID.String(), arrivedAt.String(), 35.6, 139.7, 35.7, 139.8, now.Add(-2 * time.Hour), now.Add(-time.Minute), now}},
+					cols: []string{"user_id", "event_id", "from_latitude", "from_longitude", "to_latitude", "to_longitude", "departed_at", "arrives_at", "thread_posted_at", "ultra_orange_used_at"},
+					data: [][]driver.Value{{botID.String(), arrivedAt.String(), 35.6, 139.7, 35.7, 139.8, now.Add(-2 * time.Hour), now.Add(-time.Minute), now, nil}},
 				}, nil
 			case strings.Contains(query, "COUNT(*)::int FROM event_thread_replies"):
 				return &handlerStubRows{cols: []string{"count"}, data: [][]driver.Value{{int64(service.BotReplyDailyLimit)}}}, nil

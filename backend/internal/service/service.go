@@ -76,7 +76,7 @@ type userLookup interface {
 	GetUserByID(ctx context.Context, id uuid.UUID) (repository.User, error)
 }
 
-// RoleBot marks the AI mascot account: it may post but never vote, rate, or boost.
+// RoleBot marks the AI mascot account: it may post but never vote or rate.
 const RoleBot = "BOT"
 
 var (
@@ -84,7 +84,7 @@ var (
 	ErrBotRateLimited = errors.New("bot posting limit reached")
 )
 
-// rejectBot blocks governance and ranking signals (votes, ratings, recommendations, boosts) from bots.
+// rejectBot blocks governance and ranking signals (votes, ratings, recommendations) from bots.
 func rejectBot(user repository.User) error {
 	if user.Role == RoleBot {
 		return ErrBotNotAllowed
