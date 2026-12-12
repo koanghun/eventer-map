@@ -35,22 +35,18 @@ import { useSessionStorageSync } from '../../hooks/useSessionStorageSync';
 import { useClickOutside } from '../../hooks/useClickOutside';
 import type { Artist, ArtistSummary, Event, EventCategory, EventInput, EventSummary, EventType, Venue, VenueSummary } from '../../api/generated/model';
 import { EVENT_CATEGORIES, toEventCategory } from '../../lib/eventCategory';
+import { parseEventDateTime, toEventDateStr, toEventTimeStr } from '../../lib/eventTime';
 import { TimeSelect } from './TimeSelect';
 
 const EVENT_FORM_DRAFT_KEY = 'eventer_map_event_form_draft';
 
-function toLocalDateStr(iso?: string, dateStr?: string): string {
+function toDateInputStr(iso?: string, dateStr?: string): string {
     if (dateStr && /^\d{4}-\d{2}-\d{2}$/.test(dateStr)) return dateStr;
-    if (!iso) return '';
-    const d = new Date(iso);
-    if (Number.isNaN(d.getTime())) return '';
-    return format(d, 'yyyy-MM-dd');
+    return iso ? toEventDateStr(iso) : '';
 }
 
-function toLocalTimeStr(iso?: string): string {
-    if (!isValidEventTime(iso)) return '';
-    const d = new Date(iso);
-    return format(d, 'HH:mm');
+function toTimeInputStr(iso?: string): string {
+    return isValidEventTime(iso) ? toEventTimeStr(iso) : '';
 }
 
 interface EventFormDraft {
@@ -128,12 +124,12 @@ function buildInitialFormState(
 
     const resolvedVenue = eventDetail?.venue ?? summaryVenue;
     const detailDate = eventDetail
-        ? toLocalDateStr(
+        ? toDateInputStr(
             eventDetail.startTime || eventDetail.openingTime || eventDetail.endTime,
             eventDetail.date
         )
         : '';
-    const summaryDate = toLocalDateStr(
+    const summaryDate = toDateInputStr(
         editingEvent?.startTime || editingEvent?.openingTime || editingEvent?.endTime,
         editingEvent?.date
     );
@@ -158,9 +154,9 @@ function buildInitialFormState(
         category: toEventCategory(eventDetail?.category ?? editingEvent?.category),
         date: detailDate || summaryDate || initialDate || '',
         endDate: eventDetail?.endDate ?? editingEvent?.endDate ?? '',
-        doorsOpen: toLocalTimeStr(timeSource?.openingTime),
-        startTime: toLocalTimeStr(timeSource?.startTime),
-        endTime: toLocalTimeStr(timeSource?.endTime),
+        doorsOpen: toTimeInputStr(timeSource?.openingTime),
+        startTime: toTimeInputStr(timeSource?.startTime),
+        endTime: toTimeInputStr(timeSource?.endTime),
         venueId: resolvedVenue?.id ?? '',
         venueQuery: resolvedVenue?.officialName ?? '',
         selectedVenue: resolvedVenue,
@@ -217,7 +213,7 @@ function buildEventModificationProposedData(params: {
         proposedData.category = category;
     }
 
-    const origDate = toLocalDateStr(
+    const origDate = toDateInputStr(
         orig?.startTime || orig?.openingTime || orig?.endTime,
         orig?.date
     );
@@ -230,18 +226,18 @@ function buildEventModificationProposedData(params: {
             proposedData.endDate = endDate;
         }
     } else {
-        const origDoorsOpen = toLocalTimeStr(orig?.openingTime);
+        const origDoorsOpen = toTimeInputStr(orig?.openingTime);
         if (doorsOpen !== origDoorsOpen) {
             proposedData.openingTime = doorsOpen;
         }
     }
 
-    const origStartTime = toLocalTimeStr(orig?.startTime);
+    const origStartTime = toTimeInputStr(orig?.startTime);
     if (startTime !== origStartTime) {
         proposedData.startTime = startTime;
     }
 
-    const origEndTime = toLocalTimeStr(orig?.endTime);
+    const origEndTime = toTimeInputStr(orig?.endTime);
     if (endTime !== origEndTime) {
         proposedData.endTime = endTime;
     }
@@ -716,10 +712,9 @@ function EventFormPaneContent({
             return;
         }
 
-        const toDateTime = (time: string) => new Date(`${date}T${time}:00`).toISOString();
-        const openingDateObj = !isPeriod && doorsOpen ? new Date(`${date}T${doorsOpen}:00`) : null;
-        const startDateObj = startTime ? new Date(`${date}T${startTime}:00`) : null;
-        const endDateObj = endTime ? new Date(`${isPeriod ? endDate : date}T${endTime}:00`) : null;
+        const openingDateObj = !isPeriod && doorsOpen ? parseEventDateTime(date, doorsOpen) : null;
+        const startDateObj = startTime ? parseEventDateTime(date, startTime) : null;
+        const endDateObj = endTime ? parseEventDateTime(isPeriod ? endDate : date, endTime) : null;
         if (isPeriod) {
             if (startDateObj && endDateObj && endDateObj <= startDateObj) {
                 toast.error(t('event.periodInvalidHours', 'Closing time must be after opening time.'));
@@ -727,9 +722,9 @@ function EventFormPaneContent({
             }
         } else if (endDateObj) {
             if (startDateObj && endDateObj < startDateObj) {
-                endDateObj.setDate(endDateObj.getDate() + 1);
+                endDateObj.setUTCDate(endDateObj.getUTCDate() + 1);
             } else if (!startDateObj && openingDateObj && endDateObj < openingDateObj) {
-                endDateObj.setDate(endDateObj.getDate() + 1);
+                endDateObj.setUTCDate(endDateObj.getUTCDate() + 1);
             }
         }
         const artistIds = selectedArtists.map((a) => a.id).filter((id): id is string => Boolean(id));
@@ -742,7 +737,7 @@ function EventFormPaneContent({
             date,
             endDate: isPeriod ? endDate : undefined,
             artistIds: artistIds.length > 0 ? artistIds : undefined,
-            openingTime: openingDateObj ? toDateTime(doorsOpen) : undefined,
+            openingTime: openingDateObj ? openingDateObj.toISOString() : undefined,
             startTime: startDateObj ? startDateObj.toISOString() : undefined,
             endTime: endDateObj ? endDateObj.toISOString() : undefined,
             relatedLinks: links.filter((l) => l.trim() !== ''),

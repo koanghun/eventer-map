@@ -142,6 +142,7 @@ describe('ArtistNotificationBell', () => {
         expect(
             viewAllBtn.compareDocumentPosition(firstEventBtn) & Node.DOCUMENT_POSITION_FOLLOWING
         ).toBeTruthy();
+        expect(firstEventBtn).toHaveTextContent('11/20 (금) 18:00'); // 09:00Z in Japan time
         expect(screen.getByText('Perfume, Ado')).toBeInTheDocument();
         expect(screen.getByText('Tokyo Dome')).toBeInTheDocument();
     });
