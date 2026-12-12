@@ -11,7 +11,9 @@ import (
 	"unicode"
 
 	"eventer-map-bot/internal/api"
+	"eventer-map-bot/internal/check"
 	"eventer-map-bot/internal/eventer"
+	"eventer-map-bot/internal/lang"
 	"eventer-map-bot/internal/llm"
 	"eventer-map-bot/internal/persona"
 	"eventer-map-bot/internal/store"
@@ -227,15 +229,33 @@ func (a *Agent) skipReason(n api.UserNotification, now time.Time) string {
 	return triage(n.Content)
 }
 
+// languageOf is the language to answer content in. The bot's own name is dropped first: it is Japanese,
+// and may be written without a space after it.
+func (a *Agent) languageOf(content string) lang.Lang {
+	if a.me != "" {
+		content = strings.ReplaceAll(content, a.me, " ")
+	}
+	return lang.Detect(content)
+}
+
+// generateReply drafts a reply in l, which may quote names from what it answers.
+func (a *Agent) generateReply(ctx context.Context, msgs []llm.Message, l lang.Lang, eventTitle string, target persona.Turn) (string, error) {
+	names := strings.Join([]string{eventTitle, target.Speaker, target.Content, a.where.EventTitle, a.me}, "\n")
+	return a.generateValid(ctx, msgs, func(text string) error {
+		return check.Reply(text, persona.ReplyRunes(l), l, names)
+	})
+}
+
 // reply drafts and (unless dry run) posts one reply. done is false when the server refused it.
 func (a *Agent) reply(ctx context.Context, now time.Time, n api.UserNotification) (done bool, err error) {
 	id := n.Id.String()
 	dryRun := !a.cfg.Post
-	msgs, err := a.replyPrompt(ctx, now, n)
+	l := a.languageOf(n.Content)
+	msgs, err := a.replyPrompt(ctx, now, n, l)
 	if err != nil {
 		return false, err
 	}
-	text, err := a.generate(ctx, msgs, persona.MaxReplyRunes)
+	text, err := a.generateReply(ctx, msgs, l, n.EventTitle, persona.Turn{Speaker: n.Actor.DisplayName, Content: n.Content})
 	if errors.Is(err, errNoValidDraft) {
 		a.cfg.Logf("reply skipped (no valid draft): notification %s", id)
 		return true, a.store.PutHandled(ctx, id, "skip: no valid draft", dryRun, now)
@@ -285,7 +305,7 @@ func (a *Agent) reply(ctx context.Context, now time.Time, n api.UserNotification
 }
 
 // replyPrompt gathers the thread's opening post and the replies before the one being answered.
-func (a *Agent) replyPrompt(ctx context.Context, now time.Time, n api.UserNotification) ([]llm.Message, error) {
+func (a *Agent) replyPrompt(ctx context.Context, now time.Time, n api.UserNotification, l lang.Lang) ([]llm.Message, error) {
 	target := persona.Turn{Speaker: n.Actor.DisplayName, Content: n.Content}
 	today := now.In(a.cfg.Location)
 	var rel persona.Relation
@@ -298,7 +318,7 @@ func (a *Agent) replyPrompt(ctx context.Context, now time.Time, n api.UserNotifi
 		return nil, err
 	}
 	if n.ReplyId == nil {
-		return persona.ReplyMessages(today, n.EventTitle, nil, nil, target, rel, a.where), nil // mentioned in a thread's opening post
+		return persona.ReplyMessages(today, l, n.EventTitle, nil, nil, target, rel, a.where), nil // mentioned in a thread's opening post
 	}
 
 	opening := persona.Turn{Content: unreadable}
@@ -333,7 +353,7 @@ func (a *Agent) replyPrompt(ctx context.Context, now time.Time, n api.UserNotifi
 		}
 		history = append(history, t)
 	}
-	return persona.ReplyMessages(today, n.EventTitle, &opening, history, target, rel, a.where), nil
+	return persona.ReplyMessages(today, l, n.EventTitle, &opening, history, target, rel, a.where), nil
 }
 
 const (

@@ -600,3 +600,28 @@ func TestUpkeepForgetsUsersQuietForAYear(t *testing.T) {
 		}
 	}
 }
+
+func TestRepliesInTheLanguageOfThePost(t *testing.T) {
+	const korean = "나도 완전 기대돼~! 그날 마음껏 즐기고 와✨"
+	cases := []struct {
+		name, post, llm string
+		want            int
+	}{
+		{"korean post, korean reply", "@イベマちゃん안녕! 이번 공연 보러 가", korean, 1},
+		{"korean post, japanese reply", "이번 공연 보러 가!", "冬の定期公演とかガチでアガるじゃん！ウチも気になる〜✨", 0},
+		{"japanese post, korean reply", "今回も最前とれた！", korean, 0},
+	}
+	for _, c := range cases {
+		now := time.Now()
+		f := &fakeWorld{mine: true, llmText: c.llm, notifications: []map[string]any{
+			notificationJSON(nid(1), "MENTION", "alice", c.post, now.Add(-time.Minute)),
+		}}
+		a, _ := newAgent(t, f, true, &now)
+		if err := a.Tick(context.Background()); err != nil {
+			t.Fatal(err)
+		}
+		if len(f.replyPosts) != c.want {
+			t.Errorf("%s: replies = %q, want %d", c.name, f.replyPosts, c.want)
+		}
+	}
+}
