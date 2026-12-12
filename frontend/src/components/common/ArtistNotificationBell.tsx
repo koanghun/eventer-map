@@ -16,7 +16,8 @@ import {
 import { useAuth } from '../../context/AuthContext';
 import { useEventStore } from '../../store/useEventStore';
 import { toast } from '../../store/useToastStore';
-import { getDateFnsLocale } from '../../lib/utils';
+import { toEventDateStr, toEventTimeStr } from '../../lib/eventTime';
+import { getDateFnsLocale, isValidEventTime } from '../../lib/utils';
 import { Button } from '../ui/button';
 import { Badge } from '../ui/badge';
 import { Popover, PopoverContent, PopoverTrigger } from '../ui/popover';
@@ -72,11 +73,9 @@ function formatEventStartTime(
             return `${format(start, 'MM/dd (eee)', { locale })} ~ ${format(end, 'MM/dd (eee)', { locale })}`;
         }
     }
-    if (item.startTime) {
-        const parsed = parseISO(item.startTime);
-        if (isValid(parsed) && parsed.getSeconds() !== 59) {
-            return format(parsed, 'MM/dd (eee) HH:mm', { locale });
-        }
+    if (isValidEventTime(item.startTime)) {
+        const day = format(parseISO(toEventDateStr(item.startTime)), 'MM/dd (eee)', { locale });
+        return `${day} ${toEventTimeStr(item.startTime)}`;
     }
     if (item.date) {
         const parsedDate = parseISO(item.date);

@@ -43,7 +43,7 @@
     "start": "craco start",
     "dev": "craco start",
     "build": "craco build",
-    "test": "craco test",
+    "test": "TZ=America/Los_Angeles craco test",
     "lint": "eslint \"src/**/*.{ts,tsx}\" --ignore-pattern \"src/api/generated/**\"",
     "eject": "react-scripts eject",
     "generate:api": "orval"

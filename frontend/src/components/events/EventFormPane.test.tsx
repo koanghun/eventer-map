@@ -22,6 +22,7 @@ jest.mock('../../context/AuthContext', () => ({
 }));
 
 const mockCreateEvent = jest.fn();
+const mockUpdateEvent = jest.fn();
 const mockCreateModRequest = jest.fn();
 
 let mockEventDetailResponse: { data: Event | undefined; isFetching: boolean } = {
@@ -33,7 +34,7 @@ jest.mock('../../api/generated/events/events', () => ({
     ...jest.requireActual('../../api/generated/events/events'),
     useGetEventsEventId: () => mockEventDetailResponse,
     usePostEvents: () => ({ mutateAsync: mockCreateEvent, isPending: false }),
-    usePutEventsEventId: () => ({ mutateAsync: jest.fn(), isPending: false }),
+    usePutEventsEventId: () => ({ mutateAsync: mockUpdateEvent, isPending: false }),
 }));
 
 jest.mock('../../api/generated/modification-requests/modification-requests', () => ({
@@ -224,8 +225,39 @@ describe('EventFormPane', () => {
         const payload = mockCreateEvent.mock.calls[0][0].data;
         expect(payload).toMatchObject({ eventType: 'PERIOD', date: '2026-12-01', endDate: '2026-12-25' });
         expect(payload.openingTime).toBeUndefined();
-        expect(payload.startTime).toBe(new Date('2026-12-01T11:00:00').toISOString());
-        expect(payload.endTime).toBe(new Date('2026-12-25T20:00:00').toISOString());
+        expect(payload.startTime).toBe('2026-12-01T02:00:00.000Z');
+        expect(payload.endTime).toBe('2026-12-25T11:00:00.000Z');
+    });
+
+    it('saves an unchanged event with the same instants in any browser time zone', async () => {
+        mockUpdateEvent.mockResolvedValue({});
+        const event = {
+            id: 'event-1',
+            title: 'Morning Live',
+            status: 'PENDING',
+            eventType: 'SINGLE',
+            category: 'LIVE',
+            date: '2026-12-02',
+            openingTime: '2026-12-01T22:30:00.000Z', // 07:30 on Dec 2 in Japan
+            startTime: '2026-12-01T23:00:00.000Z',
+            endTime: '2026-12-02T15:30:00.000Z', // 00:30 on Dec 3 in Japan
+            venue: { id: 'v-1', officialName: 'Shibuya' },
+            artists: [],
+            relatedLinks: [],
+        } as unknown as Event;
+        mockEventDetailResponse = { data: event, isFetching: false };
+
+        renderPane({ editingEvent: event as React.ComponentProps<typeof EventFormPane>['editingEvent'] });
+        expect(screen.getByLabelText('개장 시간')).toHaveValue('07:30');
+        fireEvent.click(screen.getByRole('button', { name: i18n.t('event.updateButton', i18n.t('buttons.update', 'Update')) }));
+
+        await waitFor(() => expect(mockUpdateEvent).toHaveBeenCalledTimes(1));
+        expect(mockUpdateEvent.mock.calls[0][0].data).toMatchObject({
+            date: event.date,
+            openingTime: event.openingTime,
+            startTime: event.startTime,
+            endTime: event.endTime,
+        });
     });
 
     it('submits the selected category and restores it from the draft', async () => {

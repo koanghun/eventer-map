@@ -2,6 +2,7 @@ import { clsx, type ClassValue } from "clsx"
 import { twMerge } from "tailwind-merge"
 import type { Locale } from "date-fns"
 import { enUS, ja, ko, zhCN } from "date-fns/locale"
+import { EVENT_TIME_ZONE, parseEventDateTime } from "./eventTime"
 
 export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs))
@@ -85,7 +86,7 @@ type EventTimeFields = {
 function getEventDateObj(event?: EventTimeFields | null): Date | null {
   if (!event) return null;
   if (event.date && /^\d{4}-\d{2}-\d{2}$/.test(event.date)) {
-    const parsed = new Date(`${event.date}T00:00:00`);
+    const parsed = parseEventDateTime(event.date);
     if (!Number.isNaN(parsed.getTime())) {
       return parsed;
     }
@@ -106,8 +107,8 @@ export function formatLocalizedDate(
   return dateObj.toLocaleDateString(
     getLocaleTag(lang),
     includeYear
-      ? { year: 'numeric', month: 'short', day: 'numeric' }
-      : { month: 'short', day: 'numeric' }
+      ? { timeZone: EVENT_TIME_ZONE, year: 'numeric', month: 'short', day: 'numeric' }
+      : { timeZone: EVENT_TIME_ZONE, month: 'short', day: 'numeric' }
   );
 }
 
@@ -118,6 +119,7 @@ function formatLocalizedDateTime(
 ): string | null {
   if (!isValidEventTime(iso)) return null;
   return new Date(iso).toLocaleString(getLocaleTag(lang), {
+    timeZone: EVENT_TIME_ZONE,
     ...(includeYear ? { year: 'numeric' } : {}),
     month: 'short',
     day: 'numeric',
@@ -129,6 +131,7 @@ function formatLocalizedDateTime(
 export function formatLocalizedTime(iso?: string | null, lang?: string): string | null {
   if (!isValidEventTime(iso)) return null;
   return new Date(iso).toLocaleTimeString(getLocaleTag(lang), {
+    timeZone: EVENT_TIME_ZONE,
     hour: '2-digit',
     minute: '2-digit',
   });
@@ -149,11 +152,11 @@ export function formatEventTimeRange(
 
 function formatDateOnly(dateStr: string | undefined, lang?: string, includeYear = true): string | null {
   if (!dateStr || !/^\d{4}-\d{2}-\d{2}$/.test(dateStr)) return null;
-  const d = new Date(`${dateStr}T00:00:00`);
+  const d = parseEventDateTime(dateStr);
   if (Number.isNaN(d.getTime())) return null;
   return d.toLocaleDateString(
     getLocaleTag(lang),
-    includeYear ? { year: 'numeric', month: 'short', day: 'numeric' } : { month: 'short', day: 'numeric' }
+    includeYear ? { timeZone: EVENT_TIME_ZONE, year: 'numeric', month: 'short', day: 'numeric' } : { timeZone: EVENT_TIME_ZONE, month: 'short', day: 'numeric' }
   );
 }
 

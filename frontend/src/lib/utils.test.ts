@@ -108,6 +108,15 @@ describe('utils', () => {
         });
     });
 
+    it('formats event dates and times in Japan time whatever the browser time zone', () => {
+        // 08:30 on Dec 2 in Japan
+        const event = { date: '2026-12-02', startTime: '2026-12-01T23:30:00Z', endTime: '2026-12-02T01:00:00Z' };
+        const { formattedDate, formattedStart, formattedEnd } = formatEventTimeRange(event, 'ja', true);
+        expect(formattedDate).toBe('2026年12月2日');
+        expect(formattedStart).toBe('2026年12月2日 08:30');
+        expect(formattedEnd).toBe('10:00');
+    });
+
     describe('formatEventPeriod', () => {
         it('returns null for single events', () => {
             expect(formatEventPeriod({ eventType: 'SINGLE', date: '2026-12-01' }, 'en')).toBeNull();
@@ -120,8 +129,8 @@ describe('utils', () => {
                     eventType: 'PERIOD',
                     date: '2026-12-01',
                     endDate: '2026-12-25',
-                    startTime: new Date('2026-12-01T11:00:00').toISOString(),
-                    endTime: new Date('2026-12-25T20:00:00').toISOString(),
+                    startTime: '2026-12-01T11:00:00+09:00',
+                    endTime: '2026-12-25T20:00:00+09:00',
                 },
                 'en',
                 false
