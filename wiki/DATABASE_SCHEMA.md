@@ -2,7 +2,7 @@
 
 [⬅️ 홈으로 돌아가기](./Home.md) | [관련 문서: DB 마이그레이션 가이드](./DATABASE_MIGRATION_GUIDE.md) | [관련 문서: sqlc 가이드](./SQLC_GUIDE.md)
 
-이 문서는 `backend/db/migration/`(`000001` ~ `000044`)과 `backend/db/query/*.sql`을 기반으로 Eventer Map의 **PostgreSQL 전체 테이블 스키마(24개 테이블)**를 정의하고, 정리된 요소 및 인덱스 최적화 내역을 정리한 기술 위키입니다.
+이 문서는 `backend/db/migration/`(`000001` ~ `000045`)과 `backend/db/query/*.sql`을 기반으로 Eventer Map의 **PostgreSQL 전체 테이블 스키마(25개 테이블)**를 정의하고, 정리된 요소 및 인덱스 최적화 내역을 정리한 기술 위키입니다.
 
 ---
 
@@ -40,6 +40,7 @@ erDiagram
     event_thread_replies ||--o{ user_notifications : "CASCADE"
     users ||--o{ content_reports : "reporter_id / target_author_id / resolved_by (SET NULL)"
     users ||--o| mascot_locations : "user_id (CASCADE)"
+    users ||--o| mascot_heartbeats : "user_id (CASCADE)"
     events ||--o{ mascot_locations : "SET NULL"
     event_threads ||--o{ content_reports : "SET NULL"
     event_thread_replies ||--o{ content_reports : "SET NULL"
@@ -142,7 +143,7 @@ erDiagram
 
 ---
 
-## 2. 🗃️ 도메인별 테이블 상세 명세 (총 23개 테이블)
+## 2. 🗃️ 도메인별 테이블 상세 명세 (총 25개 테이블)
 
 ### 2.1. 회원 및 인증 도메인 (`users`, `verification_tokens`)
 
@@ -405,6 +406,14 @@ erDiagram
 | `thread_posted_at` | `TIMESTAMPTZ` | `NULL` | 이번에 머무는 동안 스레드를 쓴 시각. 글을 지워도 남고, 다음 출발 때 비워짐 |
 
 - `idx_mascot_locations_event`: 이벤트 삭제 시 SET NULL 가속
+
+#### 8-5) `mascot_heartbeats` — 마스코트 봇의 활동 신호 (`000045`)
+봇마다 마지막 신호 한 건만 둡니다. 15분 동안 신호가 없으면 활동 중이 아닌 것으로 봅니다.
+
+| 컬럼 | 타입 | 제약 조건 | 설명 |
+| :--- | :--- | :--- | :--- |
+| `user_id` | `UUID` | `PK`, `FK -> users(id) ON DELETE CASCADE` | 봇 계정 |
+| `seen_at` | `TIMESTAMPTZ` | `NOT NULL` | 마지막 신호 시각 |
 
 #### 9) 데이터 신뢰도 및 수정 요청 테이블 (`000021`, 5개)
 - **`event_credit_votes`** / **`artist_credit_votes`** / **`venue_credit_votes`**: 엔티티별 1인 1표 신용 투표

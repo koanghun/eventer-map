@@ -9,6 +9,7 @@ import UserProfile from './components/common/UserProfile';
 import { ArtistNotificationBell } from './components/common/ArtistNotificationBell';
 import { ThreadNotificationBell } from './components/common/ThreadNotificationBell';
 import DailyVisitCounter from './components/common/DailyVisitCounter';
+import MascotStatus from './components/common/MascotStatus';
 import ContactLinks from './components/common/ContactLinks';
 import AuthPanel from './components/auth/AuthPanel';
 import GuideDialog from './components/common/GuideDialog';
@@ -49,17 +50,19 @@ export default function AppContent() {
             <div className="h-screen supports-[height:100dvh]:h-dvh overflow-hidden flex flex-col bg-background text-foreground transition-colors duration-300">
 
                 <header className="sticky top-0 z-50 w-full bg-background/80 backdrop-blur-md border-b border-border shadow-sm px-3 md:px-8 py-2 md:py-3 flex justify-between items-center gap-2 md:gap-4 transition-all duration-300">
-                    <div className="flex-1 min-w-0 flex items-center gap-2 md:gap-4 justify-start">
+                    <div className="flex-1 min-w-0 flex items-center gap-1 min-[480px]:gap-2 md:gap-4 justify-start">
                         <div className="flex items-center gap-1.5 md:gap-2 min-w-0 md:shrink-0">
-                            <MapIcon className="w-6 h-6 text-primary shrink-0 hidden min-[400px]:block" />
-                            <h1 className="text-base md:text-2xl font-bold text-primary tracking-tight truncate">
+                            <MapIcon className="w-6 h-6 text-primary shrink-0" />
+                            {/* 좁은 화면에서는 몇 글자만 남으므로 아이콘만 보인다 */}
+                            <h1 className="text-base md:text-2xl font-bold text-primary tracking-tight truncate max-[479px]:sr-only">
                                 {t('header.title')}
                             </h1>
-                            <span className="px-2 py-0.5 rounded-full bg-primary/10 text-primary text-[10px] font-bold uppercase tracking-wider mx-2 animate-pulse hidden lg:inline-block">
+                            <span className="px-2 py-0.5 rounded-full bg-primary/10 text-primary text-[10px] font-bold uppercase tracking-wider mx-2 animate-pulse hidden 2xl:inline-block">
                                 Preview
                             </span>
                         </div>
-                        <p className="text-sm text-muted-foreground hidden lg:block">{t('header.subtitle')}</p>
+                        <MascotStatus />
+                        <p className="text-sm text-muted-foreground hidden min-[1900px]:block">{t('header.subtitle')}</p>
                     </div>
 
                     <div className="flex-1 hidden lg:flex justify-center">
@@ -91,7 +94,7 @@ export default function AppContent() {
                         <select
                             value={language}
                             onChange={(e) => changeLanguage(e.target.value as 'ko' | 'ja' | 'en' | 'zh')}
-                            className="h-9 w-[5.5rem] md:w-auto px-1 md:px-3 py-1 bg-background border border-input rounded-md text-sm shadow-sm hover:bg-muted focus:outline-none focus:ring-1 focus:ring-ring transition-colors cursor-pointer"
+                            className="h-9 w-14 md:w-auto max-md:appearance-none max-md:text-center px-0.5 md:px-3 py-1 bg-background border border-input rounded-md text-sm shadow-sm hover:bg-muted focus:outline-none focus:ring-1 focus:ring-ring transition-colors cursor-pointer"
                         >
                             <option value="ja">{t('language.ja')}</option>
                             <option value="ko">{t('language.ko')}</option>

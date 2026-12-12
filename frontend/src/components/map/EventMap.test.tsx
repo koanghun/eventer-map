@@ -6,7 +6,7 @@ import '../../i18n/config';
 import type { EventSummary, MascotLocation } from '../../api/generated/model';
 
 let mockMascotLocation: MascotLocation | undefined;
-jest.mock('../../hooks/useMascotLocation', () => ({ useMascotLocation: () => mockMascotLocation }));
+jest.mock('../../hooks/useMascot', () => ({ useMascotLocation: () => mockMascotLocation }));
 
 jest.mock('../../context/ThemeContext', () => ({
     useTheme: () => ({ theme: 'dark', toggleTheme: jest.fn() }),

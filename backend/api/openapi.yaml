@@ -56,10 +56,11 @@ paths:
       tags:
         - System
       operationId: getMascotLocation
-      summary: 마스코트 봇의 지도 위 위치 조회
+      summary: 마스코트 봇의 지도 위 위치와 활동 여부 조회
       description: |
         현재 위치는 departedAt~arrivesAt 사이를 from에서 to까지 일정한 속도로 움직인 지점이고, arrivesAt 이후에는 to입니다.
         아직 출발한 적이 없거나, 이벤트가 끝난 뒤 24시간 넘게 움직이지 않았으면 location이 없습니다.
+        mascot은 봇이 활동 신호를 한 번이라도 보낸 뒤부터 있습니다.
       responses:
         "200":
           description: 조회 성공
@@ -67,6 +68,22 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/MascotLocationResponse"
+  /mascot/heartbeat:
+    put:
+      tags:
+        - System
+      operationId: sendMascotHeartbeat
+      summary: 마스코트 봇의 활동 신호 (봇 계정 전용)
+      description: 봇이 켜져 있는 동안 주기적으로 보냅니다. 마지막 신호 후 15분이 지나면 활동 중이 아닌 것으로 봅니다.
+      security:
+        - bearerAuth: []
+      responses:
+        "204":
+          description: 기록 성공
+        "401":
+          description: 인증 필요
+        "403":
+          description: 봇 계정이 아니거나 정지된 계정
   /mascot/destination:
     put:
       tags:
@@ -3111,9 +3128,24 @@ components:
           format: uuid
         title:
           type: string
+    Mascot:
+      type: object
+      required:
+        - displayName
+        - isActive
+      properties:
+        displayName:
+          type: string
+        profileImageUrl:
+          type: string
+        isActive:
+          type: boolean
+          description: 봇이 최근 15분 안에 활동 신호를 보냈는지 여부
     MascotLocationResponse:
       type: object
       properties:
+        mascot:
+          $ref: "#/components/schemas/Mascot"
         location:
           $ref: "#/components/schemas/MascotLocation"
     MascotDestinationInput:

@@ -21,6 +21,8 @@ type mascotStore struct {
 	loc     *repository.MascotLocation
 	shown   *repository.GetMascotLocationRow
 	created int
+	mascot  *repository.GetMascotRow
+	beats   []uuid.UUID
 }
 
 func (m *mascotStore) InTx(_ context.Context, fn func(q repository.Querier) error) error {
@@ -70,6 +72,17 @@ func (m *mascotStore) AwardUserPoints(context.Context, repository.AwardUserPoint
 }
 func (m *mascotStore) GetEventThreadView(context.Context, repository.GetEventThreadViewParams) (repository.GetEventThreadViewRow, error) {
 	return repository.GetEventThreadViewRow{}, nil
+}
+
+func (m *mascotStore) GetMascot(context.Context) (repository.GetMascotRow, error) {
+	if m.mascot == nil {
+		return repository.GetMascotRow{}, sql.ErrNoRows
+	}
+	return *m.mascot, nil
+}
+func (m *mascotStore) UpsertMascotHeartbeat(_ context.Context, userID uuid.UUID) error {
+	m.beats = append(m.beats, userID)
+	return nil
 }
 
 func newMascotStore() *mascotStore {
@@ -237,5 +250,29 @@ func TestMascotLocation(t *testing.T) {
 	m.shown.EventID, m.shown.EventTitle = uuid.NullUUID{UUID: id, Valid: true}, "ライブ"
 	if loc, err := svc.Location(context.Background()); err != nil || loc.EventID == nil || *loc.EventID != id || loc.EventTitle != "ライブ" {
 		t.Fatalf("at an event: %+v, %v", loc, err)
+	}
+}
+
+func TestMascotHeartbeatIsForTheBotOnly(t *testing.T) {
+	cases := map[string]struct {
+		setup func(m *mascotStore)
+		want  error
+	}{
+		"bot":        {func(*mascotStore) {}, nil},
+		"human":      {func(m *mascotStore) { m.user.Role = "USER" }, ErrMascotOnly},
+		"admin":      {func(m *mascotStore) { m.user.Role = "ADMIN" }, ErrMascotOnly},
+		"banned bot": {func(m *mascotStore) { m.user.IsBanned = true }, ErrUserBanned},
+	}
+	for name, c := range cases {
+		t.Run(name, func(t *testing.T) {
+			m := newMascotStore()
+			c.setup(m)
+			if err := NewMascotService(m).Heartbeat(context.Background(), m.user.ID); !errors.Is(err, c.want) {
+				t.Fatalf("err = %v, want %v", err, c.want)
+			}
+			if recorded := len(m.beats) == 1 && m.beats[0] == m.user.ID; recorded != (c.want == nil) {
+				t.Fatalf("heartbeats = %v", m.beats)
+			}
+		})
 	}
 }

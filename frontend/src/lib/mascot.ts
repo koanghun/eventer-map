@@ -13,3 +13,22 @@ export function getMascotPosition(location: MascotLocation, remainingMs: number)
         lng: ((lng + 540) % 360) - 180,
     };
 }
+
+export type MascotActivity = 'heading' | 'staying' | 'active' | 'study' | 'job' | 'live' | 'sleep' | 'rest';
+
+const JST_OFFSET_MS = 9 * 60 * 60 * 1000;
+
+/** 헤더에 표시할 마스코트의 활동. 봇이 꺼져 있으면 일본 시간의 생활 시간표를 따른다. */
+export function getMascotActivity(isActive: boolean, location: MascotLocation | undefined, now: number): MascotActivity {
+    if (isActive) {
+        if (!location?.event) return 'active';
+        return now < Date.parse(location.arrivesAt) ? 'heading' : 'staying';
+    }
+    const jst = new Date(now + JST_OFFSET_MS);
+    const hour = jst.getUTCHours();
+    const isWeekend = jst.getUTCDay() === 0 || jst.getUTCDay() === 6;
+    if (hour >= 21 || hour < 7) return 'sleep';
+    if (hour >= 16) return isWeekend ? 'live' : 'job';
+    if (hour >= 8 && !isWeekend) return 'study';
+    return 'rest';
+}

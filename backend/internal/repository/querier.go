@@ -94,6 +94,8 @@ type Querier interface {
 	// 단건 스레드 + 작성자 닉네임 + 조회자 추천 여부
 	GetEventThreadView(ctx context.Context, arg GetEventThreadViewParams) (GetEventThreadViewRow, error)
 	GetLastArtistFeedCheckedAt(ctx context.Context, id uuid.UUID) (GetLastArtistFeedCheckedAtRow, error)
+	// 헤더에 표시할 마스코트. 15분 동안 신호가 없으면 활동 중이 아니다
+	GetMascot(ctx context.Context) (GetMascotRow, error)
 	// 지도에 표시할 마스코트 위치. 이벤트가 끝났거나 비공개면 이벤트 정보를 비우고, 도착 후 24시간이 지났으면 숨긴다
 	GetMascotLocation(ctx context.Context) (GetMascotLocationRow, error)
 	GetMascotLocationForUpdate(ctx context.Context, userID uuid.UUID) (MascotLocation, error)
@@ -213,6 +215,7 @@ type Querier interface {
 	// Event Credit Votes
 	// 새 투표면 inserted = true (기존 투표의 점수 변경이면 false).
 	UpsertEventCreditVote(ctx context.Context, arg UpsertEventCreditVoteParams) (bool, error)
+	UpsertMascotHeartbeat(ctx context.Context, userID uuid.UUID) error
 	UpsertMascotLocation(ctx context.Context, arg UpsertMascotLocationParams) error
 	// 새 투표면 inserted = true (기존 투표의 점수 변경이면 false).
 	UpsertModificationRequestVote(ctx context.Context, arg UpsertModificationRequestVoteParams) (bool, error)

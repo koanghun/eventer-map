@@ -82,6 +82,7 @@ export * from './listMyNotificationsParams';
 export * from './localLoginRequest';
 export * from './mapPoint';
 export * from './markNotificationsReadInput';
+export * from './mascot';
 export * from './mascotDestinationInput';
 export * from './mascotEvent';
 export * from './mascotLocation';

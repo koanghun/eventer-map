@@ -1,7 +1,7 @@
 import { OverlayViewF } from '@react-google-maps/api';
 import { useTranslation } from 'react-i18next';
 import UserAvatar from '../common/UserAvatar';
-import { useMascotLocation } from '../../hooks/useMascotLocation';
+import { useMascotLocation } from '../../hooks/useMascot';
 import { useMovingOverlay } from '../../hooks/useMovingOverlay';
 import { useRemainingMs } from '../../hooks/useRemainingMs';
 import { getMascotPosition } from '../../lib/mascot';

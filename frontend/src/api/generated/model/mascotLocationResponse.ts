@@ -5,7 +5,9 @@
  * OpenAPI spec version: 1.0.0
  */
 import type { MascotLocation } from './mascotLocation';
+import type { Mascot } from './mascot';
 
 export interface MascotLocationResponse {
   location?: MascotLocation;
+  mascot?: Mascot;
 }
