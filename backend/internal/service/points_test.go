@@ -280,7 +280,7 @@ func TestArtistCreditVotePoints(t *testing.T) {
 					switch {
 					case strings.Contains(query, "name: GetUserByID"):
 						return userStubRows(repository.User{ID: voterID, Role: "USER"}), nil
-					case strings.Contains(query, "name: GetArtist :one"):
+					case strings.Contains(query, "name: GetArtist :one"), strings.Contains(query, "name: GetArtistForUpdate"):
 						return artistStubRows(repository.Artist{ID: artistID, OfficialName: "A", Gender: "UNKNOWN", Status: c.artistStatus, AuthorID: uuid.NullUUID{UUID: authorID, Valid: true}}), nil
 					case strings.Contains(query, "name: UpsertArtistCreditVote"):
 						return &stubRows{cols: []string{"inserted"}, data: [][]driver.Value{{c.inserted}}}, nil

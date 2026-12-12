@@ -238,12 +238,23 @@ func (s *VenueService) UpdateVenue(ctx context.Context, venueID uuid.UUID, input
 			return err
 		}
 
-		u, err := q.UpdateVenue(ctx, params)
+		// 투표·자동 승격과 겹치지 않도록 행을 잠그고, 그 사이 승인됐는지 다시 확인합니다.
+		before, err := q.GetVenueForUpdate(ctx, venueID)
 		if err != nil {
 			return err
 		}
-		updated = u
-		return nil
+		if err := canMutateEntity(user, before.Status, before.AuthorID); err != nil {
+			return err
+		}
+		if updated, err = q.UpdateVenue(ctx, params); err != nil {
+			return err
+		}
+		if !authorEditInvalidatesVotes(user, before.CreditScore, venueContentChanged(before, updated)) {
+			return nil
+		}
+		updated.CreditScore, updated.CreditCount = 0, 0
+		updated.HighCreditSince, updated.LowCreditSince = sql.NullTime{}, sql.NullTime{}
+		return resetCreditVotes(ctx, q, q.ResetVenueCreditVotes, venueID)
 	})
 	if err != nil {
 		return nil, err

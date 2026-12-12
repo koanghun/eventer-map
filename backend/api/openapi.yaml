@@ -3868,6 +3868,7 @@ components:
         - status
         - trustScore
         - trustCount
+        - requiredTrustScore
         - myTrustScore
         - createdAt
         - updatedAt
@@ -3907,6 +3908,11 @@ components:
           type: integer
         trustCount:
           type: integer
+        requiredTrustScore:
+          type: integer
+          minimum: 5
+          maximum: 10
+          description: 즉시 반영에 필요한 신뢰 점수 (대상 데이터의 신용 점수 + 1, 최소 5 · 최대 10)
         myTrustScore:
           type: integer
           enum: [-1, 0, 1]

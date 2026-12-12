@@ -178,6 +178,27 @@ func (q *Queries) DeleteSustainedLowTrustModificationRequests(ctx context.Contex
 	return items, nil
 }
 
+const getEntityCreditScore = `-- name: GetEntityCreditScore :one
+SELECT COALESCE(CASE $1::varchar
+    WHEN 'EVENT' THEN (SELECT e.credit_score FROM events e WHERE e.id = $2::uuid)
+    WHEN 'ARTIST' THEN (SELECT a.credit_score FROM artists a WHERE a.id = $2::uuid)
+    WHEN 'VENUE' THEN (SELECT v.credit_score FROM venues v WHERE v.id = $2::uuid)
+END, 0)::int AS credit_score
+`
+
+type GetEntityCreditScoreParams struct {
+	EntityType string
+	EntityID   uuid.UUID
+}
+
+// 대상이 이미 삭제됐으면 0을 반환합니다.
+func (q *Queries) GetEntityCreditScore(ctx context.Context, arg GetEntityCreditScoreParams) (int32, error) {
+	row := q.db.QueryRowContext(ctx, getEntityCreditScore, arg.EntityType, arg.EntityID)
+	var credit_score int32
+	err := row.Scan(&credit_score)
+	return credit_score, err
+}
+
 const getModificationRequest = `-- name: GetModificationRequest :one
 SELECT
     mr.id, mr.entity_type, mr.entity_id, mr.author_id, mr.proposed_data, mr.reason, mr.status, mr.trust_score, mr.trust_count, mr.high_trust_since, mr.low_trust_since, mr.resolved_at, mr.created_at, mr.updated_at,

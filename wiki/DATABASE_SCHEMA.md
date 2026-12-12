@@ -395,7 +395,7 @@ erDiagram
   - `user_id (UUID PK(1), FK -> users(id) ON DELETE CASCADE)`
   - `event_id` / `artist_id` / `venue_id (UUID PK(2), FK -> 대상 테이블(id) ON DELETE CASCADE)`
   - `score (INTEGER NOT NULL CHECK IN (1, -1))`, `created_at (TIMESTAMPTZ)`, `updated_at (TIMESTAMPTZ)`
-- **`modification_requests`**: 공인(`APPROVED`) 데이터 필드별 변경 제안 (`TrustScore >= +5` 또는 `<= -5` 도달 및 관리자 반영 시 즉시 삭제)
+- **`modification_requests`**: 공인(`APPROVED`) 데이터 필드별 변경 제안 (`trust_score`가 필요 점수(대상의 `credit_score + 1`, 5~10) 이상 또는 `-5` 이하 도달 및 관리자 반영 시 즉시 삭제)
   - `id (UUID PK)`, `entity_type (VARCHAR CHECK IN ('EVENT', 'ARTIST', 'VENUE'))`, `entity_id (UUID NOT NULL)`
   - `author_id (UUID FK -> users(id) ON DELETE SET NULL)`, `proposed_data (JSONB NOT NULL)`, `reason (TEXT NOT NULL DEFAULT '')`
   - `status (VARCHAR NOT NULL DEFAULT 'PENDING' CHECK IN ('PENDING', 'APPLIED'))`
@@ -504,7 +504,7 @@ erDiagram
    | `CREATE_MODIFICATION_REQUEST` (10) | 생성 시 | 거부(신뢰 투표 하한, 본인·관리자 삭제) 시 `author_id`에서. 반영(APPLIED)·기간 만료·적용 불가는 회수 안 함 |
    | `ATTEND_EVENT` (5) | `event_user_actions.status`가 새로 2가 될 때(`AttendEvent` 영향 행 1) | 2에서 벗어날 때(`LeaveEventAttendance` 영향 행 1) |
    | `RATE_EVENT` (3) | 새 평가(`RateEvent`의 `inserted`) | 평가 삭제(`DeleteUserEventRating`이 행 반환) |
-   | `VOTE_CREDIT`·`VOTE_MODIFICATION_REQUEST` (2) | 새 투표(`Upsert*Vote`의 `inserted`, 점수 변경은 지급 없음) | 투표 취소(삭제 영향 행 1) |
+   | `VOTE_CREDIT`·`VOTE_MODIFICATION_REQUEST` (2) | 새 투표(`Upsert*Vote`의 `inserted`, 점수 변경은 지급 없음) | 투표 취소(삭제 영향 행 1). `VOTE_CREDIT`은 작성자 수정으로 투표가 초기화될 때도 회수 |
    | `RECOMMEND_THREAD` (1) | 추천 행 삽입 | 추천 행 삭제 |
 
 3. **정책**: 대상이 삭제돼 원본 행이 CASCADE로 사라질 때는 회수하지 않습니다. 경험치는 0 아래로 내려가지 않지만, 토큰(UO)은 `000026`부터 이미 소모한 만큼 음수(빚)로 남아 다음 지급분에서 차감됩니다(참가→사용→참가 취소 반복 파밍 방지). 회수량은 회수 시점의 `pointRewards`이므로 지급량을 바꾸면 이미 지급된 양과 회수량이 달라질 수 있습니다. 크레딧 투표는 `PENDING` 엔티티에만 받습니다(그 외 `409`).

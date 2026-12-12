@@ -7,6 +7,10 @@ RETURNING *;
 SELECT * FROM artists
 WHERE id = $1 LIMIT 1;
 
+-- name: GetArtistForUpdate :one
+SELECT * FROM artists
+WHERE id = $1 FOR UPDATE LIMIT 1;
+
 -- name: ListArtists :many
 SELECT * FROM artists a
 WHERE 

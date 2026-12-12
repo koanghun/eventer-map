@@ -7,6 +7,10 @@ RETURNING *;
 SELECT * FROM venues
 WHERE id = $1 LIMIT 1;
 
+-- name: GetVenueForUpdate :one
+SELECT * FROM venues
+WHERE id = $1 FOR UPDATE LIMIT 1;
+
 -- name: SearchVenues :many
 -- Matches official_name or english_name. The term is normalized in SQL with the same expression as the
 -- venues.normalized_name / normalized_english_name generated columns,

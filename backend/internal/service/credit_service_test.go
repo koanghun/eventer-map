@@ -31,8 +31,8 @@ func TestCreditServiceConstants(t *testing.T) {
 	if SustainedCreditDuration != 24*time.Hour {
 		t.Fatalf("expected SustainedCreditDuration=24h, got %v", SustainedCreditDuration)
 	}
-	if MinTrustVotes != 5 || ApplyTrustThreshold != 5 || RejectTrustThreshold != -5 {
-		t.Fatalf("unexpected trust thresholds: min=%d apply=%d reject=%d", MinTrustVotes, ApplyTrustThreshold, RejectTrustThreshold)
+	if MinTrustVotes != 5 || MinApplyTrustThreshold != 5 || MaxApplyTrustThreshold != 10 || RejectTrustThreshold != -5 {
+		t.Fatalf("unexpected trust thresholds: min=%d apply=%d..%d reject=%d", MinTrustVotes, MinApplyTrustThreshold, MaxApplyTrustThreshold, RejectTrustThreshold)
 	}
 	if SustainedTrustDuration != 0 {
 		t.Fatalf("expected SustainedTrustDuration=0 for immediate apply/delete, got %v", SustainedTrustDuration)

@@ -25,7 +25,8 @@ const (
 	SustainedCreditDuration       = 24 * time.Hour
 
 	MinTrustVotes          int32 = 5
-	ApplyTrustThreshold    int32 = 5
+	MinApplyTrustThreshold int32 = 5
+	MaxApplyTrustThreshold int32 = 10
 	RejectTrustThreshold   int32 = -5
 	SustainedTrustDuration       = 0
 	ModificationRequestTTL       = 7 * 24 * time.Hour
@@ -77,12 +78,14 @@ type ModificationRequestDetail struct {
 	Status            string
 	TrustScore        int32
 	TrustCount        int32
-	MyTrustScore      int32
-	HighTrustSince    *time.Time
-	LowTrustSince     *time.Time
-	ResolvedAt        *time.Time
-	CreatedAt         time.Time
-	UpdatedAt         time.Time
+	// RequiredTrustScore is the trust score at which the request is applied (see requiredTrustScore).
+	RequiredTrustScore int32
+	MyTrustScore       int32
+	HighTrustSince     *time.Time
+	LowTrustSince      *time.Time
+	ResolvedAt         *time.Time
+	CreatedAt          time.Time
+	UpdatedAt          time.Time
 }
 
 type CreditService struct {
@@ -96,6 +99,27 @@ func NewCreditService(repo Store, uploader storage.Uploader) *CreditService {
 		repo:     repo,
 		uploader: uploader,
 	}
+}
+
+// requiredTrustScore returns the trust score a modification request needs to be applied: it must beat the
+// credit score the target was approved with. The bounds keep admin-approved data (score ~0) from being
+// rewritten by a single vote and popular data from becoming uneditable.
+func requiredTrustScore(entityCreditScore int32) int32 {
+	if entityCreditScore >= MaxApplyTrustThreshold {
+		return MaxApplyTrustThreshold
+	}
+	return max(entityCreditScore+1, MinApplyTrustThreshold)
+}
+
+func loadRequiredTrustScore(ctx context.Context, q repository.Querier, entityType string, entityID uuid.UUID) (int32, error) {
+	creditScore, err := q.GetEntityCreditScore(ctx, repository.GetEntityCreditScoreParams{
+		EntityType: entityType,
+		EntityID:   entityID,
+	})
+	if err != nil {
+		return 0, err
+	}
+	return requiredTrustScore(creditScore), nil
 }
 
 func extractProposedProfileImageURL(raw []byte) string {
@@ -333,8 +357,12 @@ func (s *CreditService) VoteEntityCredit(ctx context.Context, entityType string,
 	runVote := func(q repository.Querier) error {
 		var err error
 		var voteAdded, voteRemoved bool
+		// 표를 바꾸기 전에 행을 잠가야, 동시에 진행된 투표나 작성자 수정(투표 초기화)이 재계산에 반영됩니다.
 		switch entityType {
 		case "EVENT":
+			if _, err = q.GetEventForUpdate(ctx, entityID); err != nil {
+				return err
+			}
 			if score == 0 {
 				var deleted int64
 				deleted, err = q.DeleteEventCreditVote(ctx, repository.DeleteEventCreditVoteParams{
@@ -363,6 +391,9 @@ func (s *CreditService) VoteEntityCredit(ctx context.Context, entityType string,
 			}
 			setCreditState(state.ID, state.Status, state.CreditScore, state.CreditCount, state.HighCreditSince, state.LowCreditSince)
 		case "ARTIST":
+			if _, err = q.GetArtistForUpdate(ctx, entityID); err != nil {
+				return err
+			}
 			if score == 0 {
 				var deleted int64
 				deleted, err = q.DeleteArtistCreditVote(ctx, repository.DeleteArtistCreditVoteParams{
@@ -391,6 +422,9 @@ func (s *CreditService) VoteEntityCredit(ctx context.Context, entityType string,
 			}
 			setCreditState(state.ID, state.Status, state.CreditScore, state.CreditCount, state.HighCreditSince, state.LowCreditSince)
 		case "VENUE":
+			if _, err = q.GetVenueForUpdate(ctx, entityID); err != nil {
+				return err
+			}
 			if score == 0 {
 				var deleted int64
 				deleted, err = q.DeleteVenueCreditVote(ctx, repository.DeleteVenueCreditVoteParams{
@@ -419,7 +453,7 @@ func (s *CreditService) VoteEntityCredit(ctx context.Context, entityType string,
 			}
 			setCreditState(state.ID, state.Status, state.CreditScore, state.CreditCount, state.HighCreditSince, state.LowCreditSince)
 		}
-		// 재계산이 엔티티 행을 잠근 뒤의 상태로, 사전 검사 후 승인·삭제된 경우를 막습니다(롤백).
+		// 사전 검사와 행 잠금 사이에 승인된 경우를 막습니다(롤백).
 		if res.Status != "PENDING" {
 			return ErrCreditVoteClosed
 		}
@@ -740,6 +774,7 @@ func (s *CreditService) CreateModificationRequest(ctx context.Context, input Cre
 	}
 
 	var targetEvent *repository.Event
+	var requiredScore int32
 	switch input.EntityType {
 	case "EVENT":
 		ev, err := s.repo.GetEvent(ctx, input.EntityID)
@@ -750,6 +785,7 @@ func (s *CreditService) CreateModificationRequest(ctx context.Context, input Cre
 			return nil, ErrEntityNotOfficial
 		}
 		targetEvent = &ev
+		requiredScore = requiredTrustScore(ev.CreditScore)
 	case "ARTIST":
 		ar, err := s.repo.GetArtist(ctx, input.EntityID)
 		if err != nil {
@@ -758,6 +794,7 @@ func (s *CreditService) CreateModificationRequest(ctx context.Context, input Cre
 		if ar.Status != "APPROVED" {
 			return nil, ErrEntityNotOfficial
 		}
+		requiredScore = requiredTrustScore(ar.CreditScore)
 	case "VENUE":
 		ve, err := s.repo.GetVenue(ctx, input.EntityID)
 		if err != nil {
@@ -766,6 +803,7 @@ func (s *CreditService) CreateModificationRequest(ctx context.Context, input Cre
 		if ve.Status != "APPROVED" {
 			return nil, ErrEntityNotOfficial
 		}
+		requiredScore = requiredTrustScore(ve.CreditScore)
 		if err := ensureVenueModificationNoCollision(ctx, s.repo, input.EntityID, input.ProposedData); err != nil {
 			return nil, err
 		}
@@ -810,19 +848,20 @@ func (s *CreditService) CreateModificationRequest(ctx context.Context, input Cre
 		authorName := user.DisplayName
 		authorLevel := LevelForExperience(user.Experience)
 		return &ModificationRequestDetail{
-			ID:                uuid.New(),
-			EntityType:        input.EntityType,
-			EntityID:          input.EntityID,
-			AuthorID:          &input.AuthorID,
-			AuthorDisplayName: &authorName,
-			AuthorLevel:       &authorLevel,
-			AuthorIsAdmin:     true,
-			ProposedData:      mergedData,
-			Reason:            trimmedReason,
-			Status:            "APPLIED",
-			ResolvedAt:        &now,
-			CreatedAt:         now,
-			UpdatedAt:         now,
+			ID:                 uuid.New(),
+			EntityType:         input.EntityType,
+			EntityID:           input.EntityID,
+			AuthorID:           &input.AuthorID,
+			AuthorDisplayName:  &authorName,
+			AuthorLevel:        &authorLevel,
+			AuthorIsAdmin:      true,
+			ProposedData:       mergedData,
+			Reason:             trimmedReason,
+			Status:             "APPLIED",
+			RequiredTrustScore: requiredScore,
+			ResolvedAt:         &now,
+			CreatedAt:          now,
+			UpdatedAt:          now,
 		}, nil
 	}
 
@@ -893,9 +932,9 @@ func (s *CreditService) CreateModificationRequest(ctx context.Context, input Cre
 	row, err := s.repo.GetModificationRequest(ctx, first.ID)
 	if err != nil {
 		authorName := user.DisplayName
-		return mapModificationRequestToDetail(first, &authorName, 0), nil
+		return mapModificationRequestToDetail(first, &authorName, 0, requiredScore), nil
 	}
-	return mapGetModificationRequestRowToDetail(row), nil
+	return mapGetModificationRequestRowToDetail(row, requiredScore), nil
 }
 
 func (s *CreditService) CreateArtistProfileImageModificationRequest(
@@ -916,6 +955,7 @@ func (s *CreditService) CreateArtistProfileImageModificationRequest(
 	if artist.Status != "APPROVED" {
 		return nil, ErrEntityNotOfficial
 	}
+	requiredScore := requiredTrustScore(artist.CreditScore)
 	if s.uploader == nil {
 		return nil, errors.New("S3 storage is not configured")
 	}
@@ -945,19 +985,20 @@ func (s *CreditService) CreateArtistProfileImageModificationRequest(
 			s.deleteProfileImageBestEffort(ctx, artist.ProfileImageUrl.String)
 		}
 		return &ModificationRequestDetail{
-			ID:                uuid.New(),
-			EntityType:        "ARTIST",
-			EntityID:          artistID,
-			AuthorID:          &authorID,
-			AuthorDisplayName: &authorName,
-			AuthorLevel:       &authorLevel,
-			AuthorIsAdmin:     true,
-			ProposedData:      map[string]interface{}{"profileImageUrl": imageURL},
-			Reason:            trimmedReason,
-			Status:            "APPLIED",
-			ResolvedAt:        &now,
-			CreatedAt:         now,
-			UpdatedAt:         now,
+			ID:                 uuid.New(),
+			EntityType:         "ARTIST",
+			EntityID:           artistID,
+			AuthorID:           &authorID,
+			AuthorDisplayName:  &authorName,
+			AuthorLevel:        &authorLevel,
+			AuthorIsAdmin:      true,
+			ProposedData:       map[string]interface{}{"profileImageUrl": imageURL},
+			Reason:             trimmedReason,
+			Status:             "APPLIED",
+			RequiredTrustScore: requiredScore,
+			ResolvedAt:         &now,
+			CreatedAt:          now,
+			UpdatedAt:          now,
 		}, nil
 	}
 
@@ -998,9 +1039,9 @@ func (s *CreditService) CreateArtistProfileImageModificationRequest(
 
 	row, err := s.repo.GetModificationRequest(ctx, created.ID)
 	if err != nil {
-		return mapModificationRequestToDetail(created, &authorName, 0), nil
+		return mapModificationRequestToDetail(created, &authorName, 0, requiredScore), nil
 	}
-	return mapGetModificationRequestRowToDetail(row), nil
+	return mapGetModificationRequestRowToDetail(row, requiredScore), nil
 }
 
 func (s *CreditService) ListModificationRequests(ctx context.Context, entityType string, entityID uuid.UUID, status string, viewerID uuid.UUID) ([]*ModificationRequestDetail, error) {
@@ -1019,8 +1060,15 @@ func (s *CreditService) ListModificationRequests(ctx context.Context, entityType
 		return nil, err
 	}
 	result := make([]*ModificationRequestDetail, 0, len(rows))
+	if len(rows) == 0 {
+		return result, nil
+	}
+	requiredScore, err := loadRequiredTrustScore(ctx, s.repo, entityType, entityID)
+	if err != nil {
+		return nil, err
+	}
 	for _, row := range rows {
-		result = append(result, mapListModificationRequestRowToDetail(row))
+		result = append(result, mapListModificationRequestRowToDetail(row, requiredScore))
 	}
 	return result, nil
 }
@@ -1076,6 +1124,7 @@ func (s *CreditService) VoteModificationRequestTrust(ctx context.Context, reques
 	var updated repository.ModificationRequest
 	var replacedImageURL string
 	var rejectedMediaURL string
+	var requiredScore int32
 	runTrustVote := func(q repository.Querier) error {
 		var err error
 		if score == 0 {
@@ -1101,17 +1150,21 @@ func (s *CreditService) VoteModificationRequestTrust(ctx context.Context, reques
 		if err != nil {
 			return err
 		}
+		requiredScore, err = loadRequiredTrustScore(ctx, q, reqRow.EntityType, reqRow.EntityID)
+		if err != nil {
+			return err
+		}
 		updated, err = q.RecalculateModificationRequestTrust(ctx, repository.RecalculateModificationRequestTrustParams{
 			ID:              requestID,
 			MinVotes:        MinTrustVotes,
-			ApplyThreshold:  ApplyTrustThreshold,
+			ApplyThreshold:  requiredScore,
 			RejectThreshold: RejectTrustThreshold,
 		})
 		if err != nil {
 			return err
 		}
 		if updated.Status == "PENDING" && updated.TrustCount >= MinTrustVotes {
-			if updated.TrustScore >= ApplyTrustThreshold {
+			if updated.TrustScore >= requiredScore {
 				replacedImageURL, err = applyModificationWithQueries(ctx, q, updated)
 				if errors.Is(err, ErrVenueAlreadyExists) {
 					// The proposal became unappliable after creation; drop it like a rejected request.
@@ -1157,7 +1210,7 @@ func (s *CreditService) VoteModificationRequestTrust(ctx context.Context, reques
 	if reqRow.AuthorDisplayName.Valid {
 		authorName = &reqRow.AuthorDisplayName.String
 	}
-	detail := mapModificationRequestToDetail(updated, authorName, score)
+	detail := mapModificationRequestToDetail(updated, authorName, score, requiredScore)
 	detail.AuthorLevel = levelFromNullExperience(reqRow.AuthorExperience)
 	detail.AuthorIsAdmin = reqRow.AuthorIsAdmin
 	return detail, nil
@@ -1179,6 +1232,10 @@ func (s *CreditService) ApplyModificationRequestByAdmin(ctx context.Context, req
 	if reqRow.Status != "PENDING" {
 		return nil, ErrModificationAlreadyResolved
 	}
+	requiredScore, err := loadRequiredTrustScore(ctx, s.repo, reqRow.EntityType, reqRow.EntityID)
+	if err != nil {
+		return nil, err
+	}
 	mr := modificationRequestFromGetRow(reqRow)
 	if err := s.applyModificationRequest(ctx, mr); err != nil {
 		return nil, err
@@ -1192,7 +1249,7 @@ func (s *CreditService) ApplyModificationRequestByAdmin(ctx context.Context, req
 	if reqRow.AuthorDisplayName.Valid {
 		authorName = &reqRow.AuthorDisplayName.String
 	}
-	detail := mapModificationRequestToDetail(mr, authorName, 0)
+	detail := mapModificationRequestToDetail(mr, authorName, 0, requiredScore)
 	detail.AuthorLevel = levelFromNullExperience(reqRow.AuthorExperience)
 	detail.AuthorIsAdmin = reqRow.AuthorIsAdmin
 	return detail, nil
@@ -1589,12 +1646,12 @@ func modificationRequestFromGetRow(row repository.GetModificationRequestRow) rep
 	}
 }
 
-func mapGetModificationRequestRowToDetail(row repository.GetModificationRequestRow) *ModificationRequestDetail {
+func mapGetModificationRequestRowToDetail(row repository.GetModificationRequestRow, requiredScore int32) *ModificationRequestDetail {
 	var authorName *string
 	if row.AuthorDisplayName.Valid {
 		authorName = &row.AuthorDisplayName.String
 	}
-	detail := mapModificationRequestToDetail(modificationRequestFromGetRow(row), authorName, 0)
+	detail := mapModificationRequestToDetail(modificationRequestFromGetRow(row), authorName, 0, requiredScore)
 	detail.AuthorLevel = levelFromNullExperience(row.AuthorExperience)
 	detail.AuthorIsAdmin = row.AuthorIsAdmin
 	return detail
@@ -1608,7 +1665,7 @@ func levelFromNullExperience(exp sql.NullInt32) *int32 {
 	return &level
 }
 
-func mapListModificationRequestRowToDetail(row repository.ListModificationRequestsByEntityRow) *ModificationRequestDetail {
+func mapListModificationRequestRowToDetail(row repository.ListModificationRequestsByEntityRow, requiredScore int32) *ModificationRequestDetail {
 	var authorName *string
 	if row.AuthorDisplayName.Valid {
 		authorName = &row.AuthorDisplayName.String
@@ -1628,30 +1685,31 @@ func mapListModificationRequestRowToDetail(row repository.ListModificationReques
 		ResolvedAt:     row.ResolvedAt,
 		CreatedAt:      row.CreatedAt,
 		UpdatedAt:      row.UpdatedAt,
-	}, authorName, row.MyTrustScore)
+	}, authorName, row.MyTrustScore, requiredScore)
 	detail.AuthorLevel = levelFromNullExperience(row.AuthorExperience)
 	detail.AuthorIsAdmin = row.AuthorIsAdmin
 	return detail
 }
 
-func mapModificationRequestToDetail(mr repository.ModificationRequest, authorName *string, myTrustScore int32) *ModificationRequestDetail {
+func mapModificationRequestToDetail(mr repository.ModificationRequest, authorName *string, myTrustScore, requiredScore int32) *ModificationRequestDetail {
 	proposed := map[string]interface{}{}
 	if len(mr.ProposedData) > 0 {
 		_ = json.Unmarshal(mr.ProposedData, &proposed)
 	}
 	detail := &ModificationRequestDetail{
-		ID:                mr.ID,
-		EntityType:        mr.EntityType,
-		EntityID:          mr.EntityID,
-		AuthorDisplayName: authorName,
-		ProposedData:      proposed,
-		Reason:            mr.Reason,
-		Status:            mr.Status,
-		TrustScore:        mr.TrustScore,
-		TrustCount:        mr.TrustCount,
-		MyTrustScore:      myTrustScore,
-		CreatedAt:         mr.CreatedAt,
-		UpdatedAt:         mr.UpdatedAt,
+		ID:                 mr.ID,
+		EntityType:         mr.EntityType,
+		EntityID:           mr.EntityID,
+		AuthorDisplayName:  authorName,
+		ProposedData:       proposed,
+		Reason:             mr.Reason,
+		Status:             mr.Status,
+		TrustScore:         mr.TrustScore,
+		TrustCount:         mr.TrustCount,
+		RequiredTrustScore: requiredScore,
+		MyTrustScore:       myTrustScore,
+		CreatedAt:          mr.CreatedAt,
+		UpdatedAt:          mr.UpdatedAt,
 	}
 	if mr.AuthorID.Valid {
 		id := mr.AuthorID.UUID

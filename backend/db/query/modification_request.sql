@@ -67,6 +67,14 @@ SET
 WHERE id = @id::uuid
 RETURNING *;
 
+-- name: GetEntityCreditScore :one
+-- 대상이 이미 삭제됐으면 0을 반환합니다.
+SELECT COALESCE(CASE @entity_type::varchar
+    WHEN 'EVENT' THEN (SELECT e.credit_score FROM events e WHERE e.id = @entity_id::uuid)
+    WHEN 'ARTIST' THEN (SELECT a.credit_score FROM artists a WHERE a.id = @entity_id::uuid)
+    WHEN 'VENUE' THEN (SELECT v.credit_score FROM venues v WHERE v.id = @entity_id::uuid)
+END, 0)::int AS credit_score;
+
 -- name: ListSustainedHighTrustModificationRequests :many
 SELECT * FROM modification_requests
 WHERE status = 'PENDING'
