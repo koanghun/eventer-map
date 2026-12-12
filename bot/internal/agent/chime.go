@@ -106,7 +106,9 @@ func (a *Agent) chime(ctx context.Context, now time.Time, ev api.EventSummary, t
 		return err
 	}
 	target := persona.Turn{Speaker: t.Author.DisplayName, Content: t.Content}
-	text, err := a.generate(ctx, persona.ReplyMessages(now.In(a.cfg.Location), deref(ev.Title), nil, nil, target, rel, a.where), persona.MaxReplyRunes)
+	l := a.languageOf(t.Content)
+	msgs := persona.ReplyMessages(now.In(a.cfg.Location), l, deref(ev.Title), nil, nil, target, rel, a.where)
+	text, err := a.generateReply(ctx, msgs, l, deref(ev.Title), target)
 	if errors.Is(err, errNoValidDraft) {
 		a.cfg.Logf("chime-in skipped (no valid draft): thread %s", t.Id)
 		return nil

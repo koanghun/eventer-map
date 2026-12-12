@@ -153,15 +153,19 @@ func (a *Agent) draft(ctx context.Context, now time.Time, ev api.EventSummary, t
 // errNoValidDraft means the LLM answered but every draft failed validation (as opposed to the LLM being unreachable).
 var errNoValidDraft = errors.New("no valid draft")
 
-// generate asks the LLM for text and retries until it passes validation.
+// generate asks the LLM for Japanese text and retries until it passes validation.
 func (a *Agent) generate(ctx context.Context, msgs []llm.Message, maxRunes int) (string, error) {
+	return a.generateValid(ctx, msgs, func(text string) error { return check.JapanesePost(text, maxRunes) })
+}
+
+func (a *Agent) generateValid(ctx context.Context, msgs []llm.Message, validate func(string) error) (string, error) {
 	var lastErr error
 	invalid := false
 	for attempt := 1; attempt <= a.cfg.MaxAttempts; attempt++ {
 		text, err := a.llm.Chat(ctx, msgs, 400, a.cfg.Temperature)
 		invalid = false
 		if err == nil {
-			err = check.JapanesePost(text, maxRunes)
+			err = validate(text)
 			invalid = err != nil
 		}
 		if err == nil {
