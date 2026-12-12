@@ -230,7 +230,6 @@ function ReplyItem({ reply, dateLocale, canMention, isDeleting, onMention, onRep
         <li className="text-sm">
             <div className="flex items-center gap-2 text-xs text-muted-foreground mb-0.5 min-w-0">
                 <CornerDownRight className="w-3 h-3 shrink-0" />
-                <UserAvatar name={reply.author?.displayName} imageUrl={reply.author?.profileImageUrl} className="w-5 h-5 text-[10px]" />
                 {reply.author && <LevelBadge level={reply.author.level} isAdmin={reply.author.isAdmin} isBot={reply.author.isBot} />}
                 <span className={cn('font-semibold truncate min-w-0', reply.author ? 'text-foreground' : 'italic')}>{authorName}</span>
                 {relativeTime && (
@@ -239,7 +238,10 @@ function ReplyItem({ reply, dateLocale, canMention, isDeleting, onMention, onRep
                     </time>
                 )}
             </div>
-            <p className="text-foreground whitespace-pre-wrap min-w-0 break-words">{reply.content}</p>
+            <div className="mt-1 flex items-start gap-2.5">
+                <UserAvatar name={reply.author?.displayName} imageUrl={reply.author?.profileImageUrl} className="w-10 h-10 text-base" />
+                <p className="flex-1 self-center text-foreground whitespace-pre-wrap min-w-0 break-words">{reply.content}</p>
+            </div>
             <div className="mt-1 flex items-center gap-3 text-xs">
                 {canMention && mentionName && (
                     <button
