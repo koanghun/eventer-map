@@ -1125,7 +1125,8 @@ func (s *CreditService) VoteModificationRequestTrust(ctx context.Context, reques
 	var replacedImageURL string
 	var rejectedMediaURL string
 	var requiredScore int32
-	runTrustVote := func(q repository.Querier) error {
+	var voteAdded, voteRemoved bool
+	applyTrustVote := func(q repository.Querier) error {
 		var err error
 		if score == 0 {
 			var deleted int64
@@ -1133,19 +1134,13 @@ func (s *CreditService) VoteModificationRequestTrust(ctx context.Context, reques
 				UserID:    userID,
 				RequestID: requestID,
 			})
-			if err == nil && deleted == 1 {
-				err = revokePoints(ctx, q, PointVoteModificationRequest, userID)
-			}
+			voteRemoved = deleted == 1
 		} else {
-			var inserted bool
-			inserted, err = q.UpsertModificationRequestVote(ctx, repository.UpsertModificationRequestVoteParams{
+			voteAdded, err = q.UpsertModificationRequestVote(ctx, repository.UpsertModificationRequestVoteParams{
 				UserID:    userID,
 				RequestID: requestID,
 				Score:     score,
 			})
-			if err == nil && inserted {
-				err = awardPoints(ctx, q, userID, PointVoteModificationRequest)
-			}
 		}
 		if err != nil {
 			return err
@@ -1196,7 +1191,18 @@ func (s *CreditService) VoteModificationRequestTrust(ctx context.Context, reques
 		return nil
 	}
 
-	if err := s.repo.InTx(ctx, runTrustVote); err != nil {
+	if err := s.repo.InTx(ctx, func(q repository.Querier) error {
+		if err := applyTrustVote(q); err != nil {
+			return err
+		}
+		switch {
+		case voteAdded:
+			return awardPoints(ctx, q, userID, PointVoteModificationRequest)
+		case voteRemoved:
+			return revokePoints(ctx, q, PointVoteModificationRequest, userID)
+		}
+		return nil
+	}); err != nil {
 		return nil, err
 	}
 	if replacedImageURL != "" {

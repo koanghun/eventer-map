@@ -936,7 +936,7 @@ function EventFormPaneContent({
                         <div className="rounded-md border border-primary/25 bg-primary/5 px-2.5 py-2 text-[11px] text-foreground/90 break-words">
                             {t(
                                 'modRequest.officialEditNotice',
-                                'Each modified field of official data is submitted as an individual modification request and applied immediately once its credit score reaches +5.'
+                                'Each modified field of official data is submitted as an individual modification request and applied immediately once its trust score reaches the required score (+5 to +10, depending on the data\'s credit score).'
                             )}
                         </div>
                     )}
