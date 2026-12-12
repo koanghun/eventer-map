@@ -27,12 +27,12 @@
                 "item1": "Other users can cast a credit vote (+1 / −1) on pending data. Authors can't vote on their own data.",
                 "item2": "With at least 5 votes and a score of +5 or higher sustained for 24 hours, the data is promoted to official.",
                 "item3": "If the score stays at −5 or lower for 24 hours, the data is deleted automatically.",
-                "item4": "While pending, only the author and admins can edit or delete it."
+                "item4": "While pending, only the author and admins can edit or delete it. If the author changes the content while the score is positive, the votes received so far are reset."
             },
             "modRequest": {
                 "title": "Modification requests for official data",
                 "item1": "Official data can't be edited directly. Submit a \"modification request\" with your changes and a reason.",
-                "item2": "With at least 5 votes, a request is applied immediately when its trust score reaches +5, and removed at −5 or lower.",
+                "item2": "A request is applied immediately when its trust score exceeds the official data's credit score (minimum +5, maximum +10), and removed at −5 or lower.",
                 "item3": "Requests that aren't decided within 7 days expire automatically."
             },
             "personal": {
@@ -635,7 +635,7 @@
         "collapsedHint": "Expand",
         "propose": "Request Edit",
         "proposeEditTitle": "Propose Official Data Edit",
-        "officialEditNotice": "Each modified field of official data is submitted as an individual modification request and applied immediately once its credit score reaches +5.",
+        "officialEditNotice": "Each modified field of official data is submitted as an individual modification request and applied immediately once its trust score reaches the required score (+5 to +10, depending on the data's credit score).",
         "reason": "Reason",
         "reasonPlaceholder": "Explain why this change is needed",
         "submit": "Submit Request",
@@ -649,6 +649,7 @@
         "rejectedByCredit": "Modification request was removed due to low credit score.",
         "actionFailed": "Failed to process request.",
         "applyNow": "Apply Immediately (Admin)",
+        "requiredTrustScore": "+{{score}} required",
         "trustScore": "Trust Score"
     },
     "points": {

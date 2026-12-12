@@ -253,7 +253,26 @@ func (s *ArtistService) UpdateArtist(ctx context.Context, artistID uuid.UUID, in
 		params.ProfileImageUrl = sql.NullString{String: imageURL, Valid: true}
 	}
 
-	updated, err := s.repo.UpdateArtist(ctx, params)
+	var updated repository.Artist
+	err = s.repo.InTx(ctx, func(q repository.Querier) error {
+		// 투표·자동 승격과 겹치지 않도록 행을 잠그고, 그 사이 승인됐는지 다시 확인합니다.
+		var err error
+		if artist, err = q.GetArtistForUpdate(ctx, artistID); err != nil {
+			return err
+		}
+		if err := canMutateEntity(user, artist.Status, artist.AuthorID); err != nil {
+			return err
+		}
+		if updated, err = q.UpdateArtist(ctx, params); err != nil {
+			return err
+		}
+		if !authorEditInvalidatesVotes(user, artist.CreditScore, artistContentChanged(artist, updated)) {
+			return nil
+		}
+		updated.CreditScore, updated.CreditCount = 0, 0
+		updated.HighCreditSince, updated.LowCreditSince = sql.NullTime{}, sql.NullTime{}
+		return resetCreditVotes(ctx, q, q.ResetArtistCreditVotes, artistID)
+	})
 	if err != nil {
 		if uploadedImageURL != "" && s.uploader != nil {
 			if delErr := s.uploader.DeleteArtistProfileImageByURL(ctx, uploadedImageURL); delErr != nil {

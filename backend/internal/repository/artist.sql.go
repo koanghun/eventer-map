@@ -163,6 +163,35 @@ func (q *Queries) GetArtist(ctx context.Context, id uuid.UUID) (Artist, error) {
 	return i, err
 }
 
+const getArtistForUpdate = `-- name: GetArtistForUpdate :one
+SELECT id, official_name, hiragana, gender, profile_image_url, rating_sum, rating_count, status, author_id, created_at, updated_at, disambiguation, credit_score, credit_count, high_credit_since, low_credit_since FROM artists
+WHERE id = $1 FOR UPDATE LIMIT 1
+`
+
+func (q *Queries) GetArtistForUpdate(ctx context.Context, id uuid.UUID) (Artist, error) {
+	row := q.db.QueryRowContext(ctx, getArtistForUpdate, id)
+	var i Artist
+	err := row.Scan(
+		&i.ID,
+		&i.OfficialName,
+		&i.Hiragana,
+		&i.Gender,
+		&i.ProfileImageUrl,
+		&i.RatingSum,
+		&i.RatingCount,
+		&i.Status,
+		&i.AuthorID,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.Disambiguation,
+		&i.CreditScore,
+		&i.CreditCount,
+		&i.HighCreditSince,
+		&i.LowCreditSince,
+	)
+	return i, err
+}
+
 const listArtists = `-- name: ListArtists :many
 SELECT id, official_name, hiragana, gender, profile_image_url, rating_sum, rating_count, status, author_id, created_at, updated_at, disambiguation, credit_score, credit_count, high_credit_since, low_credit_since FROM artists a
 WHERE 

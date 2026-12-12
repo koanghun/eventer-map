@@ -118,6 +118,41 @@ SET
 WHERE id = @id::uuid
 RETURNING id, status, credit_score, credit_count, high_credit_since, low_credit_since;
 
+-- Credit Reset (작성자가 PENDING 콘텐츠를 수정해 기존 찬성이 무효가 될 때)
+-- 호출 전에 Get*ForUpdate 로 엔티티 행을 잠가야 동시 투표와 어긋나지 않습니다.
+-- name: ResetEventCreditVotes :many
+WITH deleted AS (
+    DELETE FROM event_credit_votes WHERE event_id = @id::uuid
+    RETURNING user_id
+), reset AS (
+    UPDATE events
+    SET credit_score = 0, credit_count = 0, high_credit_since = NULL, low_credit_since = NULL
+    WHERE id = @id::uuid
+)
+SELECT user_id FROM deleted;
+
+-- name: ResetArtistCreditVotes :many
+WITH deleted AS (
+    DELETE FROM artist_credit_votes WHERE artist_id = @id::uuid
+    RETURNING user_id
+), reset AS (
+    UPDATE artists
+    SET credit_score = 0, credit_count = 0, high_credit_since = NULL, low_credit_since = NULL
+    WHERE id = @id::uuid
+)
+SELECT user_id FROM deleted;
+
+-- name: ResetVenueCreditVotes :many
+WITH deleted AS (
+    DELETE FROM venue_credit_votes WHERE venue_id = @id::uuid
+    RETURNING user_id
+), reset AS (
+    UPDATE venues
+    SET credit_score = 0, credit_count = 0, high_credit_since = NULL, low_credit_since = NULL
+    WHERE id = @id::uuid
+)
+SELECT user_id FROM deleted;
+
 -- Sustained Lifecycle Transitions (Promote / Delete after sustained duration)
 -- name: PromoteSustainedEvents :exec
 UPDATE events

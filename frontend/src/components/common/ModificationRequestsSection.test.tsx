@@ -295,6 +295,7 @@ describe('ModificationRequestsSection', () => {
                 status: 'PENDING',
                 trustScore: 2,
                 trustCount: 2,
+                requiredTrustScore: 6,
                 myTrustScore: 0,
             },
         ];
@@ -308,6 +309,7 @@ describe('ModificationRequestsSection', () => {
         fireEvent.click(screen.getByRole('button', { name: /공인 데이터 수정 요청/ }));
         const previewImg = screen.getByRole('img', { name: '프로필 이미지' });
         expect(previewImg).toHaveAttribute('src', 'https://cdn.example.com/artists/profiles/proposed.png');
+        expect(screen.getByText('/ 필요 +6')).toBeInTheDocument();
     });
 
     it('labels schedule fields of period events as start date and opening/closing times', () => {
@@ -322,6 +324,7 @@ describe('ModificationRequestsSection', () => {
                 status: 'PENDING',
                 trustScore: 0,
                 trustCount: 0,
+                requiredTrustScore: 5,
                 myTrustScore: 0,
             },
         ];

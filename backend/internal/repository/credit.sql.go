@@ -456,6 +456,113 @@ func (q *Queries) RecalculateVenueCredit(ctx context.Context, arg RecalculateVen
 	return i, err
 }
 
+const resetArtistCreditVotes = `-- name: ResetArtistCreditVotes :many
+WITH deleted AS (
+    DELETE FROM artist_credit_votes WHERE artist_id = $1::uuid
+    RETURNING user_id
+), reset AS (
+    UPDATE artists
+    SET credit_score = 0, credit_count = 0, high_credit_since = NULL, low_credit_since = NULL
+    WHERE id = $1::uuid
+)
+SELECT user_id FROM deleted
+`
+
+func (q *Queries) ResetArtistCreditVotes(ctx context.Context, id uuid.UUID) ([]uuid.UUID, error) {
+	rows, err := q.db.QueryContext(ctx, resetArtistCreditVotes, id)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []uuid.UUID
+	for rows.Next() {
+		var user_id uuid.UUID
+		if err := rows.Scan(&user_id); err != nil {
+			return nil, err
+		}
+		items = append(items, user_id)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const resetEventCreditVotes = `-- name: ResetEventCreditVotes :many
+WITH deleted AS (
+    DELETE FROM event_credit_votes WHERE event_id = $1::uuid
+    RETURNING user_id
+), reset AS (
+    UPDATE events
+    SET credit_score = 0, credit_count = 0, high_credit_since = NULL, low_credit_since = NULL
+    WHERE id = $1::uuid
+)
+SELECT user_id FROM deleted
+`
+
+// Credit Reset (작성자가 PENDING 콘텐츠를 수정해 기존 찬성이 무효가 될 때)
+// 호출 전에 Get*ForUpdate 로 엔티티 행을 잠가야 동시 투표와 어긋나지 않습니다.
+func (q *Queries) ResetEventCreditVotes(ctx context.Context, id uuid.UUID) ([]uuid.UUID, error) {
+	rows, err := q.db.QueryContext(ctx, resetEventCreditVotes, id)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []uuid.UUID
+	for rows.Next() {
+		var user_id uuid.UUID
+		if err := rows.Scan(&user_id); err != nil {
+			return nil, err
+		}
+		items = append(items, user_id)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const resetVenueCreditVotes = `-- name: ResetVenueCreditVotes :many
+WITH deleted AS (
+    DELETE FROM venue_credit_votes WHERE venue_id = $1::uuid
+    RETURNING user_id
+), reset AS (
+    UPDATE venues
+    SET credit_score = 0, credit_count = 0, high_credit_since = NULL, low_credit_since = NULL
+    WHERE id = $1::uuid
+)
+SELECT user_id FROM deleted
+`
+
+func (q *Queries) ResetVenueCreditVotes(ctx context.Context, id uuid.UUID) ([]uuid.UUID, error) {
+	rows, err := q.db.QueryContext(ctx, resetVenueCreditVotes, id)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []uuid.UUID
+	for rows.Next() {
+		var user_id uuid.UUID
+		if err := rows.Scan(&user_id); err != nil {
+			return nil, err
+		}
+		items = append(items, user_id)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const upsertArtistCreditVote = `-- name: UpsertArtistCreditVote :one
 INSERT INTO artist_credit_votes (user_id, artist_id, score)
 VALUES ($1, $2, $3)

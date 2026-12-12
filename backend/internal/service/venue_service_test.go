@@ -421,7 +421,7 @@ func TestVenueModificationCollisionAtApplyDropsRequest(t *testing.T) {
 		ID: uuid.New(), EntityType: "VENUE", EntityID: venue.ID,
 		AuthorID:     uuid.NullUUID{UUID: uuid.New(), Valid: true},
 		ProposedData: []byte(`{"officialName":"Zepp Haneda"}`),
-		Status:       "PENDING", TrustScore: ApplyTrustThreshold, TrustCount: MinTrustVotes,
+		Status:       "PENDING", TrustScore: MinApplyTrustThreshold, TrustCount: MinTrustVotes,
 	}
 
 	type calls struct {
@@ -452,6 +452,8 @@ func TestVenueModificationCollisionAtApplyDropsRequest(t *testing.T) {
 					return &stubRows{cols: []string{"inserted"}, data: [][]driver.Value{{true}}}, nil
 				case strings.Contains(query, "name: GetModificationRequest :one"):
 					return modificationRequestStubRows(req, true), nil
+				case strings.Contains(query, "name: GetEntityCreditScore"):
+					return &stubRows{cols: []string{"credit_score"}, data: [][]driver.Value{{int64(0)}}}, nil
 				case strings.Contains(query, "name: RecalculateModificationRequestTrust"):
 					return modificationRequestStubRows(req, false), nil
 				case listHighTrust && strings.Contains(query, "name: ListSustainedHighTrustModificationRequests"):

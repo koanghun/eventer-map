@@ -823,6 +823,9 @@ function ModificationProposalForm({
                                                         >
                                                             {req.trustScore > 0 ? `+${req.trustScore}` : req.trustScore}
                                                         </span>
+                                                        <span className="text-muted-foreground tabular-nums">
+                                                            / {t('modRequest.requiredTrustScore', { score: req.requiredTrustScore, defaultValue: '+{{score}} required' })}
+                                                        </span>
                                                         <span className="text-muted-foreground">({req.trustCount})</span>
                                                     </div>
                                                     <div className="flex items-center gap-1 shrink-0">

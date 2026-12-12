@@ -16,7 +16,7 @@ Eventer Map은 사용자가 공연장·아티스트·이벤트 정보를 자유�
 2. **2계층 — 공인 데이터 필드별 수정 리퀘스트 및 즉시 반영 (`Field-Level Modification Request & Trust Score`)**:
    - `APPROVED` 상태가 된 공인 데이터는 작성자 본인을 포함한 일반 유저가 직접 덮어쓸 수 없으며, 수정 폼(`EventFormPane` 등)에서 변경을 저장하면 **변경된 필드별(`타이틀`, `개연 시간`, `출연자` 등)로 개별 수정 리퀘스트가 분리 등록**됩니다.
    - 상세 화면의 기본 정보 바로 아래에 **기본적으로 접힌(`isExpanded = false`)** 상태로 표시되며, 펼쳤을 때 개별 수정 항목마다 커뮤니티가 `+1` / `-1` 신용(신뢰) 점수를 투표합니다.
-   - **최소 5표(`MinTrustVotes = 5`) 이상 & 순점수 `+5` 이상에 도달하면 24시간 대기 없이 즉시 실제 데이터에 반영되고 해당 수정 리퀘스트는 삭제**됩니다. 반대로 **최소 5표 이상 & 순점수 `-5` 이하에 도달하면 즉시 삭제**됩니다.
+   - **순점수가 필요 점수(대상 데이터의 `credit_score + 1`, 최소 `+5` · 최대 `+10`)에 도달하면 24시간 대기 없이 즉시 실제 데이터에 반영되고 해당 수정 리퀘스트는 삭제**됩니다. 반대로 **최소 5표 이상 & 순점수 `-5` 이하에 도달하면 즉시 삭제**됩니다.
 
 ### 1.1. 만족도 평점(`rating`)과 데이터 신뢰도(`credit` / `trust`)의 역할 분리
 
@@ -28,7 +28,7 @@ Eventer Map은 초기 마이그레이션(`000008`~`000009`)에서 아티스트·
 | **대상** | `events` (아티스트·공연장은 이벤트 평균에서 파생 캐시) | `events`, `artists`, `venues` | `modification_requests` (`APPROVED` 대상 필드별 항목) |
 | **참여 자격** | 이벤트 참가자(`event_user_actions.status = 2`) | 작성자 본인 제외한 모든 활성(`!is_banned`) 인증 유저 | 작성자 본인 제외한 모든 활성(`!is_banned`) 인증 유저 |
 | **점수 체계** | 1~5점 정수 별점 (`user_event_ratings`) | `+1` / `-1` / `0`(취소) (`*_credit_votes`) | `+1` / `-1` / `0`(취소) (`modification_request_votes`) |
-| **상태 영향** | 검색/대표 출연자 정렬 가중치에만 반영 | 24h 지속 조건 충족 시 `APPROVED` 승격 또는 `PENDING` 레코드 삭제 | `>= 5표 & >= +5` 도달 즉시 엔티티 반영 후 리퀘스트 삭제 (`<= -5` 도달 시 즉시 삭제) |
+| **상태 영향** | 검색/대표 출연자 정렬 가중치에만 반영 | 24h 지속 조건 충족 시 `APPROVED` 승격 또는 `PENDING` 레코드 삭제 | 필요 점수(`credit_score + 1`, `+5`~`+10`) 도달 즉시 엔티티 반영 후 리퀘스트 삭제 (`<= -5` 도달 시 즉시 삭제) |
 
 ---
 
@@ -83,7 +83,7 @@ stateDiagram-v2
 
     PENDING --> APPROVED: "관리자 즉시 승인 (POST .../approve)<br/>OR high_credit_since <= NOW() - 24h"
     PENDING --> DELETED: "low_credit_since <= NOW() - 24h<br/>(레코드 물리 삭제)"
-    APPROVED --> APPROVED: "수정 요청(>=5표 & >=+5) 즉시 반영<br/>(낮은 신용 점수로 자동 삭제되지 않음)"
+    APPROVED --> APPROVED: "수정 요청(필요 점수 +5~+10 도달) 즉시 반영<br/>(낮은 신용 점수로 자동 삭제되지 않음)"
 ```
 
 ### 3.2. 판정 임계 상수 (`backend/internal/service/credit_service.go`)
@@ -137,7 +137,12 @@ sequenceDiagram
    - `low_credit_since`: `status = 'PENDING'` 이고 `credit_count >= 5` 이며 `credit_score <= -5`이면 `COALESCE(low_credit_since, NOW())`를 적용하고, 조건에서 벗어나거나 `APPROVED` 상태면 `NULL`로 초기화합니다.
 3. **일시적 스파이크 방어**:
    - 24시간이 지나기 전에 단 1표라도 취소·반대 투표가 발생해 `credit_score < 5` 또는 `credit_count < 5`가 되면 `high_credit_since`가 `NULL`로 리셋됩니다. 이후 다시 조건을 달성하면 새로운 `NOW()`부터 24시간을 다시 카운트합니다.
-4. **지속 기간 만료 시 배치 전이**:
+4. **작성자 수정 시 투표 초기화 (`Reset*CreditVotes`, `credit_reset.go`)**:
+   - 작성자가 `PENDING` 콘텐츠를 실제로 변경했고 `credit_score > 0`이면 해당 투표를 모두 삭제하고 점수·투표 수·타이머를 초기화합니다. 찬성은 수정 전 내용에 대한 것이므로, 바뀐 내용이 기존 표로 승격되지 않게 합니다. 삭제된 투표의 `VOTE_CREDIT` 포인트는 회수하며, 다시 투표하면 다시 지급합니다.
+   - `credit_score <= 0`이면 유지합니다. 사소한 수정으로 저신뢰 자동 삭제를 피할 수 없게 하기 위해서입니다.
+   - 값이 바뀌지 않은 저장과 관리자의 수정은 투표를 초기화하지 않습니다.
+   - 투표와 수정은 모두 엔티티 행을 먼저 잠그므로(`Get*ForUpdate`), 동시에 실행돼도 점수와 투표 행이 어긋나지 않고 수정 직전에 승인된 데이터를 작성자가 덮어쓸 수 없습니다.
+5. **지속 기간 만료 시 배치 전이**:
    - `PromoteSustained{Events|Artists|Venues}`: `WHERE status = 'PENDING' AND high_credit_since IS NOT NULL AND high_credit_since <= NOW() - 24h` 조건을 만족하는 행을 `status = 'APPROVED'`, `high_credit_since = NULL`, `low_credit_since = NULL`로 승격합니다.
    - `DeleteSustainedLowCredit{Events|Artists|Venues}`: `WHERE status = 'PENDING' AND low_credit_since IS NOT NULL AND low_credit_since <= NOW() - 24h` 조건을 만족하는 행을 물리 삭제(`DELETE`)합니다.
 
@@ -159,7 +164,7 @@ flowchart TD
     Create --> AdminApply["관리자 즉시 반영<br/>POST /modification-requests/{requestId}/apply"]
     Create --> ManualDelete["직접 삭제<br/>DELETE /modification-requests/{requestId}<br/>(PENDING 작성자 본인 또는 관리자)"]
 
-    Vote --> CheckHigh{"trust_count >= 5 AND<br/>trust_score >= +5?"}
+    Vote --> CheckHigh{"trust_count >= 5 AND<br/>trust_score >= 필요 점수(+5~+10)?"}
     CheckHigh -- "예 (24시간 대기 없음)" --> TxApply["단일 DB 트랜잭션:<br/>1. 대상 엔티티의 해당 필드 즉시 업데이트<br/>2. 수정 리퀘스트 DB 즉시 삭제 (status='APPLIED' 응답)"]
     AdminApply --> TxApply
 
@@ -173,7 +178,9 @@ flowchart TD
 | 상수명 | 값 | 설명 |
 | :--- | :---: | :--- |
 | `MinTrustVotes` | `5` | 수정 리퀘스트 자동 반영·삭제가 발동하기 위한 최소 누적 투표 수 (`trust_count`) |
-| `ApplyTrustThreshold` | `+5` | 실제 엔티티 반영 및 리퀘스트 삭제 발동 기준 순점수 (`trust_score >= 5`) |
+| `MinApplyTrustThreshold` | `+5` | 필요 점수의 하한. 신용 점수가 0에 가까운 관리자 승인 데이터가 소수 표로 바뀌는 것을 막음 |
+| `MaxApplyTrustThreshold` | `+10` | 필요 점수의 상한. 신용 점수가 높은 데이터가 수정 불가능해지는 것을 막음 |
+| `requiredTrustScore()` | `credit_score + 1` | 실제 엔티티 반영 기준 순점수. 위 하한·상한으로 제한하며 API는 `requiredTrustScore`로 반환 (예: 신용 점수 4 이하 → 5, 5 → 6, 9 이상 → 10) |
 | `RejectTrustThreshold` | `-5` | 수정 리퀘스트 기각(즉시 삭제) 발동 기준 순점수 (`trust_score <= -5`) |
 | `SustainedTrustDuration` | `0` | 24시간 대기 없이 임계치 도달 즉시 반영·삭제 처리 |
 | `ModificationRequestTTL` | `7 * 24 * time.Hour` | 미결(`PENDING`) 수정 리퀘스트 자동 만료 삭제 기한 (등록 후 7일) |
@@ -193,7 +200,7 @@ flowchart TD
    - `score`는 `-1`, `0`, `1` 중 하나여야 합니다 (`400 Bad Request`, `ErrInvalidCreditScore`).
    - 요청 작성자 본인은 투표할 수 없습니다 (`403 Forbidden`, `ErrSelfVoteNotAllowed`).
    - 단일 DB 트랜잭션 내에서 투표 Upsert/Delete 및 `RecalculateModificationRequestTrust` 실행 후:
-     - `trust_count >= 5 && trust_score >= +5` 도달 즉시 동일 트랜잭션에서 `applyModificationWithQueries()`로 대상 엔티티의 해당 필드를 업데이트하고, `DeleteModificationRequest()`로 리퀘스트를 DB에서 삭제한 뒤 `status: "APPLIED"`를 반환합니다.
+     - `trust_count >= 5 && trust_score >= requiredTrustScore` 도달 즉시 동일 트랜잭션에서 `applyModificationWithQueries()`로 대상 엔티티의 해당 필드를 업데이트하고, `DeleteModificationRequest()`로 리퀘스트를 DB에서 삭제한 뒤 `status: "APPLIED"`를 반환합니다.
      - `trust_count >= 5 && trust_score <= -5` 도달 즉시 동일 트랜잭션에서 `DeleteModificationRequest()`로 기각된 리퀘스트를 DB에서 삭제합니다.
 3. **직접 삭제 (`DeleteModificationRequest`)**:
    - `ADMIN`은 상태와 무관하게 삭제 가능.
@@ -308,7 +315,7 @@ flowchart LR
 | `GET /modification-requests` | `listModificationRequests` | ⚪️ (선택) | `200` (`ModificationRequestListResponse`, 로그인 시 `myTrustScore` 포함), `400` |
 | `POST /modification-requests` | `createModificationRequest` | 🟢 활성 유저 | `201` (`ModificationRequest`, 변경된 필드별 개별 행 생성), `400` (비공인/빈 변경), `403`, `404`, `409` (`DUPLICATE_MODIFICATION_REQUEST`) |
 | `DELETE /modification-requests/{requestId}` | `deleteModificationRequest` | 🟢 작성자(`PENDING`) / `ADMIN` | `204`, `403`, `404` |
-| `PUT /modification-requests/{requestId}/trust` | `voteModificationRequestTrust` | 🟢 활성 유저 | `200` (`ModificationRequest`, `>=5표 & >=+5` 시 즉시 반영·삭제 후 `status: "APPLIED"`), `400`, `403`, `404` |
+| `PUT /modification-requests/{requestId}/trust` | `voteModificationRequestTrust` | 🟢 활성 유저 | `200` (`ModificationRequest`, 필요 점수(`requiredTrustScore`) 도달 시 즉시 반영·삭제 후 `status: "APPLIED"`), `400`, `403`, `404` |
 | `POST /modification-requests/{requestId}/apply` | `applyModificationRequest` | 🟢 `ADMIN` | `200` (`ModificationRequest`, 즉시 반영 후 삭제, `status: "APPLIED"`), `400`, `403`, `404` |
 
 > [!TIP]

@@ -33,6 +33,12 @@ export interface ModificationRequest {
   myTrustScore: ModificationRequestMyTrustScore;
   proposedData: ModificationRequestProposedData;
   reason: string;
+  /**
+   * 즉시 반영에 필요한 신뢰 점수 (대상 데이터의 신용 점수 + 1, 최소 5 · 최대 10)
+   * @minimum 5
+   * @maximum 10
+   */
+  requiredTrustScore: number;
   /** @nullable */
   resolvedAt?: string | null;
   status: ModificationRequestStatus;

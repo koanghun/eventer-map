@@ -82,8 +82,11 @@ type Querier interface {
 	FollowArtist(ctx context.Context, arg FollowArtistParams) error
 	FollowUser(ctx context.Context, arg FollowUserParams) error
 	GetArtist(ctx context.Context, id uuid.UUID) (Artist, error)
+	GetArtistForUpdate(ctx context.Context, id uuid.UUID) (Artist, error)
 	GetArtistsForEvent(ctx context.Context, eventID uuid.UUID) ([]Artist, error)
 	GetDailyVisit(ctx context.Context) (int32, error)
+	// 대상이 이미 삭제됐으면 0을 반환합니다.
+	GetEntityCreditScore(ctx context.Context, arg GetEntityCreditScoreParams) (int32, error)
 	GetEvent(ctx context.Context, id uuid.UUID) (Event, error)
 	GetEventAttendees(ctx context.Context, arg GetEventAttendeesParams) ([]GetEventAttendeesRow, error)
 	GetEventForUpdate(ctx context.Context, id uuid.UUID) (Event, error)
@@ -103,6 +106,7 @@ type Querier interface {
 	GetUserRatingForEvent(ctx context.Context, arg GetUserRatingForEventParams) (UserEventRating, error)
 	GetUserVenueCreditVote(ctx context.Context, arg GetUserVenueCreditVoteParams) (int32, error)
 	GetVenue(ctx context.Context, id uuid.UUID) (Venue, error)
+	GetVenueForUpdate(ctx context.Context, id uuid.UUID) (Venue, error)
 	GetVerificationTokenByEmail(ctx context.Context, email string) (VerificationToken, error)
 	IncrementDailyVisit(ctx context.Context) (int32, error)
 	IncrementUserTokenVersion(ctx context.Context, id uuid.UUID) error
@@ -166,8 +170,13 @@ type Querier interface {
 	RecalculateVenueRatingFromEvents(ctx context.Context, id uuid.UUID) error
 	// The max_attempts-th consecutive failure locks password login until lock_until and restarts the count.
 	RecordFailedLogin(ctx context.Context, arg RecordFailedLoginParams) (sql.NullTime, error)
+	ResetArtistCreditVotes(ctx context.Context, id uuid.UUID) ([]uuid.UUID, error)
+	// Credit Reset (작성자가 PENDING 콘텐츠를 수정해 기존 찬성이 무효가 될 때)
+	// 호출 전에 Get*ForUpdate 로 엔티티 행을 잠가야 동시 투표와 어긋나지 않습니다.
+	ResetEventCreditVotes(ctx context.Context, id uuid.UUID) ([]uuid.UUID, error)
 	// Affects no row while locked, so a correct guess racing a concurrent lockout is refused.
 	ResetFailedLogins(ctx context.Context, id uuid.UUID) (int64, error)
+	ResetVenueCreditVotes(ctx context.Context, id uuid.UUID) ([]uuid.UUID, error)
 	ResolveReplyContentReports(ctx context.Context, arg ResolveReplyContentReportsParams) (int64, error)
 	// 스레드가 지워질 때: 그 스레드와 답글들에 걸린 미처리 신고를 처리됨으로
 	ResolveThreadContentReports(ctx context.Context, arg ResolveThreadContentReportsParams) (int64, error)

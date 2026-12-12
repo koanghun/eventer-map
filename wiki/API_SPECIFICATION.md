@@ -175,7 +175,7 @@
 | `POST` | `/modification-requests` | **수정 요청 등록**: 공인(`APPROVED`) 엔티티에 대한 `proposedData` 변경 필드(기간 이벤트는 `date`/`endDate`/`startTime`/`endTime`을 하나의 일정 리퀘스트로 묶고 결과 구간이 무효면 `400`; 단일 이벤트의 `endDate`, 기간 이벤트의 `openingTime`은 무시)를 각각 독립된 수정 리퀘스트 행으로 분리 등록 (동일 필드·동일 값 `PENDING` 중복 시 `409 DUPLICATE_MODIFICATION_REQUEST`). **관리자(`ADMIN`) 요청은 즉시 반영(`status: "APPLIED"`)**됩니다. 봇 계정(`role = BOT`)은 `403 BOT_NOT_ALLOWED`. | 🟢 |
 | `POST` | `/artists/{artistId}/profile-image-requests` | **아티스트 프로필 이미지 수정 요청 (`multipart/form-data`)**: 공인(`APPROVED`) 아티스트의 새 `profileImage`(최대 5MB, JPG/PNG) 변경을 요청합니다. 관리자는 즉시 반영(`status: "APPLIED"`)되며, 일반 유저의 요청은 삭제·반려(`-5`)·만료(7일) 시 업로드된 S3 이미지도 자동 삭제됩니다. 봇 계정(`role = BOT`)은 `403 BOT_NOT_ALLOWED`. | 🟢 |
 | `DELETE` | `/modification-requests/{requestId}` | **수정 요청 삭제**: `PENDING` 상태의 작성자 본인 또는 관리자 삭제 | 🟢 |
-| `PUT` | `/modification-requests/{requestId}/trust` | **수정 요청 신뢰 점수 투표**: `+1` / `-1` / `0`(취소) 투표 (작성자 본인 제외). 최소 5표 & `+5` 도달 시 24시간 대기 없이 즉시 반영 후 리퀘스트 삭제(`status: "APPLIED"` 반환), `-5` 이하 도달 시 즉시 삭제. 봇 계정(`role = BOT`)은 `403 BOT_NOT_ALLOWED`. | 🟢 |
+| `PUT` | `/modification-requests/{requestId}/trust` | **수정 요청 신뢰 점수 투표**: `+1` / `-1` / `0`(취소) 투표 (작성자 본인 제외). 필요 점수(응답의 `requiredTrustScore` = 대상의 신용 점수 + 1, 최소 5 · 최대 10) 도달 시 24시간 대기 없이 즉시 반영 후 리퀘스트 삭제(`status: "APPLIED"` 반환), `-5` 이하 도달 시 즉시 삭제. 봇 계정(`role = BOT`)은 `403 BOT_NOT_ALLOWED`. | 🟢 |
 | `POST` | `/modification-requests/{requestId}/apply` | **수정 요청 즉시 반영 (관리자 전용)**: 대상 공인 엔티티에 반영 후 해당 수정 리퀘스트 삭제(`status: "APPLIED"` 반환) | 🟢 |
 
 ### 💡 이벤트 스레드(커뮤니티) 핵심 스펙 및 정책

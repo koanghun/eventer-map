@@ -573,9 +573,21 @@ func (s *EventService) UpdateEvent(ctx context.Context, eventID uuid.UUID, input
 	}
 
 	if err := s.repo.InTx(ctx, func(q repository.Querier) error {
-		oldArtists, _ := q.GetArtistsForEvent(ctx, eventID)
+		// 투표·자동 승격과 겹치지 않도록 행을 잠그고, 그 사이 승인됐는지 다시 확인합니다.
+		before, err := q.GetEventForUpdate(ctx, eventID)
+		if err != nil {
+			return err
+		}
+		if err := canMutateEntity(user, before.Status, before.AuthorID); err != nil {
+			return err
+		}
+		oldArtists, err := q.GetArtistsForEvent(ctx, eventID)
+		if err != nil {
+			return err
+		}
 
-		if _, err := q.UpdateEvent(ctx, params); err != nil {
+		after, err := q.UpdateEvent(ctx, params)
+		if err != nil {
 			return err
 		}
 
@@ -607,6 +619,9 @@ func (s *EventService) UpdateEvent(ctx context.Context, eventID uuid.UUID, input
 		}
 		_ = q.RecalculateEventArtistsRatingFromEvents(ctx, eventID)
 
+		if authorEditInvalidatesVotes(user, before.CreditScore, eventContentChanged(before, after, oldArtists, input.ArtistIDs)) {
+			return resetCreditVotes(ctx, q, q.ResetEventCreditVotes, eventID)
+		}
 		return nil
 	}); err != nil {
 		return nil, err

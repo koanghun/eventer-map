@@ -215,6 +215,39 @@ func (q *Queries) GetVenue(ctx context.Context, id uuid.UUID) (Venue, error) {
 	return i, err
 }
 
+const getVenueForUpdate = `-- name: GetVenueForUpdate :one
+SELECT id, official_name, address, latitude, longitude, related_links, capacity, rating_sum, rating_count, status, author_id, created_at, updated_at, credit_score, credit_count, high_credit_since, low_credit_since, normalized_name, english_name, normalized_english_name FROM venues
+WHERE id = $1 FOR UPDATE LIMIT 1
+`
+
+func (q *Queries) GetVenueForUpdate(ctx context.Context, id uuid.UUID) (Venue, error) {
+	row := q.db.QueryRowContext(ctx, getVenueForUpdate, id)
+	var i Venue
+	err := row.Scan(
+		&i.ID,
+		&i.OfficialName,
+		&i.Address,
+		&i.Latitude,
+		&i.Longitude,
+		pq.Array(&i.RelatedLinks),
+		&i.Capacity,
+		&i.RatingSum,
+		&i.RatingCount,
+		&i.Status,
+		&i.AuthorID,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.CreditScore,
+		&i.CreditCount,
+		&i.HighCreditSince,
+		&i.LowCreditSince,
+		&i.NormalizedName,
+		&i.EnglishName,
+		&i.NormalizedEnglishName,
+	)
+	return i, err
+}
+
 const listNearbyVenues = `-- name: ListNearbyVenues :many
 SELECT
     n.id,

@@ -15,8 +15,8 @@ API-First, end-to-end type-safe: PostgreSQL + Go (`net/http`, AWS Lambda) + Reac
 
 ## Domain invariants
 - `events`/`artists`/`venues`: `USER` creates `PENDING`, `ADMIN` creates `APPROVED`.
-- `PENDING`: only author/admin may PUT/DELETE; others credit-vote (`+1/-1/0`). ≥5 votes and net ≥+5 sustained 24h → `APPROVED`; ≤−5 sustained 24h → deleted.
-- `APPROVED`: only admin may PUT/DELETE; users submit `POST /modification-requests`, trust votes ±5 sustained 24h → `APPLIED` / deleted.
+- `PENDING`: only author/admin may PUT/DELETE; others credit-vote (`+1/-1/0`). ≥5 votes and net ≥+5 sustained 24h → `APPROVED`; ≤−5 sustained 24h → deleted. An author edit that changes content resets votes if the score is positive.
+- `APPROVED`: only admin may PUT/DELETE; users submit `POST /modification-requests`, trust score ≥ entity `credit_score`+1 (clamped to 5–10) → `APPLIED` immediately; ≤−5 → deleted immediately.
 - `is_banned = true` → `403` on create/edit/delete/vote/modification request.
 - Access token lives only in memory (`frontend/src/lib/axios.ts`); refresh token in HttpOnly+Secure cookie. `AuthMiddleware` rejects `x_reauth`/`refresh` tokens as Bearer.
 - X OAuth PKCE S256 uses `DynamoDBOAuthStateStore`; fails closed (`503 X_OAUTH_NOT_CONFIGURED`) outside local.

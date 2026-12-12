@@ -1373,11 +1373,14 @@ type ModificationRequest struct {
 	MyTrustScore   ModificationRequestMyTrustScore `json:"myTrustScore"`
 	ProposedData   map[string]interface{}          `json:"proposedData"`
 	Reason         string                          `json:"reason"`
-	ResolvedAt     *time.Time                      `json:"resolvedAt,omitempty"`
-	Status         ModificationRequestStatus       `json:"status"`
-	TrustCount     int                             `json:"trustCount"`
-	TrustScore     int                             `json:"trustScore"`
-	UpdatedAt      time.Time                       `json:"updatedAt"`
+
+	// RequiredTrustScore 즉시 반영에 필요한 신뢰 점수 (대상 데이터의 신용 점수 + 1, 최소 5 · 최대 10)
+	RequiredTrustScore int                       `json:"requiredTrustScore"`
+	ResolvedAt         *time.Time                `json:"resolvedAt,omitempty"`
+	Status             ModificationRequestStatus `json:"status"`
+	TrustCount         int                       `json:"trustCount"`
+	TrustScore         int                       `json:"trustScore"`
+	UpdatedAt          time.Time                 `json:"updatedAt"`
 }
 
 // ModificationRequestMyTrustScore defines model for ModificationRequest.MyTrustScore.
