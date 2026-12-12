@@ -92,7 +92,7 @@ func (s *Server) PostAuthSignupVerify(w http.ResponseWriter, r *http.Request) {
 		case errors.Is(err, service.ErrInvalidVerifyCode):
 			RespondErrorCode(w, http.StatusBadRequest, "INVALID_VERIFY_CODE", err.Error())
 		default:
-			RespondError(w, http.StatusBadRequest, err.Error())
+			respondServiceError(w, http.StatusBadRequest, err)
 		}
 		return
 	}
@@ -195,7 +195,7 @@ func (s *Server) PostAuthGoogle(w http.ResponseWriter, r *http.Request) {
 		case errors.Is(err, service.ErrGoogleEmailNotVerified):
 			RespondErrorCode(w, http.StatusForbidden, "GOOGLE_EMAIL_NOT_VERIFIED", err.Error())
 		case errors.Is(err, service.ErrInvalidGoogleToken):
-			RespondError(w, http.StatusUnauthorized, err.Error())
+			respondServiceError(w, http.StatusUnauthorized, err)
 		default:
 			log.Printf("Google login error: %v", err)
 			RespondError(w, http.StatusInternalServerError, "Failed to process Google login")

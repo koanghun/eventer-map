@@ -91,11 +91,11 @@ func (s *Server) CreateEventThreadReply(w http.ResponseWriter, r *http.Request, 
 	if err != nil {
 		switch {
 		case errors.Is(err, service.ErrInvalidThreadContent):
-			RespondError(w, http.StatusBadRequest, err.Error())
+			respondServiceError(w, http.StatusBadRequest, err)
 		case errors.Is(err, service.ErrUserNotFound):
 			RespondError(w, http.StatusUnauthorized, "user not authenticated")
 		case errors.Is(err, service.ErrUserBanned):
-			RespondError(w, http.StatusForbidden, "User is banned")
+			respondServiceError(w, http.StatusForbidden, err)
 		case errors.Is(err, service.ErrThreadNotFound):
 			RespondError(w, http.StatusNotFound, "Thread not found")
 		case errors.Is(err, service.ErrBotRateLimited):

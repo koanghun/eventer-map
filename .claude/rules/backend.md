@@ -10,7 +10,7 @@ paths:
 - `Handler -> Service -> Repository`:
   - Handler implements `ServerInterface` on `*Server`: params, `ParseJSON`, validation, `RespondJSON`/`RespondError`/`RespondErrorCode` (`internal/handler/response.go`). No business logic.
   - Service: first param `ctx context.Context`; never touches `http.Request`/`ResponseWriter`. Ban/role/ownership checks live here.
-- `RespondErrorCode(w, status, code, msg)` → add `errors.api.<code>` to all 4 locale files (`frontend/src/i18n/locales/{ko,ja,en,zh}.json`).
+- `RespondErrorCode(w, status, code, msg)` → add `errors.api.<code>` to all 4 locale files (`frontend/src/i18n/locales/{ko,ja,en,zh}.json`). The UI never shows the raw `error` text. Return service errors with `respondServiceError`; give one a code in `serviceErrorCodes` when the user needs to know the reason.
 - Lambda: no background goroutines; deferred transitions use 30s-throttled lazy evaluation (`CreditService.MaybeProcessSustainedLifecycle(ctx)`).
 - Keep `cmd/server/main.go` pool caps (`MaxOpenConns=2`, `MaxIdleConns=1`, `ConnMaxLifetime=5m`, `ConnMaxIdleTime=1m`).
 

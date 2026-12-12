@@ -26,9 +26,11 @@ func TestPutUsersMeProfileImageRejectsBadUploads(t *testing.T) {
 	cases := []struct {
 		name string
 		file []byte
+		code string
 	}{
-		{"missing file", nil},
-		{"not a JPG or PNG", []byte("GIF89a....")},
+		{"missing file", nil, ""},
+		{"not a JPG or PNG", []byte("GIF89a...."), "INVALID_IMAGE_FORMAT"},
+		{"over 5MB", make([]byte, maxArtistProfileImageSize+1), "IMAGE_TOO_LARGE"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -48,6 +50,9 @@ func TestPutUsersMeProfileImageRejectsBadUploads(t *testing.T) {
 
 			if rec.Code != http.StatusBadRequest {
 				t.Fatalf("status = %d, want 400 (%s)", rec.Code, rec.Body.String())
+			}
+			if tc.code != "" && !strings.Contains(rec.Body.String(), `"code":"`+tc.code+`"`) {
+				t.Fatalf("body %s missing code %s", rec.Body.String(), tc.code)
 			}
 		})
 	}

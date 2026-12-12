@@ -301,7 +301,7 @@ func (s *Server) GetEvents(w http.ResponseWriter, r *http.Request, params GetEve
 		case errors.Is(err, service.ErrMyActionAuthRequired), errors.Is(err, service.ErrFollowingArtistsAuthRequired):
 			RespondError(w, http.StatusUnauthorized, "user not authenticated")
 		case errors.Is(err, service.ErrInvalidActionStatus), errors.Is(err, service.ErrConflictingEventFilters):
-			RespondError(w, http.StatusBadRequest, err.Error())
+			respondServiceError(w, http.StatusBadRequest, err)
 		default:
 			log.Printf("[GetEvents] ListEvents error: %v", err)
 			RespondError(w, http.StatusInternalServerError, "Failed to retrieve events")
@@ -560,7 +560,7 @@ func (s *Server) PostEvents(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if errors.Is(err, service.ErrUserBanned) {
-			RespondError(w, http.StatusForbidden, "User is banned")
+			respondServiceError(w, http.StatusForbidden, err)
 			return
 		}
 		log.Printf("[PostEvents] CreateEvent error (title=%q, venueID=%s, authorID=%s): %v", input.Title, input.VenueID, input.AuthorID, err)
@@ -588,11 +588,11 @@ func (s *Server) PutEventsEventId(w http.ResponseWriter, r *http.Request, eventI
 	if err != nil {
 		switch {
 		case errors.Is(err, service.ErrUserBanned):
-			RespondError(w, http.StatusForbidden, "User is banned")
+			respondServiceError(w, http.StatusForbidden, err)
 		case errors.Is(err, service.ErrForbidden):
 			RespondError(w, http.StatusForbidden, "Only admins can update approved events, or authors can update their own pending events")
 		case errors.Is(err, service.ErrEventTypeImmutable):
-			RespondError(w, http.StatusBadRequest, err.Error())
+			respondServiceError(w, http.StatusBadRequest, err)
 		case errors.Is(err, service.ErrNotFound):
 			RespondError(w, http.StatusNotFound, "Event not found")
 		default:
@@ -613,7 +613,7 @@ func (s *Server) DeleteEventsEventId(w http.ResponseWriter, r *http.Request, eve
 	}
 	if err := s.services.Event.DeleteEvent(r.Context(), uuid.UUID(eventId), myID); err != nil {
 		if errors.Is(err, service.ErrUserBanned) || errors.Is(err, service.ErrForbidden) {
-			RespondError(w, http.StatusForbidden, err.Error())
+			respondServiceError(w, http.StatusForbidden, err)
 			return
 		}
 		if errors.Is(err, service.ErrNotFound) {
@@ -636,7 +636,7 @@ func (s *Server) PostEventsEventIdApprove(w http.ResponseWriter, r *http.Request
 	detail, err := s.services.Event.ApproveEvent(r.Context(), uuid.UUID(eventId), myID)
 	if err != nil {
 		if errors.Is(err, service.ErrUserBanned) || errors.Is(err, service.ErrForbidden) {
-			RespondError(w, http.StatusForbidden, err.Error())
+			respondServiceError(w, http.StatusForbidden, err)
 			return
 		}
 		if errors.Is(err, service.ErrNotFound) {
@@ -681,9 +681,9 @@ func (s *Server) PostEventsEventIdRate(w http.ResponseWriter, r *http.Request, e
 	if err := s.services.Event.RateEvent(r.Context(), eventId, userID, int32(reqBody.Score)); err != nil {
 		switch {
 		case errors.Is(err, service.ErrInvalidScore):
-			RespondError(w, http.StatusBadRequest, err.Error())
+			respondServiceError(w, http.StatusBadRequest, err)
 		case errors.Is(err, service.ErrNotAttendee):
-			RespondError(w, http.StatusForbidden, err.Error())
+			respondServiceError(w, http.StatusForbidden, err)
 		case errors.Is(err, service.ErrBotNotAllowed):
 			RespondErrorCode(w, http.StatusForbidden, "BOT_NOT_ALLOWED", err.Error())
 		default:
@@ -763,9 +763,9 @@ func (s *Server) PostEventsEventIdUltraOrange(w http.ResponseWriter, r *http.Req
 	if err != nil {
 		switch {
 		case errors.Is(err, service.ErrInvalidUltraOrangeAmount):
-			RespondError(w, http.StatusBadRequest, err.Error())
+			respondServiceError(w, http.StatusBadRequest, err)
 		case errors.Is(err, service.ErrUserBanned):
-			RespondError(w, http.StatusForbidden, "User is banned")
+			respondServiceError(w, http.StatusForbidden, err)
 		case errors.Is(err, service.ErrBotNotAllowed):
 			RespondErrorCode(w, http.StatusForbidden, "BOT_NOT_ALLOWED", err.Error())
 		case errors.Is(err, service.ErrNotFound):

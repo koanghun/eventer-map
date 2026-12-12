@@ -29,11 +29,11 @@ func (s *Server) handleCreditVote(w http.ResponseWriter, r *http.Request, entity
 	if err != nil {
 		switch {
 		case errors.Is(err, service.ErrInvalidCreditScore):
-			RespondError(w, http.StatusBadRequest, err.Error())
+			respondServiceError(w, http.StatusBadRequest, err)
 		case errors.Is(err, service.ErrCreditVoteClosed):
-			RespondError(w, http.StatusConflict, err.Error())
+			respondServiceError(w, http.StatusConflict, err)
 		case errors.Is(err, service.ErrUserBanned), errors.Is(err, service.ErrSelfVoteNotAllowed):
-			RespondError(w, http.StatusForbidden, err.Error())
+			respondServiceError(w, http.StatusForbidden, err)
 		case errors.Is(err, service.ErrBotNotAllowed):
 			RespondErrorCode(w, http.StatusForbidden, "BOT_NOT_ALLOWED", err.Error())
 		case errors.Is(err, service.ErrNotFound):
@@ -117,7 +117,7 @@ func (s *Server) ListModificationRequests(w http.ResponseWriter, r *http.Request
 	)
 	if err != nil {
 		if errors.Is(err, service.ErrInvalidEntityType) {
-			RespondError(w, http.StatusBadRequest, err.Error())
+			respondServiceError(w, http.StatusBadRequest, err)
 			return
 		}
 		RespondError(w, http.StatusInternalServerError, "failed to list modification requests")
@@ -158,7 +158,7 @@ func (s *Server) CreateModificationRequest(w http.ResponseWriter, r *http.Reques
 	if err != nil {
 		switch {
 		case errors.Is(err, service.ErrInvalidEntityType), errors.Is(err, service.ErrEmptyModification), errors.Is(err, service.ErrEntityNotOfficial), errors.Is(err, service.ErrInvalidEventSchedule):
-			RespondError(w, http.StatusBadRequest, err.Error())
+			respondServiceError(w, http.StatusBadRequest, err)
 		case errors.Is(err, service.ErrDuplicateModification):
 			RespondErrorCode(w, http.StatusConflict, "DUPLICATE_MODIFICATION_REQUEST", err.Error())
 		case errors.Is(err, service.ErrVenueAlreadyExists):
@@ -171,7 +171,7 @@ func (s *Server) CreateModificationRequest(w http.ResponseWriter, r *http.Reques
 		case errors.Is(err, service.ErrBotNotAllowed):
 			RespondErrorCode(w, http.StatusForbidden, "BOT_NOT_ALLOWED", err.Error())
 		case errors.Is(err, service.ErrUserBanned):
-			RespondError(w, http.StatusForbidden, err.Error())
+			respondServiceError(w, http.StatusForbidden, err)
 		case errors.Is(err, service.ErrNotFound):
 			RespondError(w, http.StatusNotFound, "target entity not found")
 		default:
@@ -196,7 +196,7 @@ func (s *Server) CreateArtistProfileImageModificationRequest(w http.ResponseWrit
 
 	file, contentType, imgErr := parseOptionalProfileImage(r)
 	if imgErr != nil {
-		RespondError(w, imgErr.status, imgErr.message)
+		imgErr.respond(w)
 		return
 	}
 	if file == nil {
@@ -217,11 +217,11 @@ func (s *Server) CreateArtistProfileImageModificationRequest(w http.ResponseWrit
 	if err != nil {
 		switch {
 		case errors.Is(err, service.ErrEntityNotOfficial):
-			RespondError(w, http.StatusBadRequest, err.Error())
+			respondServiceError(w, http.StatusBadRequest, err)
 		case errors.Is(err, service.ErrBotNotAllowed):
 			RespondErrorCode(w, http.StatusForbidden, "BOT_NOT_ALLOWED", err.Error())
 		case errors.Is(err, service.ErrUserBanned):
-			RespondError(w, http.StatusForbidden, err.Error())
+			respondServiceError(w, http.StatusForbidden, err)
 		case errors.Is(err, service.ErrNotFound):
 			RespondError(w, http.StatusNotFound, "Artist not found")
 		default:
@@ -244,7 +244,7 @@ func (s *Server) DeleteModificationRequest(w http.ResponseWriter, r *http.Reques
 	if err != nil {
 		switch {
 		case errors.Is(err, service.ErrUserBanned), errors.Is(err, service.ErrForbidden):
-			RespondError(w, http.StatusForbidden, err.Error())
+			respondServiceError(w, http.StatusForbidden, err)
 		case errors.Is(err, service.ErrNotFound):
 			RespondError(w, http.StatusNotFound, "modification request not found")
 		default:
@@ -272,9 +272,9 @@ func (s *Server) VoteModificationRequestTrust(w http.ResponseWriter, r *http.Req
 	if err != nil {
 		switch {
 		case errors.Is(err, service.ErrInvalidCreditScore), errors.Is(err, service.ErrModificationAlreadyResolved):
-			RespondError(w, http.StatusBadRequest, err.Error())
+			respondServiceError(w, http.StatusBadRequest, err)
 		case errors.Is(err, service.ErrUserBanned), errors.Is(err, service.ErrSelfVoteNotAllowed):
-			RespondError(w, http.StatusForbidden, err.Error())
+			respondServiceError(w, http.StatusForbidden, err)
 		case errors.Is(err, service.ErrBotNotAllowed):
 			RespondErrorCode(w, http.StatusForbidden, "BOT_NOT_ALLOWED", err.Error())
 		case errors.Is(err, service.ErrNotFound):
@@ -298,7 +298,7 @@ func (s *Server) ApplyModificationRequest(w http.ResponseWriter, r *http.Request
 	if err != nil {
 		switch {
 		case errors.Is(err, service.ErrModificationAlreadyResolved):
-			RespondError(w, http.StatusBadRequest, err.Error())
+			respondServiceError(w, http.StatusBadRequest, err)
 		case errors.Is(err, service.ErrVenueAlreadyExists):
 			var dupErr *service.VenueAlreadyExistsError
 			if errors.As(err, &dupErr) {
@@ -307,7 +307,7 @@ func (s *Server) ApplyModificationRequest(w http.ResponseWriter, r *http.Request
 				RespondErrorCode(w, http.StatusConflict, "VENUE_ALREADY_EXISTS", err.Error())
 			}
 		case errors.Is(err, service.ErrUserBanned), errors.Is(err, service.ErrForbidden):
-			RespondError(w, http.StatusForbidden, err.Error())
+			respondServiceError(w, http.StatusForbidden, err)
 		case errors.Is(err, service.ErrNotFound):
 			RespondError(w, http.StatusNotFound, "modification request not found")
 		default:

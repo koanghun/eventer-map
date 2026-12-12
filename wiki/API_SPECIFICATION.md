@@ -197,7 +197,7 @@ SNS 크롤러용 HTML을 반환하는 라우트로, JSON API가 아니므로 `op
 ---
 
 > [!TIP]
-> **API 응답 공통 에러 포맷** (`code`가 포함된 경우 프론트엔드가 `errors.api.<code>` 다국어 메시지로 자동 변환)
+> **API 응답 공통 에러 포맷** (`code`가 포함된 경우 프론트엔드가 `errors.api.<code>` 다국어 메시지로 자동 변환하고, 없으면 화면별 기본 안내 문구를 표시합니다. `error`는 개발자용 영문 설명이며 화면에 표시하지 않습니다)
 > ```json
 > {
 >   "error": "에러 원인에 대한 상세 메시지 (예: officialName is required)",

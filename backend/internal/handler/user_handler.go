@@ -469,7 +469,7 @@ func (s *Server) PatchUsersMe(w http.ResponseWriter, r *http.Request) {
 	user, err := s.services.User.UpdateProfile(r.Context(), userID, req.DisplayName)
 	if err != nil {
 		if errors.Is(err, service.ErrNicknameExists) {
-			RespondError(w, http.StatusBadRequest, "Nickname already exists")
+			respondServiceError(w, http.StatusBadRequest, err)
 			return
 		}
 		log.Printf("[PatchUsersMe] UpdateProfile error (userID=%s): %v", userID, err)
@@ -496,7 +496,7 @@ func (s *Server) PutUsersMeProfileImage(w http.ResponseWriter, r *http.Request) 
 	defer func() { _ = r.MultipartForm.RemoveAll() }()
 	file, _, imgErr := parseOptionalProfileImage(r)
 	if imgErr != nil {
-		RespondError(w, imgErr.status, imgErr.message)
+		imgErr.respond(w)
 		return
 	}
 	if file == nil {
@@ -509,11 +509,11 @@ func (s *Server) PutUsersMeProfileImage(w http.ResponseWriter, r *http.Request) 
 	if err != nil {
 		switch {
 		case errors.Is(err, imageproc.ErrUnsupportedImage):
-			RespondError(w, http.StatusBadRequest, "profileImage must be a valid JPG or PNG image")
+			respondServiceError(w, http.StatusBadRequest, err)
 		case errors.Is(err, imageproc.ErrImageTooLarge):
-			RespondError(w, http.StatusBadRequest, "profileImage dimensions are too large")
+			respondServiceError(w, http.StatusBadRequest, err)
 		case errors.Is(err, service.ErrUserBanned):
-			RespondError(w, http.StatusForbidden, err.Error())
+			respondServiceError(w, http.StatusForbidden, err)
 		case errors.Is(err, service.ErrImageStorageUnavailable):
 			RespondErrorCode(w, http.StatusServiceUnavailable, "PROFILE_IMAGE_STORAGE_UNAVAILABLE", err.Error())
 		case errors.Is(err, service.ErrNotFound):
@@ -537,7 +537,7 @@ func (s *Server) DeleteUsersMeProfileImage(w http.ResponseWriter, r *http.Reques
 	if err != nil {
 		switch {
 		case errors.Is(err, service.ErrUserBanned):
-			RespondError(w, http.StatusForbidden, err.Error())
+			respondServiceError(w, http.StatusForbidden, err)
 		case errors.Is(err, service.ErrNotFound):
 			RespondError(w, http.StatusNotFound, "user not found")
 		default:
@@ -558,7 +558,7 @@ func (s *Server) DeleteUserProfileImage(w http.ResponseWriter, r *http.Request, 
 	if err := s.services.User.AdminClearProfileImage(r.Context(), myID, uuid.UUID(userId)); err != nil {
 		switch {
 		case errors.Is(err, service.ErrUserBanned), errors.Is(err, service.ErrForbidden):
-			RespondError(w, http.StatusForbidden, err.Error())
+			respondServiceError(w, http.StatusForbidden, err)
 		case errors.Is(err, service.ErrNotFound):
 			RespondError(w, http.StatusNotFound, "user not found")
 		default:
@@ -661,7 +661,7 @@ func (s *Server) PutUsersMePassword(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if errors.Is(err, service.ErrInvalidCurrentPassword) {
-			RespondError(w, http.StatusBadRequest, "Invalid current password")
+			respondServiceError(w, http.StatusBadRequest, err)
 			return
 		}
 		if errors.Is(err, service.ErrInvalidPassword) {
@@ -701,14 +701,14 @@ func (s *Server) PostUsersMeLinkGoogle(w http.ResponseWriter, r *http.Request) {
 	err := s.services.Auth.LinkGoogleAccount(r.Context(), userID, req.IdToken, true)
 	if err != nil {
 		if errors.Is(err, service.ErrGoogleAccountConflict) {
-			RespondError(w, http.StatusConflict, err.Error())
+			respondServiceError(w, http.StatusConflict, err)
 			return
 		}
 		if respondGoogleOAuthError(w, err) {
 			return
 		}
 		if errors.Is(err, service.ErrInvalidGoogleToken) {
-			RespondError(w, http.StatusUnauthorized, err.Error())
+			respondServiceError(w, http.StatusUnauthorized, err)
 			return
 		}
 		log.Printf("[PostUsersMeLinkGoogle] LinkGoogleAccount error (userID=%s): %v", userID, err)

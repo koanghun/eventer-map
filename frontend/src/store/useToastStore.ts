@@ -47,7 +47,6 @@ export const toast = {
     apiError: (error: any, fallbackMessage: string) => {
         // 전역 Axios 인터셉터에서 이미 토스트를 표시한 경우 중복 호출 방지
         if (error?._toastShown) return;
-        const serverMessage = error?.response?.data?.error;
-        useToastStore.getState().addToast(getLocalizedApiError(error) || serverMessage || fallbackMessage, 'error');
+        useToastStore.getState().addToast(getLocalizedApiError(error) || fallbackMessage, 'error');
     },
 };

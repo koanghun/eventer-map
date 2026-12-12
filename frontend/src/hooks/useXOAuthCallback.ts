@@ -18,7 +18,6 @@ export function useXOAuthCallback() {
     const code = searchParams.get('code') || '';
     const state = searchParams.get('state') || '';
     const oauthError = searchParams.get('error') || '';
-    const oauthErrorDesc = searchParams.get('error_description') || '';
 
     useEffect(() => {
         const pendingPeek = peekPendingXOAuth();
@@ -40,7 +39,7 @@ export function useXOAuthCallback() {
 
             if (oauthError) {
                 if (oauthError !== 'access_denied') {
-                    toast.error(oauthErrorDesc || t('auth.xAuthFailed', 'X authentication failed.'));
+                    toast.error(t('auth.xAuthFailed', 'X authentication failed.'));
                 }
                 navigate(returnTo, { replace: true });
                 return;
@@ -79,5 +78,5 @@ export function useXOAuthCallback() {
         };
 
         void handleCallback();
-    }, [code, deleteAccount, isAuthenticated, isLoading, navigate, oauthError, oauthErrorDesc, refreshUser, state, t, xLogin]);
+    }, [code, deleteAccount, isAuthenticated, isLoading, navigate, oauthError, refreshUser, state, t, xLogin]);
 }

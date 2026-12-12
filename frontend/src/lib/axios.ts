@@ -98,7 +98,7 @@ AXIOS_INSTANCE.interceptors.response.use(
   (response) => {
     return response;
   },
-  (error: AxiosError<{ error?: string }>) => {
+  (error: AxiosError) => {
     // Ignore requests cancelled via AbortSignal (TanStack Query v5) or CancelToken
     if (
       Axios.isCancel(error) ||
@@ -111,7 +111,6 @@ AXIOS_INSTANCE.interceptors.response.use(
     }
 
     const status = error.response?.status;
-    const message = error.response?.data?.error;
     const requestUrl = error.config?.url || '';
     const requestMethod = (error.config?.method || 'get').toLowerCase();
     const isVenueSearchRequest = requestMethod === 'get' && requestUrl.includes('/venues/search');
@@ -123,7 +122,7 @@ AXIOS_INSTANCE.interceptors.response.use(
         return retryWithRefreshedToken(config, error, sessionHandlers);
       }
     } else if (status === 403) {
-      toast.error(getLocalizedApiError(error) || message || i18n.t('errors.accessDenied', 'Access denied.'));
+      toast.error(getLocalizedApiError(error) || i18n.t('errors.accessDenied', 'Access denied.'));
       (error as any)._toastShown = true;
     } else if (status === 404) {
       // Silently ignore 404s — handled by individual components
