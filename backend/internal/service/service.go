@@ -25,6 +25,7 @@ type Services struct {
 	Thread       *ThreadService
 	Credit       *CreditService
 	Notification *NotificationService
+	Mascot       *MascotService
 }
 
 // Store is the persistence port the domain services depend on.
@@ -57,6 +58,7 @@ func NewServices(store Store, deps Deps) *Services {
 		Credit: NewCreditService(store, deps.Uploader),
 
 		Notification: NewNotificationService(store),
+		Mascot:       NewMascotService(store),
 	}
 }
 
@@ -76,9 +78,6 @@ type userLookup interface {
 
 // RoleBot marks the AI mascot account: it may post but never vote, rate, or boost.
 const RoleBot = "BOT"
-
-// BotThreadDailyLimit caps bot thread posts per rolling 24h as a server-side backstop.
-const BotThreadDailyLimit = 20
 
 var (
 	ErrBotNotAllowed  = errors.New("bot accounts cannot perform this action")

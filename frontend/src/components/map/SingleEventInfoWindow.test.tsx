@@ -10,6 +10,8 @@ const mockArtists = Array.from({ length: 10 }, (_, i) => ({
     officialName: `Artist ${i}`,
 }));
 
+jest.mock('../../hooks/useMascotLocation', () => ({ useMascotLocation: () => undefined }));
+
 jest.mock('./LatLngOverlay', () => ({
     __esModule: true,
     default: ({ children }: { children: ReactNode }) => <div>{children}</div>,

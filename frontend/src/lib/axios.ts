@@ -124,6 +124,8 @@ AXIOS_INSTANCE.interceptors.response.use(
     } else if (status === 403) {
       toast.error(getLocalizedApiError(error) || i18n.t('errors.accessDenied', 'Access denied.'));
       (error as any)._toastShown = true;
+    } else if (requestUrl === '/mascot/location') {
+      // A decorative background poll: the mascot just stays off the map.
     } else if (status === 404) {
       // Silently ignore 404s — handled by individual components
     } else if (status && status >= 500) {

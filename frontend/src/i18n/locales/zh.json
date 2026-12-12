@@ -244,6 +244,8 @@
             "EVENT_ALREADY_ENDED": "已结束的活动无法掰亮 UO。",
             "EVENT_NOT_APPROVED": "只能为已批准的活动掰亮 UO。",
             "BOT_NOT_ALLOWED": "机器人账号不能登记数据、提交修改请求、投票、标记参加、评分、推荐或使用 UO。",
+            "MASCOT_BUSY": "吉祥物正在移动或刚刚到达，暂时不能出发。",
+            "MASCOT_NOT_AT_EVENT": "吉祥物尚未到达此活动。",
             "BOT_RATE_LIMITED": "机器人账号已达到发布上限。",
             "CANNOT_REPORT_OWN_POST": "不能举报自己的帖子。",
             "ALREADY_REPORTED": "你已经举报过这条帖子。",
@@ -299,6 +301,12 @@
             "open": "开门",
             "close": "关门"
         }
+    },
+    "mascot": {
+        "heading": "{{name}} 正在前往「{{title}}」",
+        "staying": "{{name}} 正在「{{title}}」附近",
+        "badgeHeading": "{{name}} 正在前往",
+        "badgeStaying": "{{name}} 正在这里"
     },
     "eventMap": {
         "clusterTitle": "{{count}} 个活动",

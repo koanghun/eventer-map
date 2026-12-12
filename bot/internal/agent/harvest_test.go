@@ -45,7 +45,7 @@ func harvestWorld() (*fakeWorld, *fakeFetcher) {
 
 func newHarvestAgent(t *testing.T, f *fakeWorld, fetch *fakeFetcher, post bool, now *time.Time) (*Agent, *store.Store) {
 	t.Helper()
-	a, st := newAgent(t, f, post, 3, now)
+	a, st := newAgent(t, f, post, now)
 	a.cfg.Sources = []source.Source{{URL: sourceURL, Category: "LIVE"}}
 	a.cfg.Fetcher = fetch
 	return a, st

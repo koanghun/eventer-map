@@ -192,6 +192,8 @@
             "EVENT_ALREADY_ENDED": "이미 종료된 이벤트에는 UO를 꺾을 수 없습니다.",
             "EVENT_NOT_APPROVED": "승인된 이벤트에만 UO를 꺾을 수 있습니다.",
             "BOT_NOT_ALLOWED": "봇 계정은 등록, 수정 요청, 투표, 참가 표시, 평점, 추천, UO를 사용할 수 없습니다.",
+            "MASCOT_BUSY": "마스코트가 이동 중이거나 도착한 지 얼마 되지 않아 아직 출발할 수 없습니다.",
+            "MASCOT_NOT_AT_EVENT": "마스코트가 아직 이 이벤트에 도착하지 않았습니다.",
             "BOT_RATE_LIMITED": "봇 계정의 작성 한도에 도달했습니다.",
             "CANNOT_REPORT_OWN_POST": "자신의 글은 신고할 수 없습니다.",
             "ALREADY_REPORTED": "이미 신고한 글입니다.",
@@ -247,6 +249,12 @@
             "open": "개점",
             "close": "폐점"
         }
+    },
+    "mascot": {
+        "heading": "{{name}}, '{{title}}'(으)로 이동 중",
+        "staying": "{{name}}, '{{title}}' 근처에 와 있어요",
+        "badgeHeading": "{{name}} 이동 중",
+        "badgeStaying": "{{name}} 방문 중"
     },
     "eventMap": {
         "clusterTitle": "{{count}}개의 이벤트",

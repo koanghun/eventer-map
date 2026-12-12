@@ -121,6 +121,18 @@ type EventUserAction struct {
 	Status  int32
 }
 
+type MascotLocation struct {
+	UserID         uuid.UUID
+	EventID        uuid.NullUUID
+	FromLatitude   float64
+	FromLongitude  float64
+	ToLatitude     float64
+	ToLongitude    float64
+	DepartedAt     time.Time
+	ArrivesAt      time.Time
+	ThreadPostedAt sql.NullTime
+}
+
 type ModificationRequest struct {
 	ID             uuid.UUID
 	EntityType     string

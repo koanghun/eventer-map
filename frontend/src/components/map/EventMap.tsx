@@ -7,6 +7,7 @@ import { useTheme } from '../../context/ThemeContext';
 import SingleEventInfoWindow from './SingleEventInfoWindow';
 import GroupEventInfoWindow from './GroupEventInfoWindow';
 import LatLngOverlay from './LatLngOverlay';
+import MascotMarker from './MascotMarker';
 import { baseMapStyles, darkMapStyles } from './mapStyles';
 import { MIN_MAP_ZOOM, useEventStore } from '../../store/useEventStore';
 import { getEventCoords, useGoogleMapViewportSync } from '../../hooks/useGoogleMapViewportSync';
@@ -600,6 +601,13 @@ const defaultCenter = {
                             </LatLngOverlay>
                         );
                     })}
+
+                    <MascotMarker
+                        onSelectEvent={(event) => {
+                            setGroupInfoWindow(null);
+                            selectEvent(events.find((e) => e.id === event.id) ?? event);
+                        }}
+                    />
 
                     {renderInfoWindow()}
                 </GoogleMap>

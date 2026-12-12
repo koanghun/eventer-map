@@ -40,7 +40,6 @@ type Querier interface {
 	// 봇 24시간 신고 수 집계
 	CountUserContentReportsSince(ctx context.Context, arg CountUserContentReportsSinceParams) (int32, error)
 	CountUserThreadRepliesSince(ctx context.Context, arg CountUserThreadRepliesSinceParams) (int32, error)
-	CountUserThreadsSince(ctx context.Context, arg CountUserThreadsSinceParams) (int32, error)
 	CreateArtist(ctx context.Context, arg CreateArtistParams) (Artist, error)
 	CreateContentReport(ctx context.Context, arg CreateContentReportParams) (ContentReport, error)
 	CreateEvent(ctx context.Context, arg CreateEventParams) (Event, error)
@@ -95,6 +94,9 @@ type Querier interface {
 	// 단건 스레드 + 작성자 닉네임 + 조회자 추천 여부
 	GetEventThreadView(ctx context.Context, arg GetEventThreadViewParams) (GetEventThreadViewRow, error)
 	GetLastArtistFeedCheckedAt(ctx context.Context, id uuid.UUID) (GetLastArtistFeedCheckedAtRow, error)
+	// 지도에 표시할 마스코트 위치. 이벤트가 끝났거나 비공개면 이벤트 정보를 비우고, 도착 후 24시간이 지났으면 숨긴다
+	GetMascotLocation(ctx context.Context) (GetMascotLocationRow, error)
+	GetMascotLocationForUpdate(ctx context.Context, userID uuid.UUID) (MascotLocation, error)
 	GetModificationRequest(ctx context.Context, id uuid.UUID) (GetModificationRequestRow, error)
 	GetUserArtistCreditVote(ctx context.Context, arg GetUserArtistCreditVoteParams) (int32, error)
 	GetUserByEmail(ctx context.Context, email sql.NullString) (User, error)
@@ -154,6 +156,7 @@ type Querier interface {
 	// 상태 판정과 덮어쓰기 사이에 다른 요청이 끼어들어 포인트가 이중 지급되는 것을 막습니다.
 	LockUserEventAction(ctx context.Context, arg LockUserEventActionParams) error
 	LockVenueRegistration(ctx context.Context, lockKey string) error
+	MarkMascotThreadPosted(ctx context.Context, userID uuid.UUID) error
 	MarkUserNotificationsRead(ctx context.Context, arg MarkUserNotificationsReadParams) (int64, error)
 	PromoteSustainedArtists(ctx context.Context, highCreditSince sql.NullTime) error
 	// Sustained Lifecycle Transitions (Promote / Delete after sustained duration)
@@ -210,6 +213,7 @@ type Querier interface {
 	// Event Credit Votes
 	// 새 투표면 inserted = true (기존 투표의 점수 변경이면 false).
 	UpsertEventCreditVote(ctx context.Context, arg UpsertEventCreditVoteParams) (bool, error)
+	UpsertMascotLocation(ctx context.Context, arg UpsertMascotLocationParams) error
 	// 새 투표면 inserted = true (기존 투표의 점수 변경이면 false).
 	UpsertModificationRequestVote(ctx context.Context, arg UpsertModificationRequestVoteParams) (bool, error)
 	// 관리자에게 가는 신고 알림. 모더레이션이므로 차단 관계와 무관하게 만든다.

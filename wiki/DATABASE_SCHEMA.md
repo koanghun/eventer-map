@@ -2,7 +2,7 @@
 
 [⬅️ 홈으로 돌아가기](./Home.md) | [관련 문서: DB 마이그레이션 가이드](./DATABASE_MIGRATION_GUIDE.md) | [관련 문서: sqlc 가이드](./SQLC_GUIDE.md)
 
-이 문서는 `backend/db/migration/`(`000001` ~ `000042`)과 `backend/db/query/*.sql`을 기반으로 Eventer Map의 **PostgreSQL 전체 테이블 스키마(23개 테이블)**를 정의하고, 정리된 요소 및 인덱스 최적화 내역을 정리한 기술 위키입니다.
+이 문서는 `backend/db/migration/`(`000001` ~ `000044`)과 `backend/db/query/*.sql`을 기반으로 Eventer Map의 **PostgreSQL 전체 테이블 스키마(24개 테이블)**를 정의하고, 정리된 요소 및 인덱스 최적화 내역을 정리한 기술 위키입니다.
 
 ---
 
@@ -39,6 +39,8 @@ erDiagram
     event_threads ||--o{ user_notifications : "CASCADE"
     event_thread_replies ||--o{ user_notifications : "CASCADE"
     users ||--o{ content_reports : "reporter_id / target_author_id / resolved_by (SET NULL)"
+    users ||--o| mascot_locations : "user_id (CASCADE)"
+    events ||--o{ mascot_locations : "SET NULL"
     event_threads ||--o{ content_reports : "SET NULL"
     event_thread_replies ||--o{ content_reports : "SET NULL"
 
@@ -389,6 +391,20 @@ erDiagram
 - `idx_content_reports_thread` / `_reply` (부분): 글 삭제 시 미처리 신고 처리, SET NULL 가속
 - `idx_content_reports_reporter`: `ON (reporter_id, created_at)` (봇 24시간 신고 수, 탈퇴 시 SET NULL)
 - `idx_content_reports_target_author` / `_resolved_by` (부분): 탈퇴 시 SET NULL 가속
+
+#### 8-4) `mascot_locations` — 마스코트 봇의 이동 (`000044`)
+봇마다 최근 이동 한 건만 둡니다. 현재 위치는 저장하지 않고 좌표와 시각에서 계산합니다.
+
+| 컬럼 | 타입 | 제약 조건 | 설명 |
+| :--- | :--- | :--- | :--- |
+| `user_id` | `UUID` | `PK`, `FK -> users(id) ON DELETE CASCADE` | 봇 계정 |
+| `event_id` | `UUID` | `FK -> events(id) ON DELETE SET NULL` | 목적지 이벤트 |
+| `from_latitude` / `from_longitude` | `DOUBLE PRECISION` | `NOT NULL` | 출발지 |
+| `to_latitude` / `to_longitude` | `DOUBLE PRECISION` | `NOT NULL` | 목적지 공연장 좌표 사본 (이벤트가 지워져도 다음 출발지로 사용) |
+| `departed_at` / `arrives_at` | `TIMESTAMPTZ` | `NOT NULL`, `CHECK (arrives_at > departed_at)` | 출발·도착 시각 |
+| `thread_posted_at` | `TIMESTAMPTZ` | `NULL` | 이번에 머무는 동안 스레드를 쓴 시각. 글을 지워도 남고, 다음 출발 때 비워짐 |
+
+- `idx_mascot_locations_event`: 이벤트 삭제 시 SET NULL 가속
 
 #### 9) 데이터 신뢰도 및 수정 요청 테이블 (`000021`, 5개)
 - **`event_credit_votes`** / **`artist_credit_votes`** / **`venue_credit_votes`**: 엔티티별 1인 1표 신용 투표

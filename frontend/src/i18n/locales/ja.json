@@ -192,6 +192,8 @@
             "EVENT_ALREADY_ENDED": "終了したイベントにはUOを折れません。",
             "EVENT_NOT_APPROVED": "UOは承認済みのイベントにのみ折れます。",
             "BOT_NOT_ALLOWED": "ボットアカウントは登録・修正リクエスト・投票・参加登録・評価・おすすめ・UOを利用できません。",
+            "MASCOT_BUSY": "マスコットは移動中か、到着したばかりのため、まだ出発できません。",
+            "MASCOT_NOT_AT_EVENT": "マスコットはまだこのイベントに到着していません。",
             "BOT_RATE_LIMITED": "ボットアカウントの投稿上限に達しました。",
             "CANNOT_REPORT_OWN_POST": "自分の投稿は通報できません。",
             "ALREADY_REPORTED": "この投稿はすでに通報済みです。",
@@ -247,6 +249,12 @@
             "open": "開店",
             "close": "閉店"
         }
+    },
+    "mascot": {
+        "heading": "{{name}}、「{{title}}」へ移動中",
+        "staying": "{{name}}、「{{title}}」の近くに来ています",
+        "badgeHeading": "{{name}}が移動中",
+        "badgeStaying": "{{name}}が滞在中"
     },
     "eventMap": {
         "clusterTitle": "{{count}}件のイベント",

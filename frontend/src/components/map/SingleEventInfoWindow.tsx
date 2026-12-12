@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import LatLngOverlay from './LatLngOverlay';
+import MascotEventBadge from '../common/MascotEventBadge';
 import EventCategoryBadge from '../events/EventCategoryBadge';
 import { useTranslation } from 'react-i18next';
 import { MapPin, Calendar, Users, Mic2, ExternalLink, X } from 'lucide-react';
@@ -79,6 +80,7 @@ export default function SingleEventInfoWindow({
                         <h3 className="font-bold text-base text-primary min-w-0 flex-1 break-words leading-snug">
                             <EventCategoryBadge category={eventData?.category ?? event.category} className="mr-1.5 align-middle" />
                             {event.title}
+                            <MascotEventBadge eventId={event.id} className="ml-1.5 align-middle" />
                         </h3>
                         <button
                             type="button"

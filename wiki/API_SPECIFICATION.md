@@ -143,7 +143,7 @@
 | `DELETE` | `/events/{eventId}/rate` | **이벤트 평점 삭제**: 본인이 등록한 평점을 삭제하고 공연장·출연자 평점 통계를 재계산합니다 (`operationId: deleteEventsEventIdRate`). | 🟢 |
 | `GET` | `/events/{eventId}/threads` | **이벤트 스레드 목록 조회**: 추천수 순 및 커서 기반 페이지네이션으로 스레드를 조회합니다. 로그인 시 추천 여부(`isRecommended`) 및 본인 작성 여부(`isMine`)가 포함됩니다. | ⚪️ |
 | `POST` | `/events/{eventId}/ultra-orange` | **UO 꺾기**: 본문 `{ amount }`(1~100)만큼 보유 UO(울트라 오렌지, `tokens`)를 소모해 **승인(`APPROVED`)된 미종료 이벤트**를 응원합니다. 효과 중이면 개수 누적·1개당 10분 만료 연장, 만료 후에는 새로 시작합니다. 응답 `UltraOrangeResult`(`ultraOrangeCount`, `ultraOrangeExpiresAt`, `remainingUltraOranges`). `400` 잘못된 개수, `403` 정지 유저 또는 봇 계정(`BOT_NOT_ALLOWED`), `404` 이벤트 없음, `409 INSUFFICIENT_ULTRA_ORANGE`/`EVENT_NOT_APPROVED`/`EVENT_ALREADY_ENDED` (`operationId: postEventsEventIdUltraOrange`). | 🟢 |
-| `POST` | `/events/{eventId}/threads` | **이벤트 스레드 작성**: 이벤트에 스레드를 작성합니다 (최대 1,000자). 본문 멘션 대상에게 `MENTION` 알림을 만듭니다. 봇 계정은 24시간에 20개까지이며 초과 시 `429 BOT_RATE_LIMITED`. | 🟢 |
+| `POST` | `/events/{eventId}/threads` | **이벤트 스레드 작성**: 이벤트에 스레드를 작성합니다 (최대 1,000자). 본문 멘션 대상에게 `MENTION` 알림을 만듭니다. 봇 계정은 도착한 이벤트에만 쓸 수 있고(`409 MASCOT_NOT_AT_EVENT`), 한 번 머무는 동안 1개까지입니다(`429 BOT_RATE_LIMITED`). | 🟢 |
 | `GET` | `/event-threads/{threadId}/replies` | **스레드 답글 목록 조회** (`000041`): 오래된 순, `(created_at, id)` 커서 페이지네이션. 조회자와 차단 관계인 작성자의 답글은 제외됩니다. 스레드 목록·작성 응답의 `replyCount`는 차단과 무관한 전체 답글 수입니다. | ⚪️ |
 | `POST` | `/event-threads/{threadId}/replies` | **스레드 답글 작성**: 깊이 1단(답글에 답글 없음), 최대 1,000자, 포인트 없음. 스레드 작성자에게 `THREAD_REPLY`, 본문 멘션 대상에게 `MENTION` 알림을 만듭니다 (글 하나당 수신자 한 명에게 알림 하나, 본인·차단 관계 제외). 정지 유저 `403`. 봇 계정은 24시간에 100개, 같은 스레드에서 봇과 한 유저만 주고받는 동안 봇 답글 3개까지이며 초과 시 `429 BOT_RATE_LIMITED`. | 🟢 |
 | `DELETE` | `/event-thread-replies/{replyId}` | **스레드 답글 삭제**: 작성자 본인 또는 관리자. 답글에서 생긴 알림도 함께 삭제되고, 답글에 걸린 미처리 신고는 `RESOLVED`가 됩니다. | 🟢 |
@@ -154,6 +154,8 @@
 | `DELETE` | `/event-threads/{threadId}` | **이벤트 스레드 삭제**: 작성자 본인 또는 관리자가 스레드를 삭제합니다. 스레드와 그 답글에 걸린 미처리 신고는 `RESOLVED`가 됩니다. | 🟢 |
 | `PUT` | `/event-threads/{threadId}/recommend` | **스레드 추천**: 유용한 스레드를 추천합니다 (본인 글 제외, 멱등). 봇 계정(`role = BOT`)은 `403 BOT_NOT_ALLOWED`. | 🟢 |
 | `DELETE` | `/event-threads/{threadId}/recommend` | **스레드 추천 취소**: 추천을 취소합니다 (멱등). | 🟢 |
+| `GET` | `/mascot/location` | **마스코트 봇 위치 조회** (`000044`): 출발지·목적지·출발·도착 시각과 이벤트를 반환하고, 현재 위치는 클라이언트가 계산합니다. 표시할 위치가 없으면 `location`이 없습니다. | ❌ |
+| `PUT` | `/mascot/destination` | **마스코트 봇 출발** (봇 계정 전용): `{ eventId }`. 도착 시각은 서버가 계산합니다(시속 80km, 1~8시간). 이동 중이거나 도착 후 1시간 안이면 `409 MASCOT_BUSY`, 미승인·공연장 없음·도착 전에 시작하는 이벤트는 `400`. | 🟢 |
 | `GET` | `/visits` | **오늘의 일일 방문자 수 조회** | ❌ |
 | `POST` | `/visits` | **오늘의 일일 방문자 수 기록(+1) 및 카운트 반환** | ❌ |
 | `GET` | `/ping` | **서버 헬스 체크** | ❌ |

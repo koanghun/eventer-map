@@ -69,6 +69,10 @@ CREATE TABLE IF NOT EXISTS screenings (
 	created_at  TEXT NOT NULL,
 	PRIMARY KEY (target_kind, target_id)
 );
+CREATE TABLE IF NOT EXISTS visits (
+	event_id   TEXT PRIMARY KEY,          -- an event the bot stayed at, with or without posting
+	created_at TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS reflections (
 	id         INTEGER PRIMARY KEY AUTOINCREMENT,
 	content    TEXT NOT NULL,
@@ -170,6 +174,20 @@ func (s *Store) PostedEvent(ctx context.Context, kind, eventID string) (bool, er
 	return n > 0, err
 }
 
+// Visited reports whether the bot has stayed at the event.
+func (s *Store) Visited(ctx context.Context, eventID string) (bool, error) {
+	var n int
+	err := s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM visits WHERE event_id = ?`, eventID).Scan(&n)
+	return n > 0, err
+}
+
+// PutVisited remembers that the bot stayed at the event; later visits keep the first time.
+func (s *Store) PutVisited(ctx context.Context, eventID string, at time.Time) error {
+	_, err := s.db.ExecContext(ctx, `INSERT INTO visits (event_id, created_at) VALUES (?, ?) ON CONFLICT DO NOTHING`,
+		eventID, at.UTC().Format(time.RFC3339))
+	return err
+}
+
 // CountAll counts every action of kind, dry runs included.
 func (s *Store) CountAll(ctx context.Context, kind string) (int, error) {
 	var n int
@@ -184,19 +202,6 @@ func (s *Store) CountSince(ctx context.Context, kind string, t time.Time) (int, 
 		`SELECT COUNT(*) FROM actions WHERE kind = ? AND dry_run = 0 AND created_at >= ?`,
 		kind, t.UTC().Format(time.RFC3339)).Scan(&n)
 	return n, err
-}
-
-// OldestSince returns the time of the earliest real action of kind at or after t; ok is false if there is none.
-func (s *Store) OldestSince(ctx context.Context, kind string, t time.Time) (oldest time.Time, ok bool, err error) {
-	var at sql.NullString
-	err = s.db.QueryRowContext(ctx,
-		`SELECT MIN(created_at) FROM actions WHERE kind = ? AND dry_run = 0 AND created_at >= ?`,
-		kind, t.UTC().Format(time.RFC3339)).Scan(&at)
-	if err != nil || !at.Valid {
-		return time.Time{}, false, err
-	}
-	oldest, err = time.Parse(time.RFC3339, at.String)
-	return oldest, err == nil, err
 }
 
 // Post is one of the bot's real (published) posts.

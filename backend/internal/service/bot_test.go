@@ -14,17 +14,14 @@ import (
 	"github.com/google/uuid"
 )
 
-// botStubDB serves the user row and, for thread creation, the bot's 24h thread count.
+// botStubDB serves the user row.
 // Every other query returns no rows, so anything past the checks under test fails with not-found.
-func botStubDB(user repository.User, threadsLast24h int64, state *stubTxState) *sql.DB {
+func botStubDB(user repository.User, state *stubTxState) *sql.DB {
 	return sql.OpenDB(&stubConnector{
 		state: state,
 		queryFn: func(query string, _ []driver.NamedValue) (driver.Rows, error) {
-			switch {
-			case strings.Contains(query, "FROM users"):
+			if strings.Contains(query, "FROM users") {
 				return userStubRows(user), nil
-			case strings.Contains(query, "COUNT(*)::int FROM event_threads"):
-				return &stubRows{cols: []string{"count"}, data: [][]driver.Value{{threadsLast24h}}}, nil
 			}
 			return &stubRows{}, nil
 		},
@@ -83,7 +80,7 @@ func TestBotCannotVoteRateRecommendBoostOrCreate(t *testing.T) {
 	for name, call := range calls {
 		t.Run(name, func(t *testing.T) {
 			state := &stubTxState{}
-			db := botStubDB(bot, 0, state)
+			db := botStubDB(bot, state)
 			defer db.Close()
 			if err := call(store.New(db)); !errors.Is(err, ErrBotNotAllowed) {
 				t.Fatalf("err = %v, want ErrBotNotAllowed", err)
@@ -99,7 +96,7 @@ func TestBotMayBookmarkOrClearButNotAttend(t *testing.T) {
 	bot := repository.User{ID: uuid.New(), Role: RoleBot}
 	for _, status := range []int32{0, 1} {
 		state := &stubTxState{}
-		db := botStubDB(bot, 0, state)
+		db := botStubDB(bot, state)
 		err := NewEventService(store.New(db)).PutEventAction(context.Background(), bot.ID, uuid.New(), status)
 		db.Close()
 		if err != nil {
@@ -110,37 +107,10 @@ func TestBotMayBookmarkOrClearButNotAttend(t *testing.T) {
 
 func TestHumanVoteIsNotBlockedAsBot(t *testing.T) {
 	state := &stubTxState{}
-	db := botStubDB(repository.User{ID: uuid.New()}, 0, state)
+	db := botStubDB(repository.User{ID: uuid.New()}, state)
 	defer db.Close()
 	_, err := NewCreditService(store.New(db), nil).VoteEntityCredit(context.Background(), "EVENT", uuid.New(), uuid.New(), 1)
 	if errors.Is(err, ErrBotNotAllowed) {
 		t.Fatal("human user was rejected as a bot")
-	}
-}
-
-func TestBotThreadDailyLimit(t *testing.T) {
-	cases := []struct {
-		name    string
-		user    repository.User
-		count   int64
-		wantErr error
-	}{
-		// Under the cap the bot passes the limit check and reaches the event lookup (stubbed as missing).
-		{"bot under the cap", repository.User{Role: RoleBot}, BotThreadDailyLimit - 1, ErrEventNotFound},
-		{"bot at the cap", repository.User{Role: RoleBot}, BotThreadDailyLimit, ErrBotRateLimited},
-		{"human is not capped", repository.User{}, 100, ErrEventNotFound},
-		{"banned bot is rejected as banned", repository.User{Role: RoleBot, IsBanned: true}, 0, ErrUserBanned},
-	}
-	for _, c := range cases {
-		t.Run(c.name, func(t *testing.T) {
-			c.user.ID = uuid.New()
-			state := &stubTxState{}
-			db := botStubDB(c.user, c.count, state)
-			defer db.Close()
-			_, err := NewThreadService(store.New(db)).CreateThread(context.Background(), uuid.New(), c.user.ID, "ライブ楽しみ！")
-			if !errors.Is(err, c.wantErr) {
-				t.Fatalf("err = %v, want %v", err, c.wantErr)
-			}
-		})
 	}
 }

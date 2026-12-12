@@ -130,6 +130,56 @@ func (c *Client) UpcomingEvents(ctx context.Context, from, to time.Time, categor
 	return *res.JSON200.Events, nil
 }
 
+// Event returns one event in the shape of the event list.
+func (c *Client) Event(ctx context.Context, id openapi_types.UUID) (*api.EventSummary, error) {
+	res, err := c.api.GetEventsEventIdWithResponse(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	if res.JSON200 == nil {
+		return nil, &StatusError{Op: "get event", Status: res.StatusCode(), Body: string(res.Body)}
+	}
+	e := res.JSON200
+	out := &api.EventSummary{Id: &id, Title: e.Title, Date: e.Date, StartTime: e.StartTime, Category: e.Category}
+	if e.Venue != nil {
+		out.VenueName = e.Venue.OfficialName
+	}
+	// Artists come highest-rated first, the same order that picks the list's top artist.
+	if e.Artists != nil && len(*e.Artists) > 0 {
+		out.TopArtistName = (*e.Artists)[0].OfficialName
+	}
+	return out, nil
+}
+
+// MascotLocation returns the mascot's latest trip, or nil if it has none to show.
+func (c *Client) MascotLocation(ctx context.Context) (*api.MascotLocation, error) {
+	res, err := c.api.GetMascotLocationWithResponse(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if res.JSON200 == nil {
+		return nil, &StatusError{Op: "get mascot location", Status: res.StatusCode(), Body: string(res.Body)}
+	}
+	return res.JSON200.Location, nil
+}
+
+// Depart sends the mascot to the event; the server decides when it arrives.
+func (c *Client) Depart(ctx context.Context, eventID openapi_types.UUID) (*api.MascotLocation, error) {
+	var out *api.MascotLocation
+	err := c.withAuth(ctx, func() (int, error) {
+		res, err := c.api.DepartMascotWithResponse(ctx, api.MascotDestinationInput{EventId: eventID})
+		if err != nil {
+			return 0, err
+		}
+		if res.JSON200 == nil {
+			return res.StatusCode(), &StatusError{Op: "depart", Status: res.StatusCode(), Body: string(res.Body)}
+		}
+		out = res.JSON200
+		return res.StatusCode(), nil
+	})
+	return out, err
+}
+
 // Threads returns the top threads of an event. When logged in, IsMine marks the bot's own posts.
 func (c *Client) Threads(ctx context.Context, eventID openapi_types.UUID, limit int) ([]api.EventThread, error) {
 	var out []api.EventThread

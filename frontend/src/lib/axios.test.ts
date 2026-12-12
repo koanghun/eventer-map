@@ -35,6 +35,19 @@ describe('axios response interceptor', () => {
   });
 });
 
+describe('mascot location poll', () => {
+  it('fails silently, unlike other requests', async () => {
+    useToastStore.setState({ toasts: [] });
+    const networkError: AxiosAdapter = async (config) => {
+      throw new AxiosError('Network Error', AxiosError.ERR_NETWORK, config);
+    };
+    for (const adapter of [respondWith(500, { error: 'boom' }), networkError]) {
+      await expect(customInstance({ url: '/mascot/location', adapter })).rejects.toBeTruthy();
+    }
+    expect(useToastStore.getState().toasts).toEqual([]);
+  });
+});
+
 describe('raw server messages stay out of the UI', () => {
   const shown = () => useToastStore.getState().toasts.map((t) => t.message);
   const failWith = (status: number, data: unknown) =>

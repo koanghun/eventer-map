@@ -38,7 +38,6 @@ func main() {
 	post := flag.Bool("post", false, "publish posts (default: dry run)")
 	once := flag.Bool("once", false, "run one cycle and exit")
 	interval := flag.Duration("interval", 30*time.Minute, "time between cycles")
-	maxPerDay := flag.Int("max-per-day", 20, "max real posts per rolling 24h; above 20 (the server cap) is lowered to 20")
 	maxRepliesPerDay := flag.Int("max-replies-per-day", 100, "max real replies to users per rolling 24h; 0 turns replies off, above 100 (the server cap) is lowered to 100")
 	lookAhead := flag.Duration("look-ahead", 30*24*time.Hour, "how far ahead to look for events")
 	sourcesPath := flag.String("sources", os.Getenv("BOT_SOURCES"), "JSON list of pages to propose events from (env BOT_SOURCES); empty disables proposals. List each page by its final URL: redirects to another scheme or host are refused")
@@ -89,7 +88,6 @@ func main() {
 
 	a := agent.New(agent.Config{
 		Post:        *post,
-		MaxPerDay:   *maxPerDay,
 		LookAhead:   *lookAhead,
 		Categories:  []api.EventCategory{api.LIVE, api.FESTIVAL},
 		MaxAttempts: 3,

@@ -32,23 +32,6 @@ func (q *Queries) AddThreadRecommendCount(ctx context.Context, arg AddThreadReco
 	return recommend_count, err
 }
 
-const countUserThreadsSince = `-- name: CountUserThreadsSince :one
-SELECT COUNT(*)::int FROM event_threads
-WHERE author_id = $1 AND created_at >= $2
-`
-
-type CountUserThreadsSinceParams struct {
-	AuthorID  uuid.NullUUID
-	CreatedAt time.Time
-}
-
-func (q *Queries) CountUserThreadsSince(ctx context.Context, arg CountUserThreadsSinceParams) (int32, error) {
-	row := q.db.QueryRowContext(ctx, countUserThreadsSince, arg.AuthorID, arg.CreatedAt)
-	var column_1 int32
-	err := row.Scan(&column_1)
-	return column_1, err
-}
-
 const createEventThread = `-- name: CreateEventThread :one
 INSERT INTO event_threads (event_id, author_id, content)
 VALUES ($1, $2, $3)

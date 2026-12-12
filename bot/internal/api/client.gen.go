@@ -1346,9 +1346,44 @@ type LocalLoginRequest struct {
 	Password string `json:"password"`
 }
 
+// MapPoint defines model for MapPoint.
+type MapPoint struct {
+	Latitude  float64 `json:"latitude"`
+	Longitude float64 `json:"longitude"`
+}
+
 // MarkNotificationsReadInput defines model for MarkNotificationsReadInput.
 type MarkNotificationsReadInput struct {
 	ReadBefore *time.Time `json:"readBefore,omitempty"`
+}
+
+// MascotDestinationInput defines model for MascotDestinationInput.
+type MascotDestinationInput struct {
+	EventId openapi_types.UUID `json:"eventId"`
+}
+
+// MascotEvent 가는 중이거나 머무는 이벤트. 이벤트가 끝났거나 삭제됐으면 없음
+type MascotEvent struct {
+	Id    openapi_types.UUID `json:"id"`
+	Title string             `json:"title"`
+}
+
+// MascotLocation defines model for MascotLocation.
+type MascotLocation struct {
+	ArrivesAt   time.Time `json:"arrivesAt"`
+	DepartedAt  time.Time `json:"departedAt"`
+	DisplayName string    `json:"displayName"`
+
+	// Event 가는 중이거나 머무는 이벤트. 이벤트가 끝났거나 삭제됐으면 없음
+	Event           *MascotEvent `json:"event,omitempty"`
+	From            MapPoint     `json:"from"`
+	ProfileImageUrl *string      `json:"profileImageUrl,omitempty"`
+	To              MapPoint     `json:"to"`
+}
+
+// MascotLocationResponse defines model for MascotLocationResponse.
+type MascotLocationResponse struct {
+	Location *MascotLocation `json:"location,omitempty"`
 }
 
 // ModificationEntityType defines model for ModificationEntityType.
@@ -2070,6 +2105,9 @@ type CreateEventThreadJSONRequestBody = EventThreadInput
 // PostEventsEventIdUltraOrangeJSONRequestBody defines body for PostEventsEventIdUltraOrange for application/json ContentType.
 type PostEventsEventIdUltraOrangeJSONRequestBody = UltraOrangeInput
 
+// DepartMascotJSONRequestBody defines body for DepartMascot for application/json ContentType.
+type DepartMascotJSONRequestBody = MascotDestinationInput
+
 // CreateModificationRequestJSONRequestBody defines body for CreateModificationRequest for application/json ContentType.
 type CreateModificationRequestJSONRequestBody = CreateModificationRequestInput
 
@@ -2668,6 +2706,36 @@ type ClientInterface interface {
 	//
 	// Corresponds with POST /events/{eventId}/ultra-orange (the `PostEventsEventIdUltraOrange` operationId).
 	PostEventsEventIdUltraOrange(ctx context.Context, eventId openapi_types.UUID, body PostEventsEventIdUltraOrangeJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// DepartMascotWithBody 마스코트 봇을 이벤트로 출발시키기 (봇 계정 전용)
+	//
+	// 도착 시각은 서버가 거리로 계산합니다 (시속 80km, 최소 1시간 · 최대 8시간).
+	// 이동 중이거나 도착한 지 1시간이 지나지 않았으면 출발할 수 없습니다.
+	// 봇은 도착한 이벤트에만, 한 번 머무는 동안 스레드 1개만 쓸 수 있습니다.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with PUT /mascot/destination (the `DepartMascot` operationId).
+	DepartMascotWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// DepartMascot 마스코트 봇을 이벤트로 출발시키기 (봇 계정 전용)
+	//
+	// 도착 시각은 서버가 거리로 계산합니다 (시속 80km, 최소 1시간 · 최대 8시간).
+	// 이동 중이거나 도착한 지 1시간이 지나지 않았으면 출발할 수 없습니다.
+	// 봇은 도착한 이벤트에만, 한 번 머무는 동안 스레드 1개만 쓸 수 있습니다.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with PUT /mascot/destination (the `DepartMascot` operationId).
+	DepartMascot(ctx context.Context, body DepartMascotJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetMascotLocation 마스코트 봇의 지도 위 위치 조회
+	//
+	// 현재 위치는 departedAt~arrivesAt 사이를 from에서 to까지 일정한 속도로 움직인 지점이고, arrivesAt 이후에는 to입니다.
+	// 아직 출발한 적이 없거나, 이벤트가 끝난 뒤 24시간 넘게 움직이지 않았으면 location이 없습니다.
+	//
+	// Corresponds with GET /mascot/location (the `GetMascotLocation` operationId).
+	GetMascotLocation(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// ListModificationRequests 공인 데이터 수정 요청 목록 조회
 	//
@@ -4165,6 +4233,66 @@ func (c *Client) PostEventsEventIdUltraOrangeWithBody(ctx context.Context, event
 // Corresponds with POST /events/{eventId}/ultra-orange (the `PostEventsEventIdUltraOrange` operationId).
 func (c *Client) PostEventsEventIdUltraOrange(ctx context.Context, eventId openapi_types.UUID, body PostEventsEventIdUltraOrangeJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewPostEventsEventIdUltraOrangeRequest(c.Server, eventId, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// DepartMascotWithBody 마스코트 봇을 이벤트로 출발시키기 (봇 계정 전용)
+//
+// 도착 시각은 서버가 거리로 계산합니다 (시속 80km, 최소 1시간 · 최대 8시간).
+// 이동 중이거나 도착한 지 1시간이 지나지 않았으면 출발할 수 없습니다.
+// 봇은 도착한 이벤트에만, 한 번 머무는 동안 스레드 1개만 쓸 수 있습니다.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with PUT /mascot/destination (the `DepartMascot` operationId).
+func (c *Client) DepartMascotWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewDepartMascotRequestWithBody(c.Server, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// DepartMascot 마스코트 봇을 이벤트로 출발시키기 (봇 계정 전용)
+//
+// 도착 시각은 서버가 거리로 계산합니다 (시속 80km, 최소 1시간 · 최대 8시간).
+// 이동 중이거나 도착한 지 1시간이 지나지 않았으면 출발할 수 없습니다.
+// 봇은 도착한 이벤트에만, 한 번 머무는 동안 스레드 1개만 쓸 수 있습니다.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with PUT /mascot/destination (the `DepartMascot` operationId).
+func (c *Client) DepartMascot(ctx context.Context, body DepartMascotJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewDepartMascotRequest(c.Server, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetMascotLocation 마스코트 봇의 지도 위 위치 조회
+//
+// 현재 위치는 departedAt~arrivesAt 사이를 from에서 to까지 일정한 속도로 움직인 지점이고, arrivesAt 이후에는 to입니다.
+// 아직 출발한 적이 없거나, 이벤트가 끝난 뒤 24시간 넘게 움직이지 않았으면 location이 없습니다.
+//
+// Corresponds with GET /mascot/location (the `GetMascotLocation` operationId).
+func (c *Client) GetMascotLocation(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetMascotLocationRequest(c.Server)
 	if err != nil {
 		return nil, err
 	}
@@ -7289,6 +7417,73 @@ func NewPostEventsEventIdUltraOrangeRequestWithBody(server string, eventId opena
 	return req, nil
 }
 
+// NewDepartMascotRequest calls the generic DepartMascot builder with application/json body
+func NewDepartMascotRequest(server string, body DepartMascotJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewDepartMascotRequestWithBody(server, "application/json", bodyReader)
+}
+
+// NewDepartMascotRequestWithBody constructs an http.Request for the DepartMascot method, with any body, and a specified content type
+func NewDepartMascotRequestWithBody(server string, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/mascot/destination")
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPut, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewGetMascotLocationRequest constructs an http.Request for the GetMascotLocation method
+func NewGetMascotLocationRequest(server string) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/mascot/location")
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
 // NewListModificationRequestsRequest constructs an http.Request for the ListModificationRequests method
 func NewListModificationRequestsRequest(server string, params *ListModificationRequestsParams) (*http.Request, error) {
 	var err error
@@ -9741,6 +9936,38 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with POST /events/{eventId}/ultra-orange (the `PostEventsEventIdUltraOrange` operationId).
 	PostEventsEventIdUltraOrangeWithResponse(ctx context.Context, eventId openapi_types.UUID, body PostEventsEventIdUltraOrangeJSONRequestBody, reqEditors ...RequestEditorFn) (*PostEventsEventIdUltraOrangeResponse, error)
 
+	// DepartMascotWithBodyWithResponse 마스코트 봇을 이벤트로 출발시키기 (봇 계정 전용)
+	//
+	// 도착 시각은 서버가 거리로 계산합니다 (시속 80km, 최소 1시간 · 최대 8시간).
+	// 이동 중이거나 도착한 지 1시간이 지나지 않았으면 출발할 수 없습니다.
+	// 봇은 도착한 이벤트에만, 한 번 머무는 동안 스레드 1개만 쓸 수 있습니다.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /mascot/destination (the `DepartMascot` operationId).
+	DepartMascotWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*DepartMascotResponse, error)
+
+	// DepartMascotWithResponse 마스코트 봇을 이벤트로 출발시키기 (봇 계정 전용)
+	//
+	// 도착 시각은 서버가 거리로 계산합니다 (시속 80km, 최소 1시간 · 최대 8시간).
+	// 이동 중이거나 도착한 지 1시간이 지나지 않았으면 출발할 수 없습니다.
+	// 봇은 도착한 이벤트에만, 한 번 머무는 동안 스레드 1개만 쓸 수 있습니다.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /mascot/destination (the `DepartMascot` operationId).
+	DepartMascotWithResponse(ctx context.Context, body DepartMascotJSONRequestBody, reqEditors ...RequestEditorFn) (*DepartMascotResponse, error)
+
+	// GetMascotLocationWithResponse 마스코트 봇의 지도 위 위치 조회
+	//
+	// 현재 위치는 departedAt~arrivesAt 사이를 from에서 to까지 일정한 속도로 움직인 지점이고, arrivesAt 이후에는 to입니다.
+	// 아직 출발한 적이 없거나, 이벤트가 끝난 뒤 24시간 넘게 움직이지 않았으면 location이 없습니다.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /mascot/location (the `GetMascotLocation` operationId).
+	GetMascotLocationWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*GetMascotLocationResponse, error)
+
 	// ListModificationRequestsWithResponse 공인 데이터 수정 요청 목록 조회
 	//
 	// Returns a wrapper object for the known response body format(s).
@@ -12028,6 +12255,88 @@ func (r PostEventsEventIdUltraOrangeResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r PostEventsEventIdUltraOrangeResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type DepartMascotResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *MascotLocation
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r DepartMascotResponse) GetJSON200() *MascotLocation {
+	return r.JSON200
+}
+
+// GetBody returns the raw response body bytes
+func (r DepartMascotResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r DepartMascotResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r DepartMascotResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r DepartMascotResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type GetMascotLocationResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *MascotLocationResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetMascotLocationResponse) GetJSON200() *MascotLocationResponse {
+	return r.JSON200
+}
+
+// GetBody returns the raw response body bytes
+func (r GetMascotLocationResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetMascotLocationResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetMascotLocationResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetMascotLocationResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -14742,6 +15051,56 @@ func (c *ClientWithResponses) PostEventsEventIdUltraOrangeWithResponse(ctx conte
 	return ParsePostEventsEventIdUltraOrangeResponse(rsp)
 }
 
+// DepartMascotWithBodyWithResponse 마스코트 봇을 이벤트로 출발시키기 (봇 계정 전용)
+//
+// 도착 시각은 서버가 거리로 계산합니다 (시속 80km, 최소 1시간 · 최대 8시간).
+// 이동 중이거나 도착한 지 1시간이 지나지 않았으면 출발할 수 없습니다.
+// 봇은 도착한 이벤트에만, 한 번 머무는 동안 스레드 1개만 쓸 수 있습니다.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /mascot/destination (the `DepartMascot` operationId).
+func (c *ClientWithResponses) DepartMascotWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*DepartMascotResponse, error) {
+	rsp, err := c.DepartMascotWithBody(ctx, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseDepartMascotResponse(rsp)
+}
+
+// DepartMascotWithResponse 마스코트 봇을 이벤트로 출발시키기 (봇 계정 전용)
+//
+// 도착 시각은 서버가 거리로 계산합니다 (시속 80km, 최소 1시간 · 최대 8시간).
+// 이동 중이거나 도착한 지 1시간이 지나지 않았으면 출발할 수 없습니다.
+// 봇은 도착한 이벤트에만, 한 번 머무는 동안 스레드 1개만 쓸 수 있습니다.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /mascot/destination (the `DepartMascot` operationId).
+func (c *ClientWithResponses) DepartMascotWithResponse(ctx context.Context, body DepartMascotJSONRequestBody, reqEditors ...RequestEditorFn) (*DepartMascotResponse, error) {
+	rsp, err := c.DepartMascot(ctx, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseDepartMascotResponse(rsp)
+}
+
+// GetMascotLocationWithResponse 마스코트 봇의 지도 위 위치 조회
+//
+// 현재 위치는 departedAt~arrivesAt 사이를 from에서 to까지 일정한 속도로 움직인 지점이고, arrivesAt 이후에는 to입니다.
+// 아직 출발한 적이 없거나, 이벤트가 끝난 뒤 24시간 넘게 움직이지 않았으면 location이 없습니다.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /mascot/location (the `GetMascotLocation` operationId).
+func (c *ClientWithResponses) GetMascotLocationWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*GetMascotLocationResponse, error) {
+	rsp, err := c.GetMascotLocation(ctx, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetMascotLocationResponse(rsp)
+}
+
 // ListModificationRequestsWithResponse 공인 데이터 수정 요청 목록 조회
 //
 // Returns a wrapper object for the known response body format(s).
@@ -16843,6 +17202,9 @@ func ParseCreateEventThreadResponse(rsp *http.Response) (*CreateEventThreadRespo
 	case rsp.StatusCode == 404:
 		break // No content-type
 
+	case rsp.StatusCode == 409:
+		break // No content-type
+
 	case rsp.StatusCode == 429:
 		break // No content-type
 
@@ -16886,6 +17248,73 @@ func ParsePostEventsEventIdUltraOrangeResponse(rsp *http.Response) (*PostEventsE
 
 	case rsp.StatusCode == 409:
 		break // No content-type
+
+	}
+
+	return response, nil
+}
+
+// ParseDepartMascotResponse parses an HTTP response from a DepartMascotWithResponse call
+func ParseDepartMascotResponse(rsp *http.Response) (*DepartMascotResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &DepartMascotResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest MascotLocation
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case rsp.StatusCode == 400:
+		break // No content-type
+
+	case rsp.StatusCode == 401:
+		break // No content-type
+
+	case rsp.StatusCode == 403:
+		break // No content-type
+
+	case rsp.StatusCode == 404:
+		break // No content-type
+
+	case rsp.StatusCode == 409:
+		break // No content-type
+
+	}
+
+	return response, nil
+}
+
+// ParseGetMascotLocationResponse parses an HTTP response from a GetMascotLocationWithResponse call
+func ParseGetMascotLocationResponse(rsp *http.Response) (*GetMascotLocationResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetMascotLocationResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest MascotLocationResponse
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
 
 	}
 

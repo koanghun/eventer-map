@@ -264,8 +264,7 @@ func (a *Agent) reply(ctx context.Context, now time.Time, n api.UserNotification
 				a.cfg.Logf("server refused reply (429): %s", se.Body)
 				return false, a.store.PutHandled(ctx, id, "refused: 429", dryRun, now)
 			case http.StatusForbidden:
-				a.pausedUntil = now.Add(pauseOnForbidden)
-				a.cfg.Logf("server refused reply (403), paused until %s: %s", a.pausedUntil.Format(time.RFC3339), se.Body)
+				a.pauseAfterForbidden(now, "reply", se)
 				return false, a.store.PutHandled(ctx, id, "refused: 403", dryRun, now)
 			case http.StatusNotFound:
 				return true, a.store.PutHandled(ctx, id, "skip: thread deleted", dryRun, now)
@@ -299,7 +298,7 @@ func (a *Agent) replyPrompt(ctx context.Context, now time.Time, n api.UserNotifi
 		return nil, err
 	}
 	if n.ReplyId == nil {
-		return persona.ReplyMessages(today, n.EventTitle, nil, nil, target, rel), nil // mentioned in a thread's opening post
+		return persona.ReplyMessages(today, n.EventTitle, nil, nil, target, rel, a.where), nil // mentioned in a thread's opening post
 	}
 
 	opening := persona.Turn{Content: unreadable}
@@ -334,7 +333,7 @@ func (a *Agent) replyPrompt(ctx context.Context, now time.Time, n api.UserNotifi
 		}
 		history = append(history, t)
 	}
-	return persona.ReplyMessages(today, n.EventTitle, &opening, history, target, rel), nil
+	return persona.ReplyMessages(today, n.EventTitle, &opening, history, target, rel, a.where), nil
 }
 
 const (

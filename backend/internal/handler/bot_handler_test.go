@@ -18,7 +18,7 @@ import (
 
 // Every bot restriction must surface as its documented status and error code, not a generic 403/500.
 func TestBotRestrictionsMapToErrorCodes(t *testing.T) {
-	botID := uuid.New()
+	botID, arrivedAt, elsewhere := uuid.New(), uuid.New(), uuid.New()
 	now := time.Now().UTC()
 
 	db := sql.OpenDB(&handlerStubConnector{
@@ -36,8 +36,43 @@ func TestBotRestrictionsMapToErrorCodes(t *testing.T) {
 						false, now, now, true, now, service.RoleBot, nil, nil, int64(0), int64(0), int64(0), int64(0), nil, nil,
 					}},
 				}, nil
-			case strings.Contains(query, "COUNT(*)::int FROM event_threads"):
-				return &handlerStubRows{cols: []string{"count"}, data: [][]driver.Value{{int64(service.BotThreadDailyLimit)}}}, nil
+			case strings.Contains(query, "FROM events"):
+				return &handlerStubRows{
+					cols: []string{
+						"id", "title", "venue_id", "opening_time", "start_time", "end_time",
+						"related_links", "rating_sum", "rating_count", "status", "author_id",
+						"created_at", "updated_at", "credit_score", "credit_count",
+						"high_credit_since", "low_credit_since", "ultra_orange_count", "ultra_orange_expires_at",
+						"event_type", "category",
+					},
+					data: [][]driver.Value{{
+						args[0].Value, "Show", uuid.NewString(), nil, now, now.Add(48 * time.Hour),
+						"{}", float64(0), int64(0), "APPROVED", nil,
+						now, now, int64(0), int64(0), nil, nil, int64(0), nil,
+						"SINGLE", "LIVE",
+					}},
+				}, nil
+			case strings.Contains(query, "FROM venues"):
+				return &handlerStubRows{
+					cols: []string{
+						"id", "official_name", "address", "latitude", "longitude",
+						"related_links", "capacity", "rating_sum", "rating_count", "status",
+						"author_id", "created_at", "updated_at", "credit_score", "credit_count",
+						"high_credit_since", "low_credit_since", "normalized_name",
+						"english_name", "normalized_english_name",
+					},
+					data: [][]driver.Value{{
+						args[0].Value, "Hall", "Tokyo", 35.6, 139.7,
+						"{}", nil, float64(0), int64(0), "APPROVED",
+						nil, now, now, int64(0), int64(0),
+						nil, nil, "hall", nil, nil,
+					}},
+				}, nil
+			case strings.Contains(query, "FROM mascot_locations"):
+				return &handlerStubRows{
+					cols: []string{"user_id", "event_id", "from_latitude", "from_longitude", "to_latitude", "to_longitude", "departed_at", "arrives_at", "thread_posted_at"},
+					data: [][]driver.Value{{botID.String(), arrivedAt.String(), 35.6, 139.7, 35.7, 139.8, now.Add(-2 * time.Hour), now.Add(-time.Minute), now}},
+				}, nil
 			case strings.Contains(query, "COUNT(*)::int FROM event_thread_replies"):
 				return &handlerStubRows{cols: []string{"count"}, data: [][]driver.Value{{int64(service.BotReplyDailyLimit)}}}, nil
 			}
@@ -53,6 +88,7 @@ func TestBotRestrictionsMapToErrorCodes(t *testing.T) {
 		Credit: service.NewCreditService(st, nil),
 		Artist: service.NewArtistService(st, nil),
 		Venue:  service.NewVenueService(st),
+		Mascot: service.NewMascotService(st),
 	})
 	mux := http.NewServeMux()
 	HandlerFromMux(srv, mux)
@@ -84,7 +120,9 @@ func TestBotRestrictionsMapToErrorCodes(t *testing.T) {
 		{"thread recommend", http.MethodPut, "/event-threads/" + id + "/recommend", ``, http.StatusForbidden, "BOT_NOT_ALLOWED", ""},
 		{"event rating", http.MethodPost, "/events/" + id + "/rate", `{"score":5}`, http.StatusForbidden, "BOT_NOT_ALLOWED", ""},
 		{"attend", http.MethodPut, "/events/" + id + "/action", `{"status":2}`, http.StatusForbidden, "BOT_NOT_ALLOWED", ""},
-		{"thread over daily limit", http.MethodPost, "/events/" + id + "/threads", `{"content":"行きたい！"}`, http.StatusTooManyRequests, "BOT_RATE_LIMITED", ""},
+		{"thread before arriving", http.MethodPost, "/events/" + elsewhere.String() + "/threads", `{"content":"行きたい！"}`, http.StatusConflict, "MASCOT_NOT_AT_EVENT", ""},
+		{"leaving too soon", http.MethodPut, "/mascot/destination", `{"eventId":"` + elsewhere.String() + `"}`, http.StatusConflict, "MASCOT_BUSY", ""},
+		{"second thread in one stay", http.MethodPost, "/events/" + arrivedAt.String() + "/threads", `{"content":"行きたい！"}`, http.StatusTooManyRequests, "BOT_RATE_LIMITED", ""},
 		{"reply over daily limit", http.MethodPost, "/event-threads/" + id + "/replies", `{"content":"ありがとう！"}`, http.StatusTooManyRequests, "BOT_RATE_LIMITED", ""},
 	}
 	for _, c := range cases {
