@@ -61,7 +61,6 @@ export default function AppContent() {
                                 Preview
                             </span>
                         </div>
-                        <MascotStatus />
                         <p className="text-sm text-muted-foreground hidden min-[1900px]:block">{t('header.subtitle')}</p>
                     </div>
 
@@ -80,6 +79,7 @@ export default function AppContent() {
                     </div>
 
                     <div className="md:flex-1 shrink-0 flex items-center justify-end gap-1 md:gap-3">
+                        <MascotStatus />
                         <Button
                             variant="ghost"
                             size="icon"

@@ -18,6 +18,13 @@ export interface VenueDraftLocation {
     address?: string;
 }
 
+interface MapCenterTarget {
+    lat: number;
+    lng: number;
+    /** 이보다 멀리서 보고 있으면 이 줌까지 확대한다 */
+    zoom?: number;
+}
+
 interface CompleteViewportSuperset {
     filterKey: string;
     bounds: MapBounds;
@@ -91,7 +98,8 @@ interface EventState {
     queryLimit: number;
     activeFilterKey: string;
     completeSuperset: CompleteViewportSuperset | null;
-    mapCenterTarget: { lat: number; lng: number } | null;
+    mapCenterTarget: MapCenterTarget | null;
+    mapFocusSeq: number;
     isPickingVenueLocation: boolean;
     venueDraftLocation: VenueDraftLocation | null;
     selectEvent: (event: EventSummary | null) => void;
@@ -105,7 +113,9 @@ interface EventState {
     ) => void;
     syncViewportFilterKey: (filterKey: string) => void;
     clearViewportSuperset: () => void;
-    setMapCenterTarget: (target: { lat: number; lng: number } | null) => void;
+    setMapCenterTarget: (target: MapCenterTarget | null) => void;
+    /** 지도를 옮기고, 모바일에서 패널이 지도를 덮고 있으면 지도를 앞으로 꺼낸다 */
+    focusMap: (target: MapCenterTarget) => void;
     setIsPickingVenueLocation: (picking: boolean) => void;
     setVenueDraftLocation: (location: VenueDraftLocation | null) => void;
 }
@@ -123,6 +133,7 @@ export const useEventStore = create<EventState>((set) => ({
     activeFilterKey: '',
     completeSuperset: null,
     mapCenterTarget: null,
+    mapFocusSeq: 0,
     isPickingVenueLocation: false,
     venueDraftLocation: null,
     selectEvent: (event) =>
@@ -132,6 +143,7 @@ export const useEventStore = create<EventState>((set) => ({
         })),
     clearSelection: () => set({ selectedEvent: null }),
     setMapCenterTarget: (target) => set({ mapCenterTarget: target }),
+    focusMap: (target) => set((state) => ({ mapCenterTarget: target, mapFocusSeq: state.mapFocusSeq + 1 })),
     setIsPickingVenueLocation: (picking) => set({ isPickingVenueLocation: picking }),
     setVenueDraftLocation: (location) => set({ venueDraftLocation: location }),
     updateViewport: (rawViewport, zoom) =>

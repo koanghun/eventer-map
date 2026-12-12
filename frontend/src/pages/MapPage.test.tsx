@@ -289,6 +289,14 @@ describe('MapPage form visibility invariants', () => {
         expect(screen.queryByTestId('event-form-pane')).not.toBeInTheDocument();
     });
 
+    it('brings the map to the front on mobile when the map is asked to focus somewhere', () => {
+        renderMapPage();
+        fireEvent.click(screen.getByRole('button', { name: '목록' }));
+        expect(screen.getByRole('button', { name: '지도' })).toHaveAttribute('aria-pressed', 'false');
+        act(() => useEventStore.getState().focusMap({ lat: 35, lng: 139, zoom: 14 }));
+        expect(screen.getByRole('button', { name: '지도' })).toHaveAttribute('aria-pressed', 'true');
+    });
+
     it('closes an open form on logout and never resurrects a hidden form on / -> bookmarked -> logout', () => {
         const { rerenderPage } = renderMapPage('');
 

@@ -244,6 +244,12 @@ export default function MapPage() {
     const [mobileView, setMobileView] = useState<'map' | 'panel'>(() =>
         searchParams.has(SHARED_EVENT_PARAM) ? 'panel' : 'map'
     );
+    const mapFocusSeq = useEventStore((state) => state.mapFocusSeq);
+    const [prevMapFocusSeq, setPrevMapFocusSeq] = useState(mapFocusSeq);
+    if (mapFocusSeq !== prevMapFocusSeq) {
+        setPrevMapFocusSeq(mapFocusSeq);
+        setMobileView('map');
+    }
 
     const mapBounds = useEventStore((state) => state.mapBounds);
     const viewportBounds = useEventStore((state) => state.viewportBounds);
